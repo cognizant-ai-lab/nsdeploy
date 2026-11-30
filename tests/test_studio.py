@@ -100,7 +100,8 @@ class TestStudioLocal(unittest.TestCase):
         """
         self.studio.materialize("registries/aaosa.hocon")
         (self.checkout / "registries" / "aaosa.hocon").unlink()
-        self.assertIsNone(ToolboxWorkspaceFactory.local(self.checkout, cache_dir=self.cache).materialize("registries/aaosa.hocon"))
+        later: ToolboxWorkspace = ToolboxWorkspaceFactory.local(self.checkout, cache_dir=self.cache)
+        self.assertIsNone(later.materialize("registries/aaosa.hocon"))
         self.assertFalse((self.cache / "registries" / "aaosa.hocon").exists())
 
     def test_concurrent_ensure_shares_mirror(self) -> None:

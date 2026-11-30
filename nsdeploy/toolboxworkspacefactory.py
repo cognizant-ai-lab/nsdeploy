@@ -42,7 +42,8 @@ class ToolboxWorkspaceFactory:
         checkout: Path = Path(path).resolve()
         digest: str = hashlib.sha256(str(checkout).encode("utf-8")).hexdigest()[:12]
         default_cache: Path = Path.home() / ".cache" / "nsdeploy" / f"local_{checkout.name}_{digest}"
-        return ToolboxWorkspaceFactory._workspace(LocalContent(checkout), Path(cache_dir) if cache_dir else default_cache)
+        mirror: Path = Path(cache_dir) if cache_dir else default_cache
+        return ToolboxWorkspaceFactory._workspace(LocalContent(checkout), mirror)
 
     @staticmethod
     def github(repo: str = DEFAULT_REPO, ref: str = DEFAULT_REF, cache_dir: Optional[Path] = None) -> ToolboxWorkspace:

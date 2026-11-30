@@ -340,7 +340,11 @@ def run_link_command(argv: Optional[List[str]] = None) -> int:
     missing: List[str] = [str(path) for path in paths if not path.is_file()]
     if missing:
         parser.error("HOCON not found: " + ", ".join(missing))
-    workspace: ToolboxWorkspace = ToolboxWorkspaceFactory.local(args.studio) if args.studio else ToolboxWorkspaceFactory.github(args.repo, args.ref)
+    workspace: ToolboxWorkspace
+    if args.studio:
+        workspace = ToolboxWorkspaceFactory.local(args.studio)
+    else:
+        workspace = ToolboxWorkspaceFactory.github(args.repo, args.ref)
 
     local: List[NetworkDescription] = []
     path: Path
