@@ -9,38 +9,11 @@ from unittest import mock
 
 import nsdeploy.studio_content.github_content as github_module
 from nsdeploy.studio_content.github_content import GithubContent
+from tests.fake_http_response import FakeHttpResponse
 
 REPO = "cognizant-ai-lab/neuro-san-studio"
 TREE_SHA = "c0ffee" + "0" * 34
 TOKEN = "ghp_not_a_real_token"
-
-
-class _Response:
-    """The slice of an HTTP response the source reads: a body, in a with-block."""
-
-    def __init__(self, body: bytes) -> None:
-        """
-        :param body: The bytes to answer with.
-        """
-        self._body: bytes = body
-
-    def __enter__(self) -> "_Response":
-        """
-        :return: This response.
-        """
-        return self
-
-    def __exit__(self, *_unused) -> bool:
-        """
-        :return: False, so nothing is suppressed.
-        """
-        return False
-
-    def read(self) -> bytes:
-        """
-        :return: The body.
-        """
-        return self._body
 
 
 # pylint: disable-next=too-many-public-methods  # one test per rule this source applies
@@ -70,7 +43,7 @@ class TestGithubContent(unittest.TestCase):
         self.content: GithubContent = GithubContent(REPO, "main")
 
     # pylint: disable-next=unused-argument  # urlopen's signature, not this double's
-    def _open(self, request: urllib.request.Request, timeout: float = 0.0) -> "_Response":
+    def _open(self, request: urllib.request.Request, timeout: float = 0.0) -> "FakeHttpResponse":
         """
         Stand in for one HTTP GET, recording the request the source built.
 
@@ -84,7 +57,7 @@ class TestGithubContent(unittest.TestCase):
         code: int = self.status.get(url, 200)
         if code != 200:
             raise urllib.error.HTTPError(url, code, "prepared", None, None)
-        return _Response(self.answers.get(url, b""))
+        return FakeHttpResponse(self.answers.get(url, b""))
 
     @property
     def requested(self) -> List[str]:

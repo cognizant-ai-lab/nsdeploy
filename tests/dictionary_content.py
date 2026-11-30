@@ -1,0 +1,67 @@
+from typing import Dict
+from typing import List
+from typing import Optional
+
+from typing_extensions import override
+
+from nsdeploy.interfaces.toolbox_content import ToolboxContent
+
+
+class DictionaryContent(ToolboxContent):
+    """A toolbox held in a dictionary, for tests of code that reads a `ToolboxContent`.
+
+    A workspace driven by this reads nothing but its content source, so a test can
+    state a layout outright instead of building one on disk. It counts the listings
+    it was asked for, and can be set to fail them.
+    """
+
+    def __init__(self, files: Dict[str, bytes]) -> None:
+        """
+        Hold a toolbox made of `files`.
+
+        :param files: The file content, by the source's own path.
+        """
+        self.files: Dict[str, bytes] = files
+        self.listings: int = 0
+        self.broken: bool = False
+
+    @override
+    def identity(self) -> str:
+        """
+        Name this toolbox.
+
+        :return: A fixed name.
+        """
+        return "fake:studio"
+
+    @override
+    def revision(self) -> str:
+        """
+        Report the version of this toolbox.
+
+        :return: A fixed revision.
+        """
+        return "r1"
+
+    @override
+    def list_paths(self) -> List[str]:
+        """
+        List the files held, and count the call.
+
+        :return: The paths held.
+        :raises OSError: When this source is set to fail.
+        """
+        self.listings += 1
+        if self.broken:
+            raise OSError("cannot list")
+        return list(self.files.keys())
+
+    @override
+    def read(self, path: str) -> Optional[bytes]:
+        """
+        Read one file.
+
+        :param path: A path exactly as `list_paths` returned it.
+        :return: The file's bytes, or None when there is no such file.
+        """
+        return self.files.get(path)

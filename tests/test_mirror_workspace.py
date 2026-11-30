@@ -2,68 +2,13 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Dict
-from typing import List
 from typing import Optional
 from unittest import mock
 
-from typing_extensions import override
-
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
 from nsdeploy.studio_content.empty_content import EmptyContent
 from nsdeploy.studio_content.local_content import LocalContent
 from nsdeploy.studio_content.mirror_workspace import MirrorWorkspace
-
-
-class _Content(ToolboxContent):
-    """A toolbox held in a dictionary, which is the whole point of the seam.
-
-    A workspace that can be driven by this reads nothing but its content source, so
-    a test can state a layout outright instead of building one on disk.
-    """
-
-    def __init__(self, files: Dict[str, bytes]) -> None:
-        """
-        Hold a toolbox made of `files`.
-
-        :param files: The file content, by the source's own path.
-        """
-        self.files: Dict[str, bytes] = files
-        self.listings: int = 0
-        self.broken: bool = False
-
-    @override
-    def identity(self) -> str:
-        """
-        :return: A fixed name.
-        """
-        return "fake:studio"
-
-    @override
-    def revision(self) -> str:
-        """
-        :return: A fixed revision.
-        """
-        return "r1"
-
-    @override
-    def list_paths(self) -> List[str]:
-        """
-        :return: The paths held, counting how often the workspace asked.
-        :raises OSError: When this source is set to fail.
-        """
-        self.listings += 1
-        if self.broken:
-            raise OSError("cannot list")
-        return list(self.files.keys())
-
-    @override
-    def read(self, path: str) -> Optional[bytes]:
-        """
-        :param path: A path exactly as `list_paths` returned it.
-        :return: The file's bytes, or None when there is no such file.
-        """
-        return self.files.get(path)
+from tests.dictionary_content import DictionaryContent
 
 
 # pylint: disable-next=too-many-public-methods  # one test per behaviour of an eight-method interface
@@ -87,7 +32,7 @@ class TestMirrorWorkspace(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base)
         self.mirror: Path = self.base / "mirror"
         self.mirror.mkdir()
-        self.content: _Content = _Content({
+        self.content: DictionaryContent = DictionaryContent({
             "registries/aaosa.hocon": b"{}",
             "coded_tools/web_fetch.py": b"VALUE = 1\n",
         })
@@ -121,7 +66,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_nested_copy_is_found_by_the_path_a_network_asks_for(self):
         """A network names `registries/aaosa.hocon`; a toolbox may keep it under its
         own package directory."""
-        nested: _Content = _Content({"neuro_san_studio/registries/aaosa.hocon": b"{}"})
+        nested: DictionaryContent = DictionaryContent({"neuro_san_studio/registries/aaosa.hocon": b"{}"})
         workspace: MirrorWorkspace = MirrorWorkspace(nested, self.mirror)
         self.assertEqual(workspace.resolve("registries/aaosa.hocon"),
                          "neuro_san_studio/registries/aaosa.hocon")
@@ -129,7 +74,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_the_least_nested_copy_wins(self):
         """A toolbox that vendors a second copy deeper in its tree must not shadow the
         canonical one."""
-        many: _Content = _Content({
+        many: DictionaryContent = DictionaryContent({
             "vendor/third_party/neuro_san_studio/registries/aaosa.hocon": b"deep",
             "neuro_san_studio/registries/aaosa.hocon": b"canonical",
         })
@@ -140,7 +85,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_file_name_resolves_when_no_directory_matches(self):
         """The last fallback: a toolbox that arranges its registries differently still
         answers for the file a network named."""
-        moved: _Content = _Content({"configs/aaosa.hocon": b"{}"})
+        moved: DictionaryContent = DictionaryContent({"configs/aaosa.hocon": b"{}"})
         workspace: MirrorWorkspace = MirrorWorkspace(moved, self.mirror)
         self.assertEqual(workspace.resolve("registries/aaosa.hocon"), "configs/aaosa.hocon")
 
@@ -157,7 +102,7 @@ class TestMirrorWorkspace(unittest.TestCase):
 
     def test_reading_follows_the_same_resolution_as_materializing(self):
         """Otherwise a network could be parsed from one copy and built from another."""
-        nested: _Content = _Content({"neuro_san_studio/registries/aaosa.hocon": b'{"nested": true}'})
+        nested: DictionaryContent = DictionaryContent({"neuro_san_studio/registries/aaosa.hocon": b'{"nested": true}'})
         workspace: MirrorWorkspace = MirrorWorkspace(nested, self.mirror)
         self.assertEqual(workspace.read_text("registries/aaosa.hocon"), '{"nested": true}')
 
@@ -168,7 +113,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_file_that_is_not_text_is_reported_rather_than_mangled(self):
         """Replacing undecodable bytes would hand pyhocon a file that is not what the
         toolbox holds."""
-        binary: _Content = _Content({"registries/aaosa.hocon": b"\xff\xfe\x00"})
+        binary: DictionaryContent = DictionaryContent({"registries/aaosa.hocon": b"\xff\xfe\x00"})
         workspace: MirrorWorkspace = MirrorWorkspace(binary, self.mirror)
         with self.assertRaises(UnicodeDecodeError):
             workspace.read_text("registries/aaosa.hocon")
@@ -183,7 +128,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_file_is_mirrored_at_the_logical_path_not_the_sources(self):
         """An included file names its siblings the way the network does, so pyhocon
         has to find them under the names the network uses."""
-        nested: _Content = _Content({"neuro_san_studio/registries/aaosa.hocon": b"{}"})
+        nested: DictionaryContent = DictionaryContent({"neuro_san_studio/registries/aaosa.hocon": b"{}"})
         workspace: MirrorWorkspace = MirrorWorkspace(nested, self.mirror)
         workspace.materialize("registries/aaosa.hocon")
         self.assertTrue((self.mirror / "registries/aaosa.hocon").is_file())
