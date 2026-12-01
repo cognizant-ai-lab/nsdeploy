@@ -1,7 +1,9 @@
+import http.client
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
@@ -112,7 +114,7 @@ class GithubSource(DependencySource):
         Fetch the listing and the tree sha, once per instance.
 
         :raises FileNotFoundError: If the repository or ref cannot be read.
-        :raises OSError: If the listing cannot be fetched.
+        :raises OSError: If the listing cannot be fetched or is not a usable listing.
         """
         if self._paths is not None:
             return
@@ -124,17 +126,42 @@ class GithubSource(DependencySource):
             # A 404 on the listing is a repository or ref that does not exist, which
             # is a different thing from a repository that lacks one file.
             raise FileNotFoundError(f"cannot read the file list for {self.identity()}")
-        tree: Dict = json.loads(body.decode("utf-8"))
+        tree: Dict[str, Any] = self._parse_listing(url, body)
         if tree.get("truncated"):
             raise OSError(f"incomplete file list for {self.identity()}: GitHub truncated the tree")
         found: List[str] = []
         # "tree" and "blob" are GitHub's own names for a directory entry and a file
         # entry; a source's content is the files.
         for entry in tree.get("tree", []):
-            if entry.get("type") == "blob":
+            if isinstance(entry, dict) and entry.get("type") == "blob":
                 found.append(str(entry.get("path")))
         self._revision = str(tree.get("sha") or "")
         self._paths = found
+
+    @staticmethod
+    def _parse_listing(url: str, body: bytes) -> Dict[str, Any]:
+        """
+        Parse the body of a tree listing.
+
+        A body that is not a JSON object is a fault, not an empty listing: a proxy that
+        answers 200 with an HTML page, for example. It is raised as OSError, as the
+        source contract promises, so that a workspace falls back to its mirror and
+        remembers the failed listing.
+
+        :param url: The URL the body came from, for the error message.
+        :param body: The response body.
+        :return: The parsed listing.
+        :raises OSError: If the body is not UTF-8 JSON or not a JSON object.
+        """
+        parsed: Any = None
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+        except ValueError as exception:
+            # UnicodeDecodeError and json.JSONDecodeError are both ValueError.
+            raise OSError(f"the file list from {url} is not JSON: {exception}") from exception
+        if not isinstance(parsed, dict):
+            raise OSError(f"the file list from {url} is not a JSON object")
+        return parsed
 
     @staticmethod
     def _quote(value: str) -> str:
@@ -162,7 +189,8 @@ class GithubSource(DependencySource):
 
         :param url: The URL to fetch.
         :return: The response body, or None when GitHub reports it is not there.
-        :raises OSError: If the request fails for any other reason.
+        :raises OSError: If the request fails for any other reason, including a response
+                         that is truncated or malformed.
         """
         headers: Dict[str, str] = {"User-Agent": "nsdeploy", "Accept": "*/*"}
         request: urllib.request.Request = urllib.request.Request(url, headers=headers)
@@ -177,3 +205,9 @@ class GithubSource(DependencySource):
             # Everything else — rate limited, unauthorized, server error — is a fault
             # the caller has to see, not an absent file.
             raise
+        except http.client.HTTPException as exception:
+            # A truncated or malformed response, such as IncompleteRead, is not an
+            # OSError. The source contract promises OSError for every fault, which is
+            # what a workspace catches to fall back to the mirror and to remember a
+            # failed listing.
+            raise OSError(f"incomplete or malformed response from {url}: {exception!r}") from exception

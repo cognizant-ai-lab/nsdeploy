@@ -1,3 +1,4 @@
+import http.client
 import shutil
 import tempfile
 import unittest
@@ -8,10 +9,12 @@ from typing import List
 from typing import Optional
 from unittest import mock
 
+import nsdeploy.dependency_sources.github_source as github_module
 from nsdeploy.coded_tool_module import CodedToolModule
 from nsdeploy.dependency_sources.github_source import GithubSource
 from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
+from tests.fake_http_response import FakeHttpResponse
 
 
 # pylint: disable-next=too-many-public-methods  # one test per behaviour of the two factories
@@ -229,6 +232,23 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
             with self.assertRaises(OSError):
                 self.github.materialize("registries/absent.hocon")
             self.assertIsNone(self.github.materialize("../escape.hocon"))
+
+    def test_github_a_truncated_listing_falls_back_to_the_mirror_once(self) -> None:
+        """
+        Tests that a truncated response from GitHub takes the same path as an
+        unreachable one: the mirrored copy is served, and the failed listing is not
+        asked for again by a later include of the same build.
+        """
+        mirrored: Path = self.github_mirror / "registries" / "aaosa.hocon"
+        mirrored.parent.mkdir(parents=True)
+        mirrored.write_text("{}", encoding="utf-8")
+        truncated: http.client.IncompleteRead = http.client.IncompleteRead(b"{", 10)
+        urlopen: mock.MagicMock = mock.MagicMock(return_value=FakeHttpResponse(b""))
+        with (mock.patch.object(github_module.urllib.request, "urlopen", urlopen),
+              mock.patch.object(FakeHttpResponse, "read", side_effect=truncated)):
+            self.assertEqual(self.github.materialize("registries/aaosa.hocon"), mirrored)
+            self.assertEqual(self.github.materialize("registries/aaosa.hocon"), mirrored)
+        self.assertEqual(urlopen.call_count, 1)
 
     def test_github_an_offline_build_uses_a_mirrored_coded_tool(self) -> None:
         """

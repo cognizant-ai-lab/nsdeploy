@@ -1,3 +1,4 @@
+import http.client
 import json
 import unittest
 import urllib.error
@@ -220,6 +221,60 @@ class TestGithubSource(unittest.TestCase):
         self.status[url] = 500
         with self.assertRaises(urllib.error.HTTPError):
             self.source.read("registries/aaosa.hocon")
+
+    def test_a_truncated_file_is_raised_as_an_os_error(self):
+        """The source contract promises OSError for a fault, and a workspace falls back
+        to its mirror only on OSError. http.client's IncompleteRead is not one."""
+        truncated: http.client.IncompleteRead = http.client.IncompleteRead(b"{", 10)
+        with mock.patch.object(FakeHttpResponse, "read", side_effect=truncated):
+            with self.assertRaises(OSError) as raised:
+                self.source.read("registries/aaosa.hocon")
+        self.assertIsInstance(raised.exception.__cause__, http.client.IncompleteRead)
+
+    def test_a_truncated_listing_is_raised_as_an_os_error(self):
+        """A workspace remembers a failed listing only when it is an OSError."""
+        truncated: http.client.IncompleteRead = http.client.IncompleteRead(b"{", 10)
+        with mock.patch.object(FakeHttpResponse, "read", side_effect=truncated):
+            with self.assertRaises(OSError):
+                self.source.list_paths()
+
+    def test_a_listing_that_is_not_json_is_raised_as_an_os_error(self):
+        """A proxy can answer 200 with an HTML page. That is a fault, not an empty
+        listing, and a workspace falls back to its mirror only on OSError."""
+        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        self.answers[url] = b"<html>sign in</html>"
+        with self.assertRaises(OSError) as raised:
+            self.source.list_paths()
+        self.assertIsInstance(raised.exception.__cause__, ValueError)
+
+    def test_a_listing_that_is_not_utf8_is_raised_as_an_os_error(self):
+        """A body that cannot be decoded is the same fault as one that cannot be parsed."""
+        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        self.answers[url] = b"\xff\xfe"
+        with self.assertRaises(OSError):
+            self.source.list_paths()
+
+    def test_a_listing_that_is_not_a_json_object_is_raised_as_an_os_error(self):
+        """Valid JSON of the wrong shape is not a listing either."""
+        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        self.answers[url] = b'["registries/aaosa.hocon"]'
+        with self.assertRaises(OSError):
+            self.source.list_paths()
+
+    def test_entries_that_are_not_objects_are_skipped(self):
+        """One malformed entry does not make the rest of the listing unusable."""
+        body: bytes = json.dumps({"sha": TREE_SHA, "tree": ["junk", {"path": "registries/aaosa.hocon",
+                                                                     "type": "blob"}]}).encode("utf-8")
+        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        self.answers[url] = body
+        self.assertEqual(self.source.list_paths(), ["registries/aaosa.hocon"])
+
+    def test_a_malformed_response_is_raised_as_an_os_error(self):
+        """Every http.client protocol error is a fault, not only a truncated body."""
+        malformed: http.client.BadStatusLine = http.client.BadStatusLine("garbage")
+        with mock.patch.object(github_module.urllib.request, "urlopen", side_effect=malformed):
+            with self.assertRaises(OSError):
+                self.source.read("registries/aaosa.hocon")
 
     # --- URL encoding ------------------------------------------------------
     def test_a_name_a_url_gives_meaning_to_is_encoded_in_the_path(self):
