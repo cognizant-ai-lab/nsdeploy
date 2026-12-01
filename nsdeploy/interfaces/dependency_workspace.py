@@ -2,12 +2,13 @@ from pathlib import Path
 from typing import Optional
 
 
-class ToolboxWorkspace:
-    """What a build asks of a neuro-san-studio, over whatever `ToolboxContent` supplies.
+class DependencyWorkspace:
+    """What a build asks of its dependencies, over whatever `DependencySource` supplies.
 
-    This is the consumer-facing half of the studio seam. `resolve.py` and the MCP
-    hosts depend on these methods; they never see a `ToolboxContent`, so a build does not
-    know or care whether its external toolbox is a checkout, a repository or an archive.
+    This is the consumer-facing half of the dependency-source abstraction. `resolve.py` and
+    the MCP hosts depend on these methods; they never see a `DependencySource`, so a build
+    does not know or care whether its dependencies come from a checkout, a repository or an
+    archive.
 
     Two of these methods hand back a real directory, which looks like a leak and is
     not. Neither requirement is nsdeploy's:
@@ -33,7 +34,7 @@ class ToolboxWorkspace:
 
     def identity(self) -> str:
         """
-        Name the external toolbox behind this workspace, for build output and failures.
+        Name the dependency source behind this workspace, for build output and failures.
 
         :return: A short human-readable identity, carrying no credential.
         :raises NotImplementedError: Always; an implementation names its source.
@@ -42,12 +43,12 @@ class ToolboxWorkspace:
 
     def resolve(self, logical_path: str) -> Optional[str]:
         """
-        Find where this external toolbox actually keeps a logical path.
+        Find where the dependency source actually keeps a logical path.
 
-        A network asks for `registries/aaosa.hocon`; a external toolbox may hold it at
-        `neuro_san_studio/registries/aaosa.hocon` or elsewhere. Resolution is the one
-        piece of knowledge that differs per external toolbox layout, and the reason a build can
-        name files without knowing how the external toolbox is arranged.
+        A network asks for `registries/aaosa.hocon`; a source may hold it at
+        `<package>/registries/aaosa.hocon` or elsewhere. Resolution is the one piece of
+        knowledge that differs per source layout, and the reason a build can name files
+        without knowing how the source is arranged.
 
         :param logical_path: The path an agent network asks for.
         :return: The source's own path for it, or None when it holds no such file.
@@ -57,7 +58,7 @@ class ToolboxWorkspace:
 
     def read_text(self, logical_path: str) -> Optional[str]:
         """
-        Read one external toolbox file as text, without putting it on disk.
+        Read one dependency as text, without putting it on disk.
 
         For everything that is parsed rather than included or imported — the toolbox
         catalogue, a network definition being inspected — so that a reader need not
@@ -72,20 +73,20 @@ class ToolboxWorkspace:
 
     def materialize(self, logical_path: str) -> Optional[Path]:
         """
-        Put one external toolbox file under `include_base` at its logical path.
+        Put one dependency under `include_base` at its logical path.
 
         Needed only where a library reads paths instead of content: a HOCON include,
         or a coded-tool module. The copy is placed at the *logical* path, not the
         source's own, because that is the name the including file uses.
 
-        A file the external toolbox no longer holds is removed from the mirror rather than left
-        behind, so a stale copy cannot satisfy an include the external toolbox has dropped.
-        An implementation may serve its existing copy when the toolbox cannot be read at all.
+        A file the source no longer holds is removed from the mirror rather than left behind,
+        so a stale copy cannot satisfy an include the source has dropped. An implementation
+        may serve its existing copy when the source cannot be read at all.
 
         :param logical_path: The path an agent network asks for.
-        :return: The local path, or None when the external toolbox holds no such file.
+        :return: The local path, or None when the source holds no such file.
         :raises NotImplementedError: Always; an implementation owns its mirror.
-        :raises OSError: If the toolbox cannot be read and there is no copy, or if the file cannot be written.
+        :raises OSError: If the source cannot be read and there is no copy, or if the file cannot be written.
         """
         raise NotImplementedError
 

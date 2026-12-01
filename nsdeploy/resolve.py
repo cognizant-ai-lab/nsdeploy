@@ -43,8 +43,8 @@ from pyhocon import ConfigFactory
 from pyhocon import ConfigTree
 
 from nsdeploy.coded_tool_module import CodedToolModule
-from nsdeploy.interfaces.toolbox_layout import ToolboxLayout
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
+from nsdeploy.interfaces.dependency_layout import DependencyLayout
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
 # Substring that marks an agent as running in non-grounded "demo mode" (it is told
 # to fabricate realistic-looking answers). Matches the studio's demo_mode template.
@@ -98,7 +98,7 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
     notes: List[str] = field(default_factory=list)
 
 
-def _prefetch_includes(text: str, workspace: ToolboxWorkspace, missing: List[str], seen: set,
+def _prefetch_includes(text: str, workspace: DependencyWorkspace, missing: List[str], seen: set,
                        parent_dir: str = "") -> None:
     """Recursively materialize every `include`d file into the workspace's include
     base so pyhocon can resolve them locally.
@@ -137,7 +137,7 @@ def _prefetch_includes(text: str, workspace: ToolboxWorkspace, missing: List[str
             missing.append(f"Cannot include file {rel} (not found in {workspace.identity()}).")
 
 
-def resolve_hocon(hocon_path: Path, workspace: ToolboxWorkspace) -> tuple[Dict[str, Any], List[str]]:
+def resolve_hocon(hocon_path: Path, workspace: DependencyWorkspace) -> tuple[Dict[str, Any], List[str]]:
     """Parse + fully resolve a HOCON, with includes materialized by `workspace` (over
     a local checkout or the GitHub repo) into its include base.
 
@@ -147,7 +147,7 @@ def resolve_hocon(hocon_path: Path, workspace: ToolboxWorkspace) -> tuple[Dict[s
     return _parse_hocon_content(hocon_path.read_text(encoding="utf-8"), workspace)
 
 
-def _parse_hocon_content(content: str, workspace: ToolboxWorkspace) -> tuple[Dict[str, Any], List[str]]:
+def _parse_hocon_content(content: str, workspace: DependencyWorkspace) -> tuple[Dict[str, Any], List[str]]:
     """Parse HOCON text against the workspace's include base."""
     missing: List[str] = []
     _prefetch_includes(content, workspace, missing, set())
@@ -181,8 +181,8 @@ def _network_ref_to_rel_path(ref: Any) -> Optional[str]:
         return None
     if not logical.endswith(".hocon"):
         logical += ".hocon"
-    if not logical.startswith(f"{ToolboxLayout.REGISTRIES}/"):
-        logical = f"{ToolboxLayout.REGISTRIES}/{logical}"
+    if not logical.startswith(f"{DependencyLayout.REGISTRIES}/"):
+        logical = f"{DependencyLayout.REGISTRIES}/{logical}"
     return logical
 
 
@@ -205,7 +205,7 @@ def _find_front_man(config: Dict[str, Any]) -> str:
     return ""
 
 
-def expand_embedded_network_refs(config: Dict[str, Any], workspace: ToolboxWorkspace,
+def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWorkspace,
                                  missing_includes: List[str]) -> Dict[str, str]:
     """Fetch slash-referenced registry HOCONs and inline their agents.
 
@@ -280,9 +280,9 @@ def expand_embedded_network_refs(config: Dict[str, Any], workspace: ToolboxWorks
     return aliases
 
 
-def load_toolbox_info(workspace: ToolboxWorkspace) -> Dict[str, Any]:
+def load_toolbox_info(workspace: DependencyWorkspace) -> Dict[str, Any]:
     """Load toolbox_info.hocon from the workspace (name -> {class, description, parameters})."""
-    path: Optional[Path] = workspace.materialize(ToolboxLayout.TOOLBOX_INFO)
+    path: Optional[Path] = workspace.materialize(DependencyLayout.TOOLBOX_INFO)
     if not path:
         return {}
     cfg: ConfigTree = ConfigFactory.parse_file(str(path))
@@ -334,8 +334,8 @@ def _import_with_autoinstall(module: str) -> Optional[ModuleType]:
             # Only install the tool's deps, and only once each; never the tool itself.
             if (not AUTO_INSTALL_TOOL_DEPS or not missing
                     # pylint: disable-next=no-member  # false positive: ModuleNotFoundError.name is a str here
-                    or missing.startswith((ToolboxLayout.CODED_TOOLS,
-                                           ToolboxLayout.STUDIO_PACKAGE)) or missing in tried):
+                    or missing.startswith((DependencyLayout.CODED_TOOLS,
+                                           DependencyLayout.STUDIO_PACKAGE)) or missing in tried):
                 return None
             tried.add(missing)
             print(f"   …installing dependency '{missing}' for a coded tool", flush=True)
@@ -362,7 +362,7 @@ def _can_construct_with_no_args(cls: Any) -> bool:
     )
 
 
-def _resolve_class(class_path: str, workspace: ToolboxWorkspace) -> Optional[tuple[str, str]]:
+def _resolve_class(class_path: str, workspace: DependencyWorkspace) -> Optional[tuple[str, str]]:
     """Resolve a toolbox `class` ("[pkg.]module.Class") to an importable
     (module, Class), fetching the coded-tool source through `workspace` if needed.
 
@@ -394,7 +394,7 @@ def _resolve_class(class_path: str, workspace: ToolboxWorkspace) -> Optional[tup
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
 def build_plan(config: Dict[str, Any], toolbox_info: Dict[str, Any],  # pylint: disable=too-many-statements
-               network_name: str, missing_includes: List[str], workspace: ToolboxWorkspace,
+               network_name: str, missing_includes: List[str], workspace: DependencyWorkspace,
                include_python_tools: bool = True) -> DeploymentPlan:
     """Classify the resolved config into a DeploymentPlan."""
     config = copy.deepcopy(config)

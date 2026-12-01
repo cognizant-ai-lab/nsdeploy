@@ -3,23 +3,23 @@ from typing import Optional
 
 from typing_extensions import override
 
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
+from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class EmptyContent(ToolboxContent):
-    """A toolbox that holds nothing, for a network that needs nothing.
+class EmptySource(DependencySource):
+    """A dependency source that holds nothing, for a network that needs nothing.
 
     A self-contained `.hocon` names no registry, includes no other file and imports no
-    coded tool. Such a build has no external toolbox, and this is what it is given.
+    coded tool. Such a build needs no external dependencies, and this is the source it is given.
 
-    It exists so that "no toolbox" is a value rather than an absent one. The
+    It exists so that "no dependency source" is a value rather than an absent one. The
     alternative is an optional source, which puts a `None` check in front of every
     call that reads content, and then puts the same check in the next caller. A build
     over this source takes exactly the same path as a build over a checkout; it just
     resolves nothing.
 
     It is also the only source that cannot fail. No network, no filesystem, no
-    credential — so a deployment that needs no toolbox cannot be stopped by a studio
+    credential — so a deployment that needs no dependency source cannot be stopped by a source
     being unreachable, and does not wait on one being read.
     """
 
@@ -39,7 +39,7 @@ class EmptyContent(ToolboxContent):
 
         :return: A fixed description.
         """
-        return "no external toolbox"
+        return "no dependency source"
 
     @override
     def revision(self) -> str:
@@ -48,7 +48,7 @@ class EmptyContent(ToolboxContent):
 
         :return: A fixed revision.
         """
-        return EmptyContent.REVISION
+        return EmptySource.REVISION
 
     @override
     def list_paths(self) -> List[str]:

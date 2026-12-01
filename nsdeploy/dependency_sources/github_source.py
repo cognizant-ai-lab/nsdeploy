@@ -8,11 +8,11 @@ from typing import Optional
 
 from typing_extensions import override
 
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
+from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class GithubContent(ToolboxContent):
-    """A neuro-san-studio read from a GitHub repository at one ref.
+class GithubSource(DependencySource):
+    """A dependency source read from a GitHub repository at one ref.
 
     Two endpoints, each doing one job. The listing comes from the git trees API,
     which costs one request and is rate limited; a file comes from
@@ -24,21 +24,21 @@ class GithubContent(ToolboxContent):
     between builds would coordinate several readers, which one adapter cannot see.
 
     **No credential is read from the environment, on purpose.** The token is a
-    constructor argument so that whoever holds it decides who gets one. A studio is
+    constructor argument so that whoever holds it decides who gets one. A source is
     also read inside processes that run uploaded code, and a source that helped
     itself to `GITHUB_TOKEN` would hand that credential to every one of them.
     """
 
     TREE_URL: str = "https://api.github.com/repos/{repo}/git/trees/{ref}?recursive=1"
     RAW_URL: str = "https://raw.githubusercontent.com/{repo}/{ref}/{path}"
-    # Both are GitHub, and a private studio needs the token on each: the listing is
+    # Both are GitHub, and a private repository needs the token on each: the listing is
     # refused without it, and so is every file.
     AUTHENTICATED_HOSTS: tuple = ("https://api.github.com/", "https://raw.githubusercontent.com/")
     TIMEOUT_SECONDS: float = 30.0
 
     def __init__(self, repo: str, ref: str = "main", token: str = "") -> None:
         """
-        Read the studio published by `repo` at `ref`.
+        Read the dependencies published by `repo` at `ref`.
 
         :param repo: The repository, as `owner/name`.
         :param ref: The branch, tag or commit to read.
@@ -101,10 +101,10 @@ class GithubContent(ToolboxContent):
         :return: The file's bytes, or None when the repository has no such file.
         :raises OSError: If the file exists but cannot be fetched.
         """
-        repo: str = GithubContent._quote(self._repo)
-        ref: str = GithubContent._quote(self._ref)
-        wanted: str = GithubContent._quote(path)
-        url: str = GithubContent.RAW_URL.format(repo=repo, ref=ref, path=wanted)
+        repo: str = GithubSource._quote(self._repo)
+        ref: str = GithubSource._quote(self._ref)
+        wanted: str = GithubSource._quote(path)
+        url: str = GithubSource.RAW_URL.format(repo=repo, ref=ref, path=wanted)
         return self._get(url)
 
     def _load(self) -> None:
@@ -116,20 +116,20 @@ class GithubContent(ToolboxContent):
         """
         if self._paths is not None:
             return
-        repo: str = GithubContent._quote(self._repo)
-        ref: str = GithubContent._quote(self._ref)
-        url: str = GithubContent.TREE_URL.format(repo=repo, ref=ref)
+        repo: str = GithubSource._quote(self._repo)
+        ref: str = GithubSource._quote(self._ref)
+        url: str = GithubSource.TREE_URL.format(repo=repo, ref=ref)
         body: Optional[bytes] = self._get(url)
         if body is None:
             # A 404 on the listing is a repository or ref that does not exist, which
-            # is a different thing from a studio that lacks one file.
+            # is a different thing from a repository that lacks one file.
             raise FileNotFoundError(f"cannot read the file list for {self.identity()}")
         tree: Dict = json.loads(body.decode("utf-8"))
         if tree.get("truncated"):
             raise OSError(f"incomplete file list for {self.identity()}: GitHub truncated the tree")
         found: List[str] = []
         # "tree" and "blob" are GitHub's own names for a directory entry and a file
-        # entry; a studio's content is the files.
+        # entry; a source's content is the files.
         for entry in tree.get("tree", []):
             if entry.get("type") == "blob":
                 found.append(str(entry.get("path")))
@@ -166,10 +166,10 @@ class GithubContent(ToolboxContent):
         """
         headers: Dict[str, str] = {"User-Agent": "nsdeploy", "Accept": "*/*"}
         request: urllib.request.Request = urllib.request.Request(url, headers=headers)
-        if self._token and url.startswith(GithubContent.AUTHENTICATED_HOSTS):
+        if self._token and url.startswith(GithubSource.AUTHENTICATED_HOSTS):
             request.add_unredirected_header("Authorization", f"Bearer {self._token}")
         try:
-            with urllib.request.urlopen(request, timeout=GithubContent.TIMEOUT_SECONDS) as response:
+            with urllib.request.urlopen(request, timeout=GithubSource.TIMEOUT_SECONDS) as response:
                 return response.read()
         except urllib.error.HTTPError as exception:
             if exception.code == 404:

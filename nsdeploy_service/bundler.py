@@ -15,15 +15,15 @@ from typing import Optional
 from typing import Set
 from typing import Tuple
 
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
+from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
 from nsdeploy.generate import generate_site
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.resolve import DeploymentPlan
 from nsdeploy.resolve import HostableTool
 from nsdeploy.resolve import build_plan
 from nsdeploy.resolve import resolve_hocon
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REF
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REPO
-from nsdeploy.toolboxworkspacefactory import ToolboxWorkspaceFactory
 from nsdeploy.theme import DEFAULT_THEME_MODEL
 from nsdeploy.theme import ThemeSpec
 from nsdeploy.theme import propose_theme
@@ -246,7 +246,7 @@ class Bundler:
         # name has to reach it as a filename and cannot be passed as an argument.
         hocon_path: Path = work / f"{name}.hocon"
         hocon_path.write_text(text, encoding="utf-8")
-        workspace: ToolboxWorkspace = self.studio_workspace()
+        workspace: DependencyWorkspace = self.studio_workspace()
         config: Dict[str, Any] = {}
         missing: List[str] = []
         try:
@@ -364,7 +364,7 @@ class Bundler:
             return None
         return spec
 
-    def studio_workspace(self) -> ToolboxWorkspace:
+    def studio_workspace(self) -> DependencyWorkspace:
         """
         Where `include` lines are resolved from.
 
@@ -372,10 +372,10 @@ class Bundler:
         """
         settings: Settings = self.settings
         if settings.studio:
-            return ToolboxWorkspaceFactory.local(settings.studio)
+            return DependencyWorkspaceFactory.local(settings.studio)
         repo: str = settings.repo or DEFAULT_REPO
         ref: str = settings.ref or DEFAULT_REF
-        return ToolboxWorkspaceFactory.github(repo, ref)
+        return DependencyWorkspaceFactory.github(repo, ref)
 
     @staticmethod
     def safe_name(raw: Optional[str]) -> str:

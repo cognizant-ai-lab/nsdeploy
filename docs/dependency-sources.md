@@ -1,4 +1,4 @@
-# Toolbox abstraction: ToolboxContent and ToolboxWorkspace
+# Dependency sources: DependencySource and DependencyWorkspace
 
 This document gives the design decisions for the two interfaces that supply the dependencies of a main HOCON file to
 the build. It also gives the update policy for the source listing.
@@ -30,7 +30,7 @@ process.
 
 ## 2. Scope
 
-The main HOCON file has dependencies in an external toolbox. A dependency can be one of three types:
+The main HOCON file has dependencies in a dependency source. A dependency can be one of three types:
 
 - A HOCON file that the network includes, for example `registries/aaosa.hocon`.
 - The toolbox catalogue, `toolbox/toolbox_info.hocon`. It maps a tool name to a Python class.
@@ -38,20 +38,23 @@ The main HOCON file has dependencies in an external toolbox. A dependency can be
 
 The interfaces are not specific to one repository. They operate with each git repository that holds these
 dependencies, and with a local checkout of such a repository. nsdeploy has a default repository (`DEFAULT_REPO` in
-`nsdeploy/studio.py`), but the interfaces do not use its name or its layout. A network that has no dependencies can
-also use no toolbox.
+`nsdeploy/dependencyworkspacefactory.py`), but the interfaces do not use its name or its layout. A network that has
+no dependencies can also use no dependency source.
 
-The Toolbox abstraction isolates the build from the location of the dependencies. The build does not know
-if they come from a local checkout, a GitHub repository, or no toolbox.
+The dependency-source abstraction isolates the build from the location of the dependencies. The build does not
+know if they come from a local checkout, a GitHub repository, or no dependency source.
 
 ## 3. Terms
 
-- **Toolbox**: one source of dependencies, in one location, at one revision. Usually, it is a git repository or a
-  local checkout of one.
+- **Dependency source**: one source of dependencies, in one location, at one revision. Usually, it is a git
+  repository or a local checkout of one.
+- **Toolbox**: in this document, only the two neuro-san meanings. One is the toolbox catalogue,
+  `toolbox/toolbox_info.hocon`. The other is the `toolbox` key of an agent in a network definition. nsdeploy does not
+  use the word for a dependency source.
 - **Logical path**: the path that a network or a build asks for, for example `toolbox/toolbox_info.hocon`.
-- **Source path**: the path where the toolbox keeps the file. It can be different from the logical path, for example
-  `<package>/toolbox/toolbox_info.hocon`.
-- **Listing**: the list of all source paths in a toolbox.
+- **Source path**: the path where the dependency source keeps the file. It can be different from the logical path,
+  for example `<package>/toolbox/toolbox_info.hocon`.
+- **Listing**: the list of all source paths in a dependency source.
 - **Mirror**: a local directory. It holds a copy of each file that a build asked for, at its logical path.
 - **Include base**: the directory that pyhocon uses to find included files.
 - **Import root**: the directory that Python uses to import coded tools.
@@ -62,24 +65,25 @@ if they come from a local checkout, a GitHub repository, or no toolbox.
 resolve.py, __main__.py, linker.py, cailville.py, nsdeploy_service/bundler.py
         |
         v
-ToolboxWorkspace  (interface)      <- MirrorWorkspace
+DependencyWorkspace  (interface)      <- MirrorWorkspace
         |
         v
-ToolboxContent    (interface)      <- LocalContent | EmptyContent | GithubContent
+DependencySource    (interface)      <- LocalSource | EmptySource | GithubSource
 ```
 
-- `ToolboxContent` is the pluggable side. Each storage type has one implementation.
-- `ToolboxWorkspace` is the consumer side. The build calls only this interface.
-- `MirrorWorkspace` is the one workspace implementation. It operates on any `ToolboxContent`.
-- `Studio` (`nsdeploy/studio.py`) is the factory. `Studio.local(path)` and `Studio.github(repo, ref)` return a
-  `ToolboxWorkspace`.
-- `ToolboxLayout` holds the logical names that nsdeploy expects: `coded_tools`, `toolbox/toolbox_info.hocon` and
+- `DependencySource` is the pluggable side. Each storage type has one implementation.
+- `DependencyWorkspace` is the consumer side. The build calls only this interface.
+- `MirrorWorkspace` is the one workspace implementation. It operates on any `DependencySource`.
+- `DependencyWorkspaceFactory` (`nsdeploy/dependencyworkspacefactory.py`) is the factory.
+  `DependencyWorkspaceFactory.local(path)` and `DependencyWorkspaceFactory.github(repo, ref)` return a
+  `DependencyWorkspace`.
+- `DependencyLayout` holds the logical names that nsdeploy expects: `coded_tools`, `toolbox/toolbox_info.hocon` and
   `registries`.
 
-A new storage type, for example an archive, needs one new `ToolboxContent`. It needs no change to the workspace or
+A new storage type, for example an archive, needs one new `DependencySource`. It needs no change to the workspace or
 to the build.
 
-## 5. ToolboxContent
+## 5. DependencySource
 
 ### 5.1 Methods
 
@@ -93,38 +97,38 @@ to the build.
 
 - **No directory operations.** The interface has no `listdir`, `stat` or `walk`. Resolution needs only a flat list.
   A source that is not a file system can supply a flat list at a low cost.
-- **Read only.** nsdeploy does not change a toolbox.
+- **Read only.** nsdeploy does not change a dependency source.
 - **One revision.** The interface has no history.
 - **No local path.** A source can have no files on disk. Only the workspace writes to disk.
 - **Bytes, not text.** The source does not decide the encoding. The workspace decodes. An image or a font in a future
-  toolbox needs no interface change.
+  dependency source needs no interface change.
 - **Absent and failed are different.** `read` returns `None` for a file that does not exist. It raises for a fault,
   for example a rate limit or a server error. The build reports an absent file as a missing include. It reports a
   fault as an error.
 
 ### 5.3 Implementations
 
-`LocalContent` reads a checkout in place:
+`LocalSource` reads a checkout in place:
 
 - It copies nothing. An edit in the checkout is visible to the next `read`.
 - It does not list hidden directories, `venv`, `.venv`, `node_modules` or `__pycache__`.
 - It refuses a path or a symbolic link that goes out of the checkout.
 - `revision()` reads `.git/HEAD` directly. It does not start a `git` process.
 
-`GithubContent` reads one repository at one ref:
+`GithubSource` reads one repository at one ref:
 
 - The listing comes from the git trees API. This API has a rate limit: 60 requests per hour without a token.
 - A file comes from `raw.githubusercontent.com`. This endpoint is not part of the API allowance.
 - It memoizes the listing for the life of the object. It has no disk cache. Each build makes a new object, so each
   build makes one listing request.
-- It does not read a token from the environment. The caller gives the token. A toolbox is read in processes that
+- It does not read a token from the environment. The caller gives the token. A dependency source is read in processes that
   run uploaded code, and these processes must not get a credential.
 - It percent-encodes the repository, the ref and the path, but not `/`. Thus `a#b.hocon` and `release#1` are
   correct requests.
 
-`EmptyContent` holds no files. A self-contained network uses it.
+`EmptySource` holds no files. A self-contained network uses it.
 
-## 6. ToolboxWorkspace
+## 6. DependencyWorkspace
 
 ### 6.1 Methods
 
@@ -173,8 +177,8 @@ does not replace it.
 
 Mirror rules:
 
-- **A dropped file is removed.** When the toolbox does not hold a file, `materialize` removes the mirror copy. An old
-  copy cannot satisfy an include that the toolbox dropped.
+- **A dropped file is removed.** When the source does not hold a file, `materialize` removes the mirror copy. An old
+  copy cannot satisfy an include that the source dropped.
 - **A directory is never removed.** A directory at the logical path holds the copies of other files.
 - **No write for equal bytes.** When the mirror copy has the same bytes, `materialize` does not write. A pre-filled
   mirror on a read-only file system thus continues to operate.
@@ -190,7 +194,7 @@ Mirror rules:
 
 ## 7. Why a source listing
 
-The listing is necessary because of names, not because of transfer. A network asks for logical paths. The toolbox
+The listing is necessary because of names, not because of transfer. A network asks for logical paths. The source
 does not keep all files at these paths. The listing tells where each file is, for each layout, in one request.
 
 ### 7.1 Logical paths and source paths
@@ -225,7 +229,7 @@ A build can read files one at a time with no listing. Each request is
 The listing request uses the GitHub API, which has a rate limit (section 8.2). A file read uses the content endpoint
 and does not count against this limit.
 
-A local checkout has no such cost. `LocalContent` makes its listing with one walk of the directory tree.
+A local checkout has no such cost. `LocalSource` makes its listing with one walk of the directory tree.
 
 ## 8. Listing update policy
 
@@ -257,13 +261,13 @@ mirror copy without the listing only when the source cannot be reached (section 
 1. The listing request fails. The workspace keeps the failure for the rest of the build (section 6.4).
 2. `materialize` uses a mirror copy that an earlier build left, and logs a warning.
 3. A file that has no mirror copy stops the build with the error from the source.
-4. No mirror copy is removed. Only a successful listing can show that the toolbox dropped a file.
+4. No mirror copy is removed. Only a successful listing can show that the source dropped a file.
 
 Thus an offline build operates when an earlier build of the same network filled the mirror.
 
 ### 8.4 Local checkout
 
-`LocalContent` applies the same rule. It walks the checkout one time for each build, and reads each file from the
+`LocalSource` applies the same rule. It walks the checkout one time for each build, and reads each file from the
 checkout. An edit in the checkout is visible to the next build.
 
 ## 9. Disk layout
@@ -285,7 +289,7 @@ All directories are under `~/.cache/nsdeploy/`:
 
 ## 10. Known limits
 
-- **No pinned revision.** The build does not record the toolbox revision, and does not pin to it. Builds are thus not
+- **No pinned revision.** The build does not record the source revision, and does not pin to it. Builds are thus not
   reproducible.
 - **One listing request for each GitHub build.** See section 8.2. A token, or a disk cache shared between builds,
   can remove this limit.

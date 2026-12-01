@@ -5,32 +5,32 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
-from nsdeploy.studio_content.github_content import GithubContent
-from nsdeploy.studio_content.local_content import LocalContent
-from nsdeploy.studio_content.mirror_workspace import MirrorWorkspace
+from nsdeploy.dependency_sources.github_source import GithubSource
+from nsdeploy.dependency_sources.local_source import LocalSource
+from nsdeploy.dependency_sources.mirror_workspace import MirrorWorkspace
+from nsdeploy.interfaces.dependency_source import DependencySource
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
 DEFAULT_REPO: str = "cognizant-ai-lab/neuro-san-studio"
 DEFAULT_REF: str = "main"
 
 
-class ToolboxWorkspaceFactory:
-    """Builds the `ToolboxWorkspace` through which a build reads dependency files.
+class DependencyWorkspaceFactory:
+    """Builds the `DependencyWorkspace` through which a build reads dependency files.
 
     A build needs HOCON includes such as `aaosa.hocon`, the toolbox catalogue
     `toolbox/toolbox_info.hocon`, and coded-tool `.py` sources. The end user should not
-    have to clone sources repository for them, so by default nsdeploy reads just those
+    have to clone a repository for them, so by default nsdeploy reads just those
     files from the public GitHub repository and mirrors them into a local directory: a
     pyhocon include base and a `coded_tools` import path. A checkout can still be used,
     for offline work and for development, and is mirrored the same way.
 
-    This class only chooses the content source and the directories. Resolving logical
-    paths, mirroring and coded-tool packaging belong to `ToolboxWorkspace` implementation.
+    This class only chooses the dependency source and the directories. Resolving logical
+    paths, mirroring and coded-tool packaging belong to `DependencyWorkspace` implementation.
     """
 
     @staticmethod
-    def local(path: str | Path, cache_dir: Optional[Path] = None) -> ToolboxWorkspace:
+    def local(path: str | Path, cache_dir: Optional[Path] = None) -> DependencyWorkspace:
         """
         Read a local repository checkout. Requested files are copied on every request, so
         edits to the checkout apply to the next build.
@@ -43,10 +43,11 @@ class ToolboxWorkspaceFactory:
         digest: str = hashlib.sha256(str(checkout).encode("utf-8")).hexdigest()[:12]
         default_cache: Path = Path.home() / ".cache" / "nsdeploy" / f"local_{checkout.name}_{digest}"
         mirror: Path = Path(cache_dir) if cache_dir else default_cache
-        return ToolboxWorkspaceFactory._workspace(LocalContent(checkout), mirror)
+        return DependencyWorkspaceFactory._workspace(LocalSource(checkout), mirror)
 
     @staticmethod
-    def github(repo: str = DEFAULT_REPO, ref: str = DEFAULT_REF, cache_dir: Optional[Path] = None) -> ToolboxWorkspace:
+    def github(repo: str = DEFAULT_REPO, ref: str = DEFAULT_REF,
+               cache_dir: Optional[Path] = None) -> DependencyWorkspace:
         """
         Read a GitHub repository on demand.
 
@@ -58,11 +59,11 @@ class ToolboxWorkspaceFactory:
         :param cache_dir: The mirror directory; defaults to one per repository and ref under `~/.cache/nsdeploy`.
         :return: The workspace over the repository.
         """
-        default_cache: Path = Path.home() / ".cache" / "nsdeploy" / ToolboxWorkspaceFactory._mirror_name(repo, ref)
+        default_cache: Path = Path.home() / ".cache" / "nsdeploy" / DependencyWorkspaceFactory._mirror_name(repo, ref)
         mirror: Path = (Path(cache_dir) if cache_dir else default_cache).resolve()
         # No token: a repository is read in processes that run uploaded code, and this
         # source has always read the public repository anonymously.
-        return ToolboxWorkspaceFactory._workspace(GithubContent(repo, ref), mirror)
+        return DependencyWorkspaceFactory._workspace(GithubSource(repo, ref), mirror)
 
     @staticmethod
     def _mirror_name(repo: str, ref: str) -> str:
@@ -85,15 +86,15 @@ class ToolboxWorkspaceFactory:
         return f"{readable[:255 - len(digest) - 1]}_{digest}"
 
     @staticmethod
-    def _workspace(content: ToolboxContent, mirror: Path) -> ToolboxWorkspace:
+    def _workspace(source: DependencySource, mirror: Path) -> DependencyWorkspace:
         """
-        Serve a build from `content`, mirroring what it needs into `mirror`.
+        Serve a build from `source`, mirroring what it needs into `mirror`.
 
-        :param content: Where the repository files are read from.
+        :param source: Where the dependencies are read from.
         :param mirror: The directory the requested files are mirrored into.
         :return: The workspace.
         """
         # The directory has to exist before anything is materialized, because a build
         # puts it on sys.path and gives it to pyhocon whether or not it holds a file yet.
         mirror.mkdir(parents=True, exist_ok=True)
-        return MirrorWorkspace(content, mirror)
+        return MirrorWorkspace(source, mirror)

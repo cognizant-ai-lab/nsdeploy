@@ -24,15 +24,15 @@ from urllib.parse import ParseResult
 from urllib.parse import urlparse
 
 from nsdeploy.cailville_map import CailvilleMap
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
+from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
 from nsdeploy.gateway import network_slug
 from nsdeploy.gateway import public_origin
 from nsdeploy.generate import write_private_steward_manifest
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import write_link_file
 from nsdeploy.resolve import resolve_hocon
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REF
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REPO
-from nsdeploy.toolboxworkspacefactory import ToolboxWorkspaceFactory
 
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[1]
@@ -648,11 +648,11 @@ def prepare_runtime_sources(cailville_dir: Path, project_dir: Path, *,
     for site_id in sorted(derived):
         site: Dict[str, Any] = sites[site_id]
         hocon: Path = _member_path(cailville_dir, site["hocon"])
-        workspace: ToolboxWorkspace
+        workspace: DependencyWorkspace
         if site.get("studio"):
-            workspace = ToolboxWorkspaceFactory.local(site["studio"])
+            workspace = DependencyWorkspaceFactory.local(site["studio"])
         else:
-            workspace = ToolboxWorkspaceFactory.github(site.get("repo", DEFAULT_REPO), site.get("ref", DEFAULT_REF))
+            workspace = DependencyWorkspaceFactory.github(site.get("repo", DEFAULT_REPO), site.get("ref", DEFAULT_REF))
         config: Dict[str, Any]
         config, _ = resolve_hocon(hocon, workspace)
         config = augment_config(config, site_id, community, base_domain=base_domain,

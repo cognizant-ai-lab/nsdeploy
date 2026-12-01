@@ -9,15 +9,15 @@ from typing import Optional
 from unittest import mock
 
 from nsdeploy.coded_tool_module import CodedToolModule
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
-from nsdeploy.toolboxworkspacefactory import ToolboxWorkspaceFactory
-from nsdeploy.studio_content.github_content import GithubContent
+from nsdeploy.dependency_sources.github_source import GithubSource
+from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
 
 # pylint: disable-next=too-many-public-methods  # one test per behaviour of the two factories
-class TestToolboxWorkspaceFactory(unittest.TestCase):
+class TestDependencyWorkspaceFactory(unittest.TestCase):
     """
-    Tests the workspaces that `ToolboxWorkspaceFactory` builds.
+    Tests the workspaces that `DependencyWorkspaceFactory` builds.
 
     `local` builds a workspace in which a local checkout is mirrored at the logical paths
     a build asks for. `github` builds one in which a repository is mirrored the same way,
@@ -28,7 +28,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
 
     def setUp(self) -> None:
         """
-        Create a checkout laid out like neuro-san-studio with a workspace over it, and a
+        Create a checkout laid out like neuro-san-source with a workspace over it, and a
         workspace over the repository with an empty mirror.
 
         The repository mirror sits in a test-owned parent, because a test writes a file
@@ -43,11 +43,12 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
         self.write("registries/aaosa.hocon", "{}")
         self.write("venv/lib/coded_tools/only_in_venv.py", "")
         self.write("escape.txt", "")
-        self.local: ToolboxWorkspace = ToolboxWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror)
+        self.local: DependencyWorkspace = DependencyWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror)
         parent: Path = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, parent)
-        self.github_mirror: Path = parent / "studio"
-        self.github: ToolboxWorkspace = ToolboxWorkspaceFactory.github(self.REPO, "main", cache_dir=self.github_mirror)
+        self.github_mirror: Path = parent / "mirror"
+        self.github: DependencyWorkspace = DependencyWorkspaceFactory.github(self.REPO, "main",
+                                                                             cache_dir=self.github_mirror)
 
     def write(self, rel_path: str, text: str) -> None:
         """
@@ -94,7 +95,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
 
     def test_local_skips_virtualenv(self) -> None:
         """
-        Tests that files in a virtualenv of the checkout are not studio sources.
+        Tests that files in a virtualenv of the checkout are not dependencies.
         """
         self.assertFalse(self.local.ensure_coded_tool("only_in_venv.py"))
 
@@ -116,7 +117,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
         """
         self.local.materialize("registries/aaosa.hocon")
         (self.checkout / "registries" / "aaosa.hocon").unlink()
-        later: ToolboxWorkspace = ToolboxWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror)
+        later: DependencyWorkspace = DependencyWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror)
         self.assertIsNone(later.materialize("registries/aaosa.hocon"))
         self.assertFalse((self.local_mirror / "registries" / "aaosa.hocon").exists())
 
@@ -124,26 +125,26 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
         """
         Tests that builds in several threads can mirror the same file at the same time.
         """
-        studios: List[ToolboxWorkspace] = []
+        workspaces: List[DependencyWorkspace] = []
         # Give each thread its own workspace, as each build creates one.
         for _ in range(16):  # type: int
-            studios.append(ToolboxWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror))
+            workspaces.append(DependencyWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror))
         with ThreadPoolExecutor(max_workers=16) as pool:
-            results: List[Optional[Path]] = list(pool.map(self.ensure_toolbox, studios))
+            results: List[Optional[Path]] = list(pool.map(self.ensure_toolbox, workspaces))
         # Every thread gets the mirrored file.
         for result in results:  # type: Optional[Path]
             self.assertEqual(result, self.local_mirror / "toolbox" / "toolbox_info.hocon")
         self.assertEqual(list(self.local_mirror.glob("toolbox/.*")), [])
 
     @staticmethod
-    def ensure_toolbox(studio: ToolboxWorkspace) -> Optional[Path]:
+    def ensure_toolbox(workspace: DependencyWorkspace) -> Optional[Path]:
         """
-        Mirror the toolbox file through one workspace.
+        Mirror the source catalogue through one workspace.
 
-        :param studio: The workspace to use
+        :param workspace: The workspace to use
         :return: The mirrored path
         """
-        return studio.materialize("toolbox/toolbox_info.hocon")
+        return workspace.materialize("toolbox/toolbox_info.hocon")
 
     @staticmethod
     def repository(paths: List[str], raw: bytes = b"{}") -> Any:
@@ -157,7 +158,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
         :param raw: What every file read returns.
         :return: The patch to use as a context manager.
         """
-        return mock.patch.multiple(GithubContent,
+        return mock.patch.multiple(GithubSource,
                                    list_paths=mock.MagicMock(return_value=paths),
                                    read=mock.MagicMock(return_value=raw),
                                    revision=mock.MagicMock(return_value="sha"))
@@ -169,7 +170,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
 
         :return: The patch to use as a context manager.
         """
-        return mock.patch.multiple(GithubContent,
+        return mock.patch.multiple(GithubSource,
                                    list_paths=mock.MagicMock(side_effect=OSError("offline")),
                                    read=mock.MagicMock(side_effect=OSError("offline")),
                                    revision=mock.MagicMock(side_effect=OSError("offline")))
@@ -192,7 +193,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
         with self.repository(["neuro_san_studio/registries/aaosa.hocon"]):
             self.github.materialize("registries/aaosa.hocon")
         # A workspace with no memory, as the next build process has.
-        later: ToolboxWorkspace = ToolboxWorkspaceFactory.github(self.REPO, "main", cache_dir=self.github_mirror)
+        later: DependencyWorkspace = DependencyWorkspaceFactory.github(self.REPO, "main", cache_dir=self.github_mirror)
         with self.repository(["neuro_san_studio/registries/aaosa.hocon"], raw=b"{ edited }"):
             path: Optional[Path] = later.materialize("registries/aaosa.hocon")
         self.assertEqual(path.read_bytes(), b"{ edited }")
@@ -209,7 +210,7 @@ class TestToolboxWorkspaceFactory(unittest.TestCase):
         with mock.patch.object(Path, "home", return_value=home):
             # One workspace per ref, recording where each mirror is.
             for ref in ["release", "release/feature", "release_feature"]:  # type: str
-                bases.append(ToolboxWorkspaceFactory.github(self.REPO, ref).include_base())
+                bases.append(DependencyWorkspaceFactory.github(self.REPO, ref).include_base())
         self.assertEqual(len(set(bases)), 3)
         # Every mirror is directly under the nsdeploy cache root, so none holds another.
         for base in bases:  # type: Path

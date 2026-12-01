@@ -4,11 +4,11 @@ from typing import Optional
 
 from typing_extensions import override
 
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
+from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class DictionaryContent(ToolboxContent):
-    """A toolbox held in a dictionary, for tests of code that reads a `ToolboxContent`.
+class DictionarySource(DependencySource):
+    """A dependency source held in a dictionary, for tests of code that reads a `DependencySource`.
 
     A workspace driven by this reads nothing but its content source, so a test can
     state a layout outright instead of building one on disk. It counts the listings
@@ -17,7 +17,7 @@ class DictionaryContent(ToolboxContent):
 
     def __init__(self, files: Dict[str, bytes]) -> None:
         """
-        Hold a toolbox made of `files`.
+        Hold a source made of `files`.
 
         :param files: The file content, by the source's own path.
         """
@@ -28,16 +28,16 @@ class DictionaryContent(ToolboxContent):
     @override
     def identity(self) -> str:
         """
-        Name this toolbox.
+        Name this source.
 
         :return: A fixed name.
         """
-        return "fake:studio"
+        return "fake:source"
 
     @override
     def revision(self) -> str:
         """
-        Report the version of this toolbox.
+        Report the version of this source.
 
         :return: A fixed revision.
         """

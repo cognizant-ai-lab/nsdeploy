@@ -25,14 +25,14 @@ from urllib.parse import ParseResult
 from urllib.parse import urljoin
 from urllib.parse import urlparse
 
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
+from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.resolve import BROWSER_OMITTED_TOOLS
 from nsdeploy.resolve import DEMO_MODE_MARKER
 from nsdeploy.resolve import expand_embedded_network_refs
 from nsdeploy.resolve import resolve_hocon
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REF
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REPO
-from nsdeploy.toolboxworkspacefactory import ToolboxWorkspaceFactory
 
 
 @dataclass
@@ -340,11 +340,11 @@ def run_link_command(argv: Optional[List[str]] = None) -> int:
     missing: List[str] = [str(path) for path in paths if not path.is_file()]
     if missing:
         parser.error("HOCON not found: " + ", ".join(missing))
-    workspace: ToolboxWorkspace
+    workspace: DependencyWorkspace
     if args.studio:
-        workspace = ToolboxWorkspaceFactory.local(args.studio)
+        workspace = DependencyWorkspaceFactory.local(args.studio)
     else:
-        workspace = ToolboxWorkspaceFactory.github(args.repo, args.ref)
+        workspace = DependencyWorkspaceFactory.github(args.repo, args.ref)
 
     local: List[NetworkDescription] = []
     path: Path

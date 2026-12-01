@@ -6,23 +6,23 @@ from typing import Tuple
 
 from typing_extensions import override
 
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
+from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class LocalContent(ToolboxContent):
-    """A neuro-san-studio that is already a directory on this machine.
+class LocalSource(DependencySource):
+    """A dependency source that is already a directory on this machine.
 
     Reads the checkout in place and copies nothing: a workspace materializes what a
     build needs, and until then an edit in the checkout is visible to the next
-    `read`. That is the property a developer wants from a local studio — change a
+    `read`. That is the property a developer wants from a local checkout — change a
     HOCON, build again, see the change — and it is why this class holds no state
     beyond the memoized file list.
 
     Nothing here knows about mirrors, include bases or `sys.path`. Those belong to
-    the workspace, which is written once over any `ToolboxContent`.
+    the workspace, which is written once over any `DependencySource`.
     """
 
-    # Directories of a checkout that hold no studio content: a virtualenv, installed
+    # Directories of a checkout that hold no dependencies: a virtualenv, installed
     # packages and compiled caches. Listing them would be slow and would offer a build
     # files it must never resolve an include to. Hidden directories are skipped too,
     # which is what keeps `.git` out of the listing.
@@ -30,9 +30,9 @@ class LocalContent(ToolboxContent):
 
     def __init__(self, checkout: str | Path) -> None:
         """
-        Read the studio at `checkout`.
+        Read the dependencies at `checkout`.
 
-        :param checkout: The local neuro-san-studio directory.
+        :param checkout: The local checkout directory.
         """
         self._checkout: Path = Path(checkout).resolve()
         self._paths: Optional[List[str]] = None
@@ -54,7 +54,7 @@ class LocalContent(ToolboxContent):
         Best effort and deliberately shallow: `.git/HEAD` is read directly rather
         than shelling out to git, because this runs inside a build and must not
         depend on a git binary being installed. A directory that is not a working
-        tree is still a valid studio, so that case is an empty revision rather than
+        tree is still a valid source, so that case is an empty revision rather than
         an error.
 
         A working tree also has uncommitted edits, which this cannot see. The value
@@ -62,7 +62,7 @@ class LocalContent(ToolboxContent):
 
         Both files are checked for containment first. The name of the second one comes
         from the contents of the first, so a checkout carrying `ref: ../../secret`
-        would otherwise make the revision of a studio the contents of a file beside it.
+        would otherwise make the revision of a source the contents of a file beside it.
         A symbolic link out of the checkout is refused the same way, because `_inside`
         resolves before it compares.
 
@@ -116,17 +116,17 @@ class LocalContent(ToolboxContent):
         if self._paths is not None:
             return self._paths
         if not self._checkout.is_dir():
-            raise FileNotFoundError(f"studio checkout not found: {self._checkout}")
+            raise FileNotFoundError(f"dependency checkout not found: {self._checkout}")
         found: List[str] = []
         directory: str
         dir_names: List[str]
         file_names: List[str]
-        # Walk the checkout, pruning the directories that hold no studio content.
-        for directory, dir_names, file_names in os.walk(self._checkout, onerror=LocalContent._raise_walk_error):
+        # Walk the checkout, pruning the directories that hold no dependencies.
+        for directory, dir_names, file_names in os.walk(self._checkout, onerror=LocalSource._raise_walk_error):
             kept: List[str] = []
             # Keep only the subdirectories a build could resolve a path into.
             for dir_name in dir_names:
-                if not dir_name.startswith(".") and dir_name not in LocalContent.SKIPPED_DIRS:
+                if not dir_name.startswith(".") and dir_name not in LocalSource.SKIPPED_DIRS:
                     kept.append(dir_name)
             # Assigned in place, which is how os.walk is told not to descend.
             dir_names[:] = kept
@@ -158,7 +158,7 @@ class LocalContent(ToolboxContent):
         Report whether a path stays within the checkout.
 
         `list_paths` only ever reports paths inside it, but `read` takes a string
-        from a caller, and a studio must not become a way to read the rest of the
+        from a caller, and a source must not become a way to read the rest of the
         filesystem. A symbolic link out of the checkout is refused for the same
         reason, which `resolve()` is what detects.
 

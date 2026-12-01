@@ -28,13 +28,16 @@ from typing import List
 from typing import Optional
 
 from nsdeploy.action_discovery import prepare_actions
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
+from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
+from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
 from nsdeploy.form_actions import action_discovery_config
-from nsdeploy.generate import generate_site
 from nsdeploy.gateway import run_gateway_command
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
+from nsdeploy.generate import generate_site
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
+from nsdeploy.launcher import Launcher
 from nsdeploy.linker import load_deploy_links
 from nsdeploy.linker import run_link_command
-from nsdeploy.launcher import Launcher
 from nsdeploy.resolve import DeploymentPlan
 from nsdeploy.resolve import build_plan
 from nsdeploy.resolve import format_report
@@ -43,9 +46,6 @@ from nsdeploy.resolve import resolve_hocon
 from nsdeploy.site_source import load_site_theme
 from nsdeploy.site_source import seed_site_source
 from nsdeploy.site_source import site_source_exists
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REF
-from nsdeploy.toolboxworkspacefactory import DEFAULT_REPO
-from nsdeploy.toolboxworkspacefactory import ToolboxWorkspaceFactory
 from nsdeploy.theme import DEFAULT_THEME_MODEL
 from nsdeploy.theme import ThemeSpec
 from nsdeploy.theme import load_theme_file
@@ -200,12 +200,12 @@ def main() -> int:
         print(f"error: HOCON not found: {hocon_path}", file=sys.stderr)
         return 2
 
-    workspace: ToolboxWorkspace
+    workspace: DependencyWorkspace
     if args.studio:
-        workspace = ToolboxWorkspaceFactory.local(args.studio)
+        workspace = DependencyWorkspaceFactory.local(args.studio)
         print(f"▶ Resolving {hocon_path.name} (studio: {args.studio}) …\n")
     else:
-        workspace = ToolboxWorkspaceFactory.github(args.repo, args.ref)
+        workspace = DependencyWorkspaceFactory.github(args.repo, args.ref)
         print(f"▶ Resolving {hocon_path.name} (tools from github:{args.repo}@{args.ref}) …\n")
 
     network_name: str = hocon_path.stem
