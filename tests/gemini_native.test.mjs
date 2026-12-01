@@ -124,6 +124,22 @@ test("the next request sends the Gemini thought signature back", async () => {
   assert.deepEqual(model.parts.map((part) => [part.functionCall?.name, part.thoughtSignature]), [["agent_a", "sig-a"]]);
 });
 
+test("a later step sends the thought signature of every earlier step back", async () => {
+  let step = 0;
+  const reply = (name) => {
+    if (name !== "front") return answer(`${name} answer`);
+    step += 1;
+    if (step === 1) return stream([chunk([functionCall("agent_a", "sig-a")])]);
+    if (step === 2) return stream([chunk([functionCall("agent_b", "sig-b")])]);
+    return answer("front answer");
+  };
+  const { modelCalls } = await runTurn({ networks: twoAgents, reply });
+  const third = frontRequests(modelCalls)[2];
+  const signed = third.contents.filter((content) => content.role === "model")
+    .flatMap((content) => content.parts).map((part) => part.thoughtSignature).filter(Boolean);
+  assert.deepEqual(signed, ["sig-a", "sig-b"]);
+});
+
 test("2 Gemini calls in one step both run, and the first keeps its signature", async () => {
   const { events, modelCalls } = await runTurn({
     networks: twoAgents, reply: frontCalls([functionCall("agent_a", "sig-a"), functionCall("agent_b")]),
@@ -139,6 +155,24 @@ test("2 Gemini calls in one step both run, and the first keeps its signature", a
   assert.deepEqual(results.map((part) => part.functionResponse.name), ["agent_a", "agent_b"]);
   assert.match(JSON.stringify(results[0]), /agent_a answer/);
   assert.match(JSON.stringify(results[1]), /agent_b answer/);
+});
+
+test("a tool schema Gemini's parameters field can't take goes to Google as parametersJsonSchema", async () => {
+  // An outside MCP server's schema can use JSON Schema that Google's "parameters" refuses,
+  // such as prefixItems.
+  const formats = { type: "array", prefixItems: [{ type: "string", enum: ["markdown", "html"] }], items: { type: "string" } };
+  const tuple = { type: "object", properties: { inquiry: { type: "string" }, formats }, required: ["inquiry"] };
+  const networks = { main: { tools: [agent("front", ["agent_a"]), agent("agent_a", [], tuple)] } };
+  const { events, modelCalls } = await runTurn({ networks, reply: frontCalls([functionCall("agent_a", "sig-a")]) });
+  assert.equal(events.at(-1).result.text, "front answer");
+  const [first] = frontRequests(modelCalls);
+  const declarations = first.tools.flatMap((tool) => tool.functionDeclarations);
+  assert.ok(declarations.length);
+  for (const declaration of declarations) {
+    assert.equal(declaration.parameters, undefined);
+    assert.equal(declaration.parametersJsonSchema.type, "object");
+  }
+  assert.deepEqual(declarations.find((d) => d.name === "agent_a").parametersJsonSchema.properties.formats.prefixItems, formats.prefixItems);
 });
 
 test("the trace shows each Gemini model call under its agent, with the model, tools, text and tokens", async () => {
