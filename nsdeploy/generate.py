@@ -46,7 +46,6 @@ except ImportError:  # pragma: no cover - Windows has no fcntl.
 
 DEFAULT_PRIVATE_STEWARD_MAX_EXECUTION_SECONDS: int = 3600
 DEFAULT_RUNTIME_DIR: Path = Path(__file__).resolve().parent / "runtime"
-WORKER_CSP: str = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
 
 # Every agent proposes a presentation to its parent; only the final root
 # composition is rendered. Keep this protocol aligned with runtime/cruse.js.
@@ -541,7 +540,6 @@ _STATIC_BOOT: str = """<script type="module">
     const siteBase = new URL("./", window.location.href).href;
     boot("#app", {
       originUrl: siteBase,
-      sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     }).then(async (runtime) => {
       try {
         const site = await import("./site.js");
@@ -621,7 +619,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
                   action_pages: Optional[List[str]] = None, action_modules: Optional[List[str]] = None,
                   action_caller_origins: Optional[List[str]] = None, action_host_page: bool = False,
                   discovered_actions: Optional[Dict[str, Any]] = None,
-                  mock_llm: bool = False, ts_package: bool = True) -> Dict[str, Any]:
+                  mock_llm: bool = False) -> Dict[str, Any]:
     """Build the disposable static output from network data and editable site source."""
     theme = theme or ThemeSpec()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -746,11 +744,6 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
     if static_bundle:
         source_runtime: Path = (runtime_dir or DEFAULT_RUNTIME_DIR).resolve()
         shutil.copytree(source_runtime, out_dir / "runtime", dirs_exist_ok=True)
-        if ts_package:
-            # A static host has no launcher to redirect /runtime/index.js, so the
-            # bundle's copy of it loads the runtime on the neuro-san TS package instead.
-            (out_dir / "runtime" / "index.js").write_text(
-                'export * from "./ts-package/index.js";\n', encoding="utf-8")
         _write_static_hosting_files(out_dir, plan.network_name, site_base)
     return manifest
 # pylint: enable=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
@@ -761,26 +754,18 @@ def _write_static_hosting_files(out_dir: Path, network_name: str, site_base: str
     """Emit optional header files for common static hosts.
 
     The bundle still loads on a plain server. These headers are needed when another
-    domain fetches the published agent files and to retain the coded-tool worker's
-    hard CSP boundary.
+    domain fetches the published agent files.
     """
     prefix: str = urlsplit(site_base).path.rstrip("/")
     public_files: List[str] = ["agent-manifest.json", f"{network_name}.network.json", "links.json",
                                "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json"]
     cors_headers: str = "".join(f"{prefix}/{path}\n  Access-Control-Allow-Origin: *\n" for path in public_files)
-    (out_dir / "_headers").write_text(
-        cors_headers + f"{prefix}/runtime/sandbox-worker.js\n"
-        f"  Content-Security-Policy: {WORKER_CSP}\n",
-        encoding="utf-8",
-    )
+    (out_dir / "_headers").write_text(cors_headers, encoding="utf-8")
     (out_dir / ".htaccess").write_text(
         "<IfModule mod_headers.c>\n"
         '  <FilesMatch "^(' + '|'.join(re.escape(Path(path).name) for path in public_files) + ')$">\n'
         '    Header always set Access-Control-Allow-Origin "*"\n'
         "  </FilesMatch>\n"
-        "  <Files \"sandbox-worker.js\">\n"
-        f"    Header always set Content-Security-Policy \"{WORKER_CSP}\"\n"
-        "  </Files>\n"
         "</IfModule>\n",
         encoding="utf-8",
     )
@@ -807,8 +792,6 @@ def _write_static_hosting_files(out_dir: Path, network_name: str, site_base: str
         "(CSP frame-ancestors / X-Frame-Options); a user-opened popup is the fallback. "
         "Writes require the owning-site popup confirmation. Authenticated iframe reads "
         "may be restricted by browser cookie policy; use top-level actions when needed.\n\n"
-        "Serve `runtime/sandbox-worker.js` with:\n\n"
-        f"    Content-Security-Policy: {WORKER_CSP}\n\n"
         "Real BYOK calls go directly from the browser to the router selected in settings, "
         "so that router must allow browser CORS. External MCP servers are also contacted "
         "directly and must allow browser CORS. Python tools and the public MCP facade are "

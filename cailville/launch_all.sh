@@ -23,7 +23,6 @@ THEME_ENABLED="${NSDEPLOY_THEME:-1}"
 THEME_REFRESH="${NSDEPLOY_THEME_REFRESH:-0}"
 OPEN_BROWSER="${NSDEPLOY_OPEN_BROWSER:-1}"
 PRIVATE_STUDIO_ENABLED="${NSDEPLOY_PRIVATE_STUDIO:-1}"
-USE_TS_PACKAGE="${USE_TS_PACKAGE:-1}"
 MOCK_LLM="${NSDEPLOY_MOCK_LLM:-0}"
 private_studio_ports=("$PRIVATE_STUDIO_HTTP_PORT" "$PRIVATE_STUDIO_GRPC_PORT" "$PRIVATE_STUDIO_NSFLOW_PORT")
 ROUTING="${NSDEPLOY_ROUTING:-port}"
@@ -52,9 +51,6 @@ if [[ ! "$THEME_ENABLED" =~ ^(0|false|no)$ ]]; then
 fi
 
 runtime_args=()
-if [[ "$USE_TS_PACKAGE" =~ ^(0|false|no|off)$ ]]; then
-  runtime_args=(--use-ts-package false)
-fi
 # The keyless mock LLM, for demos and the browser test. Sites otherwise need a visitor's key.
 if [[ "$MOCK_LLM" =~ ^(1|true|yes|on)$ ]]; then
   runtime_args+=(--mock-llm)

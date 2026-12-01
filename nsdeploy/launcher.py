@@ -46,15 +46,11 @@ logger: logging.Logger = logging.getLogger(__name__)
 # the package as data so editable and regular installs both find it. Overridable via
 # serve(..., runtime_dir=...) / --runtime-dir.
 DEFAULT_RUNTIME_DIR: Path = Path(__file__).resolve().parent / "runtime"
-# The runtime on the neuro-san TS package, served in place of runtime/index.js unless
-# nsdeploy runs with --use-ts-package false. It imports the shared parts from the folder above.
-TS_PACKAGE_DIR: str = "ts-package"
 MIME: Dict[str, str] = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".map": "application/json",
 }
-WORKER_CSP: str = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
 MCP_PROXY_TIMEOUT_SECONDS: int = 480
 UPSTREAM_REQUEST_TIMEOUT_SECONDS: int = 480
 MODEL_CATALOG_TIMEOUT_SECONDS: int = 120
@@ -156,7 +152,7 @@ def _responses_to_chat(body: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-statements  # closure-based handler
 def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: List[str],
                  local_mcps: Optional[List[str]] = None, facade_mcp: Optional[str] = None,
-                 commerce: Optional[CommerceSite] = None, ts_package: bool = True) -> Type[BaseHTTPRequestHandler]:
+                 commerce: Optional[CommerceSite] = None) -> Type[BaseHTTPRequestHandler]:
     """
     Build the HTTP request handler class for the deployed site origin.
 
@@ -167,7 +163,6 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
     :param local_mcps: Private local MCP server URLs proxied under /_mcp/<i>/mcp.
     :param facade_mcp: URL of the public MCP facade proxied under /mcp.
     :param commerce: Optional commerce service that handles /commerce requests.
-    :param ts_package: Whether /runtime/index.js serves the runtime on the neuro-san TS package.
     :return: A BaseHTTPRequestHandler subclass bound to these settings.
     """
     ext_mcp_re: re.Pattern[str] = re.compile(r"^/ext-mcp/(\d+)/mcp$")
@@ -591,11 +586,6 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
                 return self._byok_models_proxy()
             if path == "/":
                 path = "/index.html"
-            # A redirect rather than serving the file under the old path, so the browser
-            # resolves the TS package runtime's own imports from its folder.
-            if ts_package and path == "/runtime/index.js":
-                return self._send(302, b"", "text/plain", {
-                    "Location": f"/runtime/{TS_PACKAGE_DIR}/index.js", "Cache-Control": "no-store"})
             file_path: Path
             base_dir: Path
             if path.startswith("/runtime/"):
@@ -617,13 +607,10 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
             if ".." in path or not inside or not real_path.is_file():
                 return self._send(404, b"404 " + path.encode(), "text/plain", cors=False)
             data: bytes = real_path.read_bytes()
-            extra: Dict[str, str] = {}
-            if path == "/runtime/sandbox-worker.js":
-                extra["Content-Security-Policy"] = WORKER_CSP
             public_data: bool = path in ("/agent-manifest.json", "/links.json", "/agent-mcp.json",
                                          "/.well-known/nsdeploy.json", "/.well-known/nsdeploy-agent.json") or (
                                              path.count("/") == 1 and path.endswith(".network.json"))
-            self._send(200, data, MIME.get(file_path.suffix, "application/octet-stream"), extra, cors=public_data)
+            self._send(200, data, MIME.get(file_path.suffix, "application/octet-stream"), cors=public_data)
 
         def _byok_models_proxy(self) -> None:
             """Expose the active upstream catalog for browser-side model validation."""
@@ -749,7 +736,7 @@ def serve(site_dir: Path, plan: DeploymentPlan, studio_root: Path, *, port: int 
           site_base: Optional[str] = None,
           upstream: str = "https://api.openai.com/v1", python_exe: Optional[str] = None,
           runtime_dir: Optional[Path] = None, ext_mcps: Optional[List[str]] = None,
-          facade_upstream: Optional[str] = None, mock_llm: bool = False, ts_package: bool = True) -> None:
+          facade_upstream: Optional[str] = None, mock_llm: bool = False) -> None:
     """
     Start the MCP tool servers and the public facade, then serve the site until interrupted.
 
@@ -764,12 +751,11 @@ def serve(site_dir: Path, plan: DeploymentPlan, studio_root: Path, *, port: int 
     :param ext_mcps: External MCP server URLs to proxy.
     :param facade_upstream: OpenAI-compatible upstream for the public MCP facade.
     :param mock_llm: Whether the site defaults to the mock LLM router.
-    :param ts_package: Whether the site runs on the runtime on the neuro-san TS package.
     """
     python_exe = python_exe or sys.executable
     runtime_dir = runtime_dir or DEFAULT_RUNTIME_DIR
-    generated = runtime_dir / TS_PACKAGE_DIR / "generated"
-    if ts_package and not (generated / "browser" / "neuro-san.mjs").is_file():
+    generated = runtime_dir / "generated"
+    if not (generated / "browser" / "neuro-san.mjs").is_file():
         raise SystemExit(f"error: the browser runtime is not built ({generated} is missing). "
                          "Run `npm install && npm run build` in runtime-build/ first.")
     ext_mcps = ext_mcps or []
@@ -793,14 +779,12 @@ def serve(site_dir: Path, plan: DeploymentPlan, studio_root: Path, *, port: int 
         _wait_for_listener(facade_proc, facade_port)
         commerce: Optional[CommerceSite] = from_plan(plan, site_dir, site_base or f"http://127.0.0.1:{port}")
         handler: Type[BaseHTTPRequestHandler] = make_handler(site_dir, upstream, runtime_dir, ext_mcps, local_mcps,
-                                                             f"http://127.0.0.1:{facade_port}/mcp", commerce,
-                                                             ts_package)
+                                                             f"http://127.0.0.1:{facade_port}/mcp", commerce)
         httpd: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", port), handler)
         url: str = (site_base or f"http://127.0.0.1:{port}").rstrip("/") + "/"
         print(f"\n🌐  {plan.network_name} is live:  {url}")
         if site_base:
             print(f"    Loopback backend: 127.0.0.1:{port}")
-        print(f"    Runtime: {'neuro-san TS package' if ts_package else 'original (--use-ts-package false)'}")
         llm_default: str = "mock /v1 (developer mode)" if mock_llm else "BYOK /byok/v1 (API key required)"
         print(f"    LLM default: {llm_default}  ·  BYOK upstream → {upstream}")
         print(f"    Public MCP facade: /mcp  →  127.0.0.1:{facade_port}  ·  LLM: caller BYOK → {facade_upstream}"

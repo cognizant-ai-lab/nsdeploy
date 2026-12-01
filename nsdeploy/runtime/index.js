@@ -2,12 +2,13 @@
 //
 // A business's index.html imports `boot` and points it at its origin. boot loads
 // the origin's published network, compiles it, mounts the themeable UI, and is
-// ready to run — entirely in the browser, with no agent server.
+// ready to run, entirely in the browser, with no agent server. The agents run on
+// neuro-san's own loop, from the neuro-san TS package (see engine.js).
 
 export { Engine } from "./engine.js";
 export { TraceBus } from "./trace.js";
 export { mountApp } from "./ui.js";
-export { AgentNetwork, validateNetwork, ChatMessageType } from "./kernel.js";
+export { AgentNetwork, validateNetwork, ChatMessageType } from "./agent-network.js";
 export { parseHocon } from "./hocon.js";
 export { ActionRegistry } from "./actions.js";
 
@@ -47,20 +48,14 @@ export async function boot(rootSelector = "#app", opts = {}) {
   const engine = new Engine({
     originUrl: siteBase,
     trace,
-    sandboxWorkerUrl: opts.sandboxWorkerUrl || "/runtime/sandbox-worker.js",
     byokKey: opts.byokKey || tabSetup.key,
     routerOverride: opts.router || tabSetup.router,
     modelOverride: opts.model || tabSetup.model,
+    // 48, as on main. The browser test raises it to check every agent a network can
+    // reach, since nsdeploy's mock LLM calls every tool.
+    maxAgentCalls: opts.maxAgentCalls ?? globalThis.__nsdeployMaxAgentCalls ?? 48,
   });
-  // Select the agent loop: ?runner=langchain drives the LLM via LangChain.js
-  // (neuro-san-web owns the loop). 'langgraph' kept as an alias for older links.
-  // A saved setup's runner flag is ignored, because the panel has no setting to turn it off.
-  const runnerChoice = opts.runner || params.get("runner") || "";
   const { manifest } = await engine.loadTop();
-  if (manifest?.deployment?.mode !== "static"
-      && (runnerChoice === "langchain" || runnerChoice === "langgraph")) {
-    await engine.enableLangChain();
-  }
   mountApp(root, { engine, trace, manifest });
   {
     const status = document.createElement("details");

@@ -72,8 +72,7 @@ report missing sources or caller authorization rather than implying connectivity
 
 Build with `--action-host-page`, import the bundle's `runtime/index.js` in the
 existing application page and call `boot("#agent-widget", { originUrl:
-location.origin + "/agents/concierge", sandboxWorkerUrl:
-"/agents/concierge/runtime/sandbox-worker.js" })`. Use a dedicated empty mount;
+location.origin + "/agents/concierge" })`. Use a dedicated empty mount;
 the mount and its descendants are excluded from discovery. Forms under
 `data-nsdeploy-ignore` are also excluded.
 
@@ -282,7 +281,6 @@ mount element to the existing page and use:
   import { boot } from "/agents/runtime/index.js";
   await boot("#agent-chat", {
     originUrl: location.origin + "/agents",
-    sandboxWorkerUrl: "/agents/runtime/sandbox-worker.js"
   });
 </script>
 ```

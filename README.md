@@ -17,9 +17,8 @@ dependency a hosted tool imports (e.g. `ddgs`) is auto-installed on demand.
 The browser runs the agents on **neuro-san's own agent loop**, from
 [`@cognizant-ai-lab/neuro-san`](https://github.com/cognizant-ai-lab/neuro-san-ts-package)
 (the real neuro-san Python transpiled to TypeScript), bundled by
-[`runtime-build/`](runtime-build) into `nsdeploy/runtime/ts-package/generated/` and driven by the page
-runtime in [`nsdeploy/runtime/ts-package/`](nsdeploy/runtime/ts-package), which shares the rest of
-[`nsdeploy/runtime/`](nsdeploy/runtime) with the original runtime (`--use-ts-package false`). See
+[`runtime-build/`](runtime-build) into `nsdeploy/runtime/generated/` and driven by the page
+runtime in [`nsdeploy/runtime/`](nsdeploy/runtime). See
 [The agent loop](#the-agent-loop). A normal served deployment uses Python for the
 build-time HOCON resolver, the web launcher, and one small MCP server per hostable
 tool. A static bundle uses Python only while building; the resulting webroot has no
@@ -59,9 +58,7 @@ instead of GitHub), `--no-serve` (generate only), `--port`, `--out` (site dir),
 `--site-url` (public origin), `--link`/`--links` (outbound network bindings),
 `--upstream` (BYOK proxy upstream), `--runtime-dir` (override the vendored runtime),
 `--no-cruse` (skip generative-UI injection), `--mock-llm` (developer-only keyless
-mock mode), `--use-ts-package true|false` (run the agents on the neuro-san TS package,
-true by default; false, or `USE_TS_PACKAGE=0` for Cailville, runs the original runtime),
-and the theming flags below.
+mock mode), and the theming flags below.
 
 ## Shared subdomain gateway
 
@@ -315,12 +312,6 @@ mock LLM for it, since nsdeploy sites only use the mock with `--mock-llm`:
 NSDEPLOY_MOCK_LLM=1 ./cailville/launch_all.sh
 ```
 
-It tests the runtime on the neuro-san TS package, which Cailville runs by default, and
-every check passes there. With the original runtime
-(`USE_TS_PACKAGE=0 ./cailville/launch_all.sh`), 12 of the Cailville sites fail,
-because they stop at the original runtime's per-query limit of 48 agent invocations
-before every agent has run.
-
 It first builds the runtime from the TS package version `runtime-build/package.json`
 pins, and runs `npm ci` there if `npm ls` says what's installed doesn't match. To test
 a new package release, run
@@ -380,8 +371,7 @@ And it checks a turn while it runs, on the same site:
 And it checks a Google AI Studio key and an Anthropic key on harbor_guide (8091), with the provider faked: the
 run finishes, every model call goes to the provider, what has to go back to it does (Gemini's thought
 signatures, which Gemini 3 needs on the step after a tool call, and each tool call's id with its result), and
-the key goes nowhere else. Each fake answers both the provider's own API, which the TS package runtime calls,
-and its OpenAI-compatible API, which the original runtime calls.
+the key goes nowhere else.
 
 A real LLM run uses OpenAI's `gpt-4o` to keep the cost down, and `TEST_MODEL=<id>` picks another model. It
 skips the MCP checks and the checks for when the user says no, which rely on the mock's answers, but runs the
@@ -586,9 +576,8 @@ additions from the private-steward manifest.
    `<network>.network.json` + `agent-mcp.json` + `theme.json` from the editable site
    source and network. Application-hosted deployments also generate
    `<network>_private_steward.hocon`; static bundles do not.
-6. **Serve** one static origin (site + the browser runtime, with the
-   sandbox-worker CSP), a mock LLM router at `/v1`, a BYOK proxy at `/byok/v1`, and an
-   local-MCP proxy at `/_mcp/<i>/mcp`, an external-MCP proxy at
+6. **Serve** one static origin (site + the browser runtime), a mock LLM router at
+   `/v1`, a BYOK proxy at `/byok/v1`, and an local-MCP proxy at `/_mcp/<i>/mcp`, an external-MCP proxy at
    `/ext-mcp/<i>/mcp`, plus the private local MCP server subprocesses. Every site
    also publishes a server-side MCP facade at `/mcp` for legacy private stewards.
    The facade propagates a per-request visited-site trace and bounded public-call
@@ -1050,7 +1039,6 @@ the generated `index.html`):
   import { boot } from "/agents/openresto/runtime/index.js";
   const agent = await boot("#agent-widget", {
     originUrl: location.origin + "/agents/openresto",
-    sandboxWorkerUrl: "/agents/openresto/runtime/sandbox-worker.js"
   });
   // If your app changes control properties without DOM mutations:
   // agent.actions.refreshHostForms();
@@ -1369,7 +1357,7 @@ low-footprint default (~4.7 GB).
 Agents run on neuro-san's `DirectAgentSession`, not on a reimplementation of it.
 The package is built for the browser: its Node stand-ins and third-party libraries are
 bundled into it. [`runtime-build/`](runtime-build) builds nsdeploy's adapters over it with
-Vite into `nsdeploy/runtime/ts-package/generated/`. That folder is build output, like a `dist`, so
+Vite into `nsdeploy/runtime/generated/`. That folder is build output, like a `dist`, so
 it is not checked in: build it before running nsdeploy or building a wheel, which ships
 whatever is there. The layout:
 
@@ -1395,8 +1383,8 @@ What comes from neuro-san: the config filter chain, `AgentNetwork`, the network
 validators, `sly_data` redaction, external agent and MCP reference parsing, and the
 whole loop, including sub-agents, MCP tools (`LangChainMcpAdapter`) and partner networks
 (`ExternalActivation`). What stays nsdeploy's own, in
-[`engine.js`](nsdeploy/runtime/ts-package/engine.js) and
-[`composition.js`](nsdeploy/runtime/ts-package/composition.js): router selection and the BYOK
+[`engine.js`](nsdeploy/runtime/engine.js) and
+[`composition.js`](nsdeploy/runtime/composition.js): router selection and the BYOK
 guarantee, consent before contacting a partner or an MCP server, per-query composition
 limits, link slots, the trace the UI draws, and CRUSE widget extraction. neuro-san's loop
 calls into those through hooks in
