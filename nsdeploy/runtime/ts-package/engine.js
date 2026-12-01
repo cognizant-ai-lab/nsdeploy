@@ -53,6 +53,31 @@ function sameRouter(left, right) {
   }
 }
 
+// Google AI Studio. The settings panel's Google router is its OpenAI-compatible API,
+// but agents call Google with neuro-san's own Gemini class, which uses Google's API.
+// neuro-san's OpenAI class drops the thought signatures Google sends with a tool call,
+// and Gemini 3 needs them back on the next step (#59).
+const GOOGLE_HOST = "generativelanguage.googleapis.com";
+// Where the Gemini class sends model calls: Google's API, in the version it uses.
+const GOOGLE_API = `https://${GOOGLE_HOST}/v1beta`;
+
+// The neuro-san LLM class for the visitor's router: "gemini" for Google AI Studio,
+// "openai" for every other router, which is OpenAI-compatible.
+export function providerOf(router) {
+  return hostOf(router) === GOOGLE_HOST ? "gemini" : "openai";
+}
+
+// The URL the visitor's model calls and key go under: Google's API for Google, and the
+// router itself otherwise.
+function modelBase(router) {
+  if (!router) return "";
+  return providerOf(router) === "gemini" ? GOOGLE_API : absoluteUrl(router).replace(/\/$/, "");
+}
+
+// Whether a request is one of the model calls the Gemini class makes.
+const isGeminiModelCall = (url, base) =>
+  url.startsWith(base + "/models/") && /:(stream)?generateContent$/i.test(new URL(url).pathname);
+
 export async function isPublishedMockRouter(router, fetchImpl = fetch) {
   try {
     const url = new URL(router);
@@ -436,7 +461,8 @@ export class Engine {
 
   // The config neuro-san's loop runs for a network: every agent uses the active
   // router's model (neuro-san takes the key from OPENAI_API_KEY, and the OpenAI client
-  // it builds falls back to OPENAI_BASE_URL for the router), and link slots with no local agent become partner URLs. A slot
+  // it builds falls back to OPENAI_BASE_URL for the router, or for Google from
+  // GOOGLE_API_KEY), and link slots with no local agent become partner URLs. A slot
   // not linked yet becomes LINK_SLOT_PREFIX + its name, which resolvePeer turns into a
   // request for the developer to link it.
   _runnableConfig(network) {
@@ -455,15 +481,16 @@ export class Engine {
     // neuro-san's OpenAI class can use the Responses API, which other providers'
     // OpenAI-compatible APIs may not have (Google's doesn't). So, as on main, any router
     // other than OpenAI's own, the site's relay to the service's upstream, or the mock
-    // gets Chat Completions.
+    // gets Chat Completions. Google AI Studio gets neuro-san's Gemini class instead.
     const llm = this.top?.llm;
+    const provider = llm?.mock ? "openai" : providerOf(llm?.baseUrl);
     const keepsResponses = llm?.mock || llm?.baseUrl === BROWSER_MOCK_ROUTER
       || hostOf(llm?.baseUrl) === "api.openai.com" || (this.byokRouter && sameRouter(llm?.baseUrl, this.byokRouter));
-    const api = keepsResponses ? {} : { use_responses_api: false };
+    const api = provider === "gemini" ? { class: "gemini" } : { class: "openai", ...(keepsResponses ? {} : { use_responses_api: false }) };
     const llmConfig = (agentConfig) => {
-      const out = { ...allowedLlmFields(agentConfig), class: "openai", streaming: true, ...api, ...override };
+      const out = { ...allowedLlmFields(agentConfig, provider), streaming: true, ...api, ...override };
       if (!this.modelOverride && Array.isArray(agentConfig?.fallbacks)) {
-        out.fallbacks = agentConfig.fallbacks.map((fallback) => ({ ...allowedLlmFields(fallback), class: "openai", streaming: true, ...api }));
+        out.fallbacks = agentConfig.fallbacks.map((fallback) => ({ ...allowedLlmFields(fallback, provider), streaming: true, ...api }));
       }
       return out;
     };
@@ -746,9 +773,10 @@ export class Engine {
     globalThis.fetch = async (input, init) => {
       const url = absoluteUrl(String(input?.url ?? input));
       const router = this.top?.llm?.baseUrl;
-      const base = router ? absoluteUrl(router).replace(/\/$/, "") : "";
-      // The visitor's key goes only to their router. A request anywhere else that
-      // carries it stops here, whatever made it.
+      const gemini = !this.top?.llm?.mock && providerOf(router) === "gemini";
+      const base = modelBase(router);
+      // The visitor's key goes only to their router (for Google, Google's API). A
+      // request anywhere else that carries it stops here, whatever made it.
       if (!(base && url.startsWith(base + "/")) && !isModelList(url, input, init) && carriesKey(input, init, this.byokKey)) {
         throw new Error(`Not sending the API key to ${normOrigin(url)}, which isn't the LLM router.`);
       }
@@ -758,10 +786,11 @@ export class Engine {
         this._watchMcpProgress(url, mcpCall, response);
         return response;
       }
-      // Chat completions, or the Responses API that neuro-san uses for OpenAI models.
-      if (!router || !(url.startsWith(base + "/chat/completions") || url.startsWith(base + "/responses"))) {
-        return originalFetch(input, init);
-      }
+      // Chat completions, or the Responses API that neuro-san uses for OpenAI models,
+      // or for Google, the Gemini class's calls to Google's API.
+      const modelCall = gemini ? isGeminiModelCall(url, base)
+        : url.startsWith(base + "/chat/completions") || url.startsWith(base + "/responses");
+      if (!router || !modelCall) return originalFetch(input, init);
       assertRouterKey(this.top.llm, this.byokKey);
       // Anthropic answers a browser only with this opt-in header, as on main.
       if (hostOf(base) === "api.anthropic.com") {
@@ -799,7 +828,7 @@ export class Engine {
       if (caller?.isTopFrontMan && this.turnControl && body) {
         return this._steerableModelCall(send, input, init, body, agentSpan, settle);
       }
-      const span = this._startModelCall(body, agentSpan);
+      const span = this._startModelCall(body, agentSpan, url);
       let response;
       try {
         response = await send(input, init);
@@ -907,12 +936,13 @@ export class Engine {
     }).catch(() => {});
   }
 
-  _startModelCall(body, agentSpan) {
+  _startModelCall(body, agentSpan, url) {
     const router = hostOf(this.top.llm.baseUrl);
     return this.trace.start("model_call", {
-      parent: agentSpan || this.runSpan, origin: hostOf(this.top.base), via: router, routerHost: router, model: body?.model || "",
+      parent: agentSpan || this.runSpan, origin: hostOf(this.top.base), via: router, routerHost: router,
+      model: body?.model || geminiModelOf(url),
       keySource: this.byokKey && this.byokKey !== "demo" ? "local BYOK (not shown)" : "none",
-      toolNames: (body?.tools || []).map((tool) => tool?.name || tool?.function?.name).filter(Boolean),
+      toolNames: requestToolNames(body),
     });
   }
 
@@ -946,7 +976,9 @@ export class Engine {
     } finally {
       signal?.removeEventListener("abort", cancel);
     }
-    return { text, model: (text.match(/"model"\s*:\s*"([^"]+)"/) || [])[1] || "", usage: lastUsage(text) };
+    // Gemini names the model in modelVersion and reports tokens in usageMetadata.
+    const model = (text.match(/"model"\s*:\s*"([^"]+)"/) || text.match(/"modelVersion"\s*:\s*"([^"]+)"/) || [])[1] || "";
+    return { text, model, usage: lastUsage(text) ?? lastUsage(text, "usageMetadata") };
   }
 
   // The badge says "real LLM" only for a model the endpoint itself named, as on main.
@@ -981,23 +1013,26 @@ export class Engine {
 
   async _steeredModelCall(originalFetch, input, init, body, agentSpan) {
     const control = this.turnControl;
-    const items = Array.isArray(body.input) ? body.input : Array.isArray(body.messages) ? body.messages : null;
+    const url = absoluteUrl(String(input?.url ?? input));
+    // The list of messages a model call sends: input (Responses API), messages (chat
+    // completions) or contents (Gemini).
+    const field = ["input", "messages", "contents"].find((name) => Array.isArray(body[name]));
+    const items = field ? body[field] : null;
     if (!items) {
-      const span = this._startModelCall(body, agentSpan);
+      const span = this._startModelCall(body, agentSpan, url);
       const response = await originalFetch(input, init);
       const read = await this._readModelResponse(response.clone(), span);
       this._endModelCall(span, response, body, read);
       return { response, read };
     }
-    const responses = Array.isArray(body.input);
     for (;;) {
-      const sent = steeredItems(items, this.steeringAt, responses);
+      const sent = steeredItems(items, this.steeringAt, field);
       applyPendingSteering(control, (text) => {
         this.steeringAt.push({ at: items.length, text });
-        sent.push(steeringItem(text, responses));
+        sent.push(steeringItem(text, field));
       });
-      const request = { ...body, [responses ? "input" : "messages"]: sent };
-      const span = this._startModelCall(request, agentSpan);
+      const request = { ...body, [field]: sent };
+      const span = this._startModelCall(request, agentSpan, url);
       let response = null;
       let read = null;
       try {
@@ -1030,6 +1065,8 @@ export class Engine {
   _modelCaller(body) {
     const system = [];
     if (typeof body.instructions === "string") system.push(body.instructions);
+    // Gemini sends the system message as systemInstruction.
+    if (body.systemInstruction) system.push(contentText(body.systemInstruction.parts));
     for (const item of Array.isArray(body.input) ? body.input : Array.isArray(body.messages) ? body.messages : []) {
       if (item?.role === "system" || item?.role === "developer") system.push(contentText(item.content));
     }
@@ -1174,9 +1211,13 @@ export class Engine {
         mock: this.mockLLM, modelOverride: this.modelOverride, routerHost: hostOf(this.top.llm?.baseUrl),
       });
       const session = neuroSanSession();
+      // The Gemini class takes the key from GOOGLE_API_KEY. It's set on every turn, so
+      // a Google key doesn't stay after the visitor picks another router.
+      const gemini = !this.top.llm.mock && providerOf(this.top.llm.baseUrl) === "gemini";
       session.setEnv({
         OPENAI_API_KEY: this.byokKey || "demo",
         OPENAI_BASE_URL: this.top.llm.baseUrl,
+        GOOGLE_API_KEY: gemini ? this.byokKey : "",
       });
       const network = this.top.network;
       const loop = session.createSession(this._runnableConfig(network), network.name);
@@ -1332,20 +1373,26 @@ function withNote(chatContext, frontMan, text) {
 
 // The llm_config settings a network may choose: the model and how it answers. A partner's
 // network runs here on the visitor's key, so where model calls go and with which key
-// (openai_api_base, base_url, openai_api_key, a proxy, another provider's class) are
-// never the network's to set. Every call uses the visitor's key and router: OPENAI_API_KEY,
-// and OPENAI_BASE_URL, which the OpenAI client falls back to. That includes networks that ask for their key from sly_data
+// (openai_api_base, base_url, openai_api_key, google_api_key, api_version, a proxy, another
+// provider's class) are never the network's to set. Every call uses the visitor's key and
+// router: OPENAI_API_KEY, and OPENAI_BASE_URL, which the OpenAI client falls back to, or
+// for Google, GOOGLE_API_KEY. That includes networks that ask for their key from sly_data
 // ("openai_api_key": "sly_data"), so the key is never put in sly_data either.
 const LLM_CONFIG_FIELDS = new Set([
   "model_name", "temperature", "top_p", "max_tokens", "presence_penalty", "frequency_penalty", "seed", "stop",
   "logprobs", "top_logprobs", "logit_bias", "reasoning", "reasoning_effort", "verbosity", "use_responses_api",
   "include", "tool_strict", "tiktoken_model_name",
 ]);
+// The settings the Gemini class takes, of the same kind.
+const GEMINI_LLM_CONFIG_FIELDS = new Set([
+  "model_name", "temperature", "top_p", "top_k", "max_tokens", "thinking_level", "thinking_budget",
+]);
 
 // A blank or quoted-empty model_name counts as not set, as on main, so the agent falls
 // back to its network's model.
-const allowedLlmFields = (config) => {
-  const fields = Object.fromEntries(Object.entries(config || {}).filter(([key]) => LLM_CONFIG_FIELDS.has(key)));
+const allowedLlmFields = (config, provider = "openai") => {
+  const allowed = provider === "gemini" ? GEMINI_LLM_CONFIG_FIELDS : LLM_CONFIG_FIELDS;
+  const fields = Object.fromEntries(Object.entries(config || {}).filter(([key]) => allowed.has(key)));
   if ("model_name" in fields) {
     const model = normalizeModelName(fields.model_name);
     if (model) fields.model_name = model;
@@ -1377,11 +1424,13 @@ const carriesKey = (input, init, key) => {
 const isModelList = (url, input, init) =>
   String(init?.method || input?.method || "GET").toUpperCase() === "GET" && /\/models\/?$/.test(new URL(url).pathname);
 
-// The last "usage" object in a response's text, plain JSON or an event stream, or null.
-const lastUsage = (text) => {
-  const at = text.lastIndexOf('"usage"');
+// The last "usage" object (or another key's) in a response's text, plain JSON or an
+// event stream, or null.
+const lastUsage = (text, key = "usage") => {
+  const quoted = `"${key}"`;
+  const at = text.lastIndexOf(quoted);
   if (at < 0) return null;
-  const start = text.slice(at + 7).search(/\S/) + at + 7;
+  const start = text.slice(at + quoted.length).search(/\S/) + at + quoted.length;
   if (text[start] !== ":") return null;
   const open = text.slice(start + 1).search(/\S/) + start + 1;
   if (text[open] !== "{") return null;
@@ -1402,8 +1451,8 @@ function contentText(content) {
   return "";
 }
 
-// The text one line of a streamed model response adds, for the Responses API and
-// chat completions alike.
+// The text one line of a streamed model response adds, for the Responses API, chat
+// completions and Gemini alike. Gemini's thought summaries aren't the answer.
 function streamedText(line) {
   if (!line.startsWith("data:")) return "";
   const payload = line.slice(5).trim();
@@ -1411,6 +1460,7 @@ function streamedText(line) {
   try {
     const event = JSON.parse(payload);
     if (event.type === "response.output_text.delta") return String(event.delta || "");
+    if (event.candidates) return geminiParts(event).filter((part) => !part.thought).map((part) => String(part.text ?? "")).join("");
     return String(event.choices?.[0]?.delta?.content || "");
   } catch {
     return "";
@@ -1429,8 +1479,8 @@ function toolAllowsParallel(spec) {
   return true;
 }
 
-// The tools a model response calls, in the model's order: from the Responses API or
-// chat completions, whole or streamed.
+// The tools a model response calls, in the model's order: from the Responses API, chat
+// completions or Gemini, whole or streamed.
 function functionCallNames(text) {
   const names = [];
   const fromResponse = (response) => {
@@ -1442,6 +1492,7 @@ function functionCallNames(text) {
       const body = JSON.parse(trimmed);
       fromResponse(body);
       for (const call of body.choices?.[0]?.message?.tool_calls || []) if (call?.function?.name) names.push(call.function.name);
+      for (const part of geminiParts(body)) if (part.functionCall?.name) names.push(part.functionCall.name);
     } catch {}
     return names;
   }
@@ -1456,12 +1507,29 @@ function functionCallNames(text) {
       return names;
     }
     if (event.type === "response.output_item.done" && event.item?.type === "function_call") names.push(event.item.name);
+    // Gemini streams each call whole, in its own part.
+    for (const part of geminiParts(event)) if (part.functionCall?.name) names.push(part.functionCall.name);
     for (const call of event.choices?.[0]?.delta?.tool_calls || []) {
       if (call?.function?.name) streamed[call.index ?? streamed.length] = call.function.name;
     }
   }
   return names.length ? names : streamed.filter(Boolean);
 }
+
+// The parts of a Gemini response's first candidate.
+const geminiParts = (response) => response?.candidates?.[0]?.content?.parts || [];
+
+// The model a Gemini call names in its URL (models/<model>:streamGenerateContent).
+const geminiModelOf = (url) => {
+  try { return decodeURIComponent((new URL(url).pathname.match(/\/models\/([^/:]+):/) || [])[1] || ""); } catch { return ""; }
+};
+
+// The tools a model call offers: by name (Responses API), under function (chat
+// completions), or in functionDeclarations (Gemini).
+const requestToolNames = (body) => (body?.tools || []).flatMap((tool) => (
+  Array.isArray(tool?.functionDeclarations) ? tool.functionDeclarations.map((declaration) => declaration?.name)
+    : [tool?.name || tool?.function?.name]
+)).filter(Boolean);
 
 // The MCP tool a request calls, when it is an MCP tools/call.
 function mcpToolCall(url, init) {
@@ -1497,18 +1565,21 @@ async function readSseEvents(response, onEvent) {
   }
 }
 
-// A steering message, shaped like the user messages neuro-san sends.
-function steeringItem(text, responses) {
-  return responses ? { type: "message", role: "user", content: text } : { role: "user", content: text };
+// A steering message, shaped like the user messages neuro-san sends in the request's
+// list of messages: input, messages or contents.
+function steeringItem(text, field) {
+  if (field === "input") return { type: "message", role: "user", content: text };
+  if (field === "contents") return { role: "user", parts: [{ text }] };
+  return { role: "user", content: text };
 }
 
 // The messages with this turn's steering put back where each went in.
-function steeredItems(items, steeringAt, responses) {
+function steeredItems(items, steeringAt, field) {
   const out = [...items];
   let shift = 0;
   for (const { at, text } of steeringAt) {
     if (at > items.length) continue;
-    out.splice(at + shift, 0, steeringItem(text, responses));
+    out.splice(at + shift, 0, steeringItem(text, field));
     shift += 1;
   }
   return out;

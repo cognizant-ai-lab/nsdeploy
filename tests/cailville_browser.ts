@@ -6,8 +6,10 @@
 // goes out and comes back, and that declining keeps anything from reaching an outside
 // MCP server, while the site's own still work. It checks a turn while it runs: that
 // the chat shows what the agents are doing, and that guidance the user sends steers
-// it. Last, it checks what happens when the user cancels a link, links through the
-// prompt, declines a contact, or has no key for a real router.
+// it. It checks a Google AI Studio key, with Google faked: Gemini's thought signatures
+// have to go back to Google after each tool call (#59). Last, it checks what happens when
+// the user cancels a link, links through the prompt, declines a contact, or has no key
+// for a real router.
 //
 // It first builds the runtime from the TS package version runtime-build/package.json
 // pins, running npm ci there if a different version is installed. Start Cailville
@@ -19,6 +21,7 @@
 //   npm run test:cailville -- 8091 8191 # just these ports
 //   npm run test:cailville -- mcp       # just the MCP checks
 //   npm run test:cailville -- live      # just the running-turn checks
+//   npm run test:cailville -- gemini    # just the Google AI Studio check
 //   npm run test:cailville -- scenarios # just the cancel, link, decline and no-key checks
 //   HEADED=1 npm run test:cailville -- 8091  # watch it in a visible browser
 //   TEST_REAL_LLM=1 npm run test:cailville -- 8191  # use $OPENAI_API_KEY and gpt-4o, not the mock
@@ -87,6 +90,9 @@ interface Answers {
   agentLimit?: number;
   // Set a real router with no key for this tab, as a visitor who hasn't entered one.
   noKey?: boolean;
+  // Set Google AI Studio's router, a key and a Gemini model for this tab, and answer
+  // the page's calls to Google with fakeGoogle.
+  gemini?: boolean;
 }
 
 interface Run {
@@ -113,6 +119,19 @@ interface Run {
   steeredRequests: number;
   // With answers.noKey: whether the chat asked for an API key after Send.
   keyPrompt: boolean;
+  // With answers.gemini: what the page sent to the fake Google.
+  google: GoogleCalls;
+}
+
+interface GoogleCalls {
+  // Model calls to Google's own API, and to its OpenAI-compatible API.
+  native: number;
+  compatible: number;
+  // The thought signatures the fake sent with tool calls, and those that came back.
+  signaturesSent: string[];
+  signaturesBack: Set<string>;
+  // Requests anywhere but Google that carried the key.
+  keyElsewhere: string[];
 }
 
 interface Result {
@@ -135,6 +154,10 @@ const MODEL = REAL_LLM ? process.env.TEST_MODEL || "gpt-4o" : process.env.TEST_M
 // TEST_REAL_MCP is set, so the test doesn't depend on You.com's free quota.
 const REAL_MCP = Boolean(process.env.TEST_REAL_MCP);
 const AIRLINE = "http://127.0.0.1:8192";
+// Google AI Studio, as the settings panel's Google preset sets it, with a made-up key.
+const GOOGLE_ROUTER = "https://generativelanguage.googleapis.com/v1beta/openai";
+const GEMINI_MODEL = "gemini-3.8-flash";
+const GEMINI_KEY = "AIza-cailville-browser-test";
 
 // The airline, the travel agency linked to it with --link the way the README does it,
 // the travel agent system with its hosted MCP tools, and a travel agency that doesn't
@@ -217,15 +240,19 @@ async function standInMcp(route: Route): Promise<void> {
   });
 }
 
-// The MCP client's optional stream GET, which the facade doesn't offer.
+// The MCP client's optional stream GET, which the facade doesn't offer, and the page
+// asking a router on another host whether it's a published mock, which Google answers 404.
 function expected(error: string): boolean {
-  return /405 GET .*\/(ext-)?mcp/.test(error) || error.includes("status of 405");
+  return /405 GET .*\/(ext-)?mcp/.test(error) || error.includes("status of 405") || isMockProbe(error.split(" ").pop() || "");
 }
+
+const isMockProbe = (url: string) =>
+  url.endsWith("/agent-manifest.json") && URL.canParse(url) && new URL(url).hostname !== "127.0.0.1";
 
 const ARGS = process.argv.slice(2);
 
 function sitePorts(): string[] {
-  const requested = ARGS.filter((arg) => arg !== "scenarios" && arg !== "mcp" && arg !== "live");
+  const requested = ARGS.filter((arg) => !["scenarios", "mcp", "live", "gemini"].includes(arg));
   if (ARGS.length) return requested;
   // The local community.json once a site is added, as the launcher reads it, else the base.
   const active = path.join(ROOT, "cailville", "community.json");
@@ -341,8 +368,8 @@ async function runPage(browser: Browser, port: string, answers: Answers, label =
   // Partner sites run in this page too, each through its own /ext-mcp proxy.
   if (!REAL_MCP) await page.route((url) => url.hostname === "127.0.0.1" && url.pathname.startsWith("/ext-mcp/"), standInMcp);
   // The page reads key, router and model from the setup applied in this tab, never the URL.
-  if (REAL_LLM || MODEL || answers.noKey) {
-    const setup = {
+  if (REAL_LLM || MODEL || answers.noKey || answers.gemini) {
+    const setup = answers.gemini ? { key: GEMINI_KEY, router: GOOGLE_ROUTER, model: GEMINI_MODEL } : {
       key: answers.noKey ? "" : REAL_LLM ? process.env.OPENAI_API_KEY || "" : "",
       router: answers.noKey ? manifest.llm_router?.byok_router || "" : "",
       model: MODEL || "",
@@ -359,7 +386,9 @@ async function runPage(browser: Browser, port: string, answers: Answers, label =
     seconds: 0, events: [], errors: [], links: [], approvals: 0, declines: 0, finished: false, routerRequests: 0, mcpRequests: 0,
     outsideMcpRequests: 0, statusTexts: [], statusLeft: false, steered: false, steeringMessages: 0, steeredRequests: 0,
     keyPrompt: false,
+    google: { native: 0, compatible: 0, signaturesSent: [], signaturesBack: new Set(), keyElsewhere: [] },
   };
+  if (answers.gemini) await page.route("https://generativelanguage.googleapis.com/**", (route) => fakeGoogle(route, run.google));
   // Every text the status line shows, however briefly.
   await page.addInitScript(() => {
     const seen: string[] = [];
@@ -392,12 +421,17 @@ async function runPage(browser: Browser, port: string, answers: Answers, label =
   page.on("pageerror", (error) => run.errors.push(String(error)));
   page.on("console", (message) => {
     // A visible browser also asks for /favicon.ico, which the sites don't have.
-    if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico")) {
+    const from = message.location().url;
+    if (message.type() === "error" && !from.endsWith("/favicon.ico") && !isMockProbe(from)) {
       run.errors.push("console: " + message.text());
     }
   });
   page.on("request", (request) => {
     const url = new URL(request.url());
+    if (answers.gemini && url.hostname !== "generativelanguage.googleapis.com"
+        && [request.url(), JSON.stringify(request.headers()), request.postData() || ""].some((text) => text.includes(GEMINI_KEY))) {
+      run.google.keyElsewhere.push(request.url());
+    }
     if (url.pathname.includes("/byok/")) run.routerRequests += 1;
     if (url.pathname.endsWith("/mcp")) {
       run.mcpRequests += 1;
@@ -449,6 +483,64 @@ async function runPage(browser: Browser, port: string, answers: Answers, label =
   run.seconds = Math.round((Date.now() - started) / 1000);
   run.errors = run.errors.filter((error) => !expected(error));
   return run;
+}
+
+// A fake Google AI Studio. A model call that offers tools calls the first two (one if
+// there's one), as Gemini does: whole, with no index, and a thought signature on the
+// first call only. Once the tools have answered, it answers with text. Each request
+// that comes back with a signature the fake sent counts it as sent back. Model calls go
+// to Google's own API on the TS package runtime, and to its OpenAI-compatible API on the
+// original runtime. The model list is Google's, which names each model "models/<id>".
+async function fakeGoogle(route: Route, calls: GoogleCalls): Promise<void> {
+  const request = route.request();
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*" };
+  if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+  const url = new URL(request.url());
+  if (request.method() === "GET" && url.pathname.endsWith("/models")) {
+    const data = [GEMINI_MODEL, "gemini-2.5-flash"].map((id) => ({ id: `models/${id}`, object: "model", owned_by: "google" }));
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ object: "list", data }) });
+  }
+  const body = JSON.parse(request.postData() || "{}");
+  const sentText = JSON.stringify(body);
+  for (const signature of calls.signaturesSent) if (sentText.includes(signature)) calls.signaturesBack.add(signature);
+  const sign = () => {
+    const signature = `sig-${calls.signaturesSent.length + 1}`;
+    calls.signaturesSent.push(signature);
+    return signature;
+  };
+  const stream = (events: unknown[], done = "") => route.fulfill({
+    status: 200, headers: { ...cors, "content-type": "text/event-stream" },
+    body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + done,
+  });
+  if (url.pathname.includes(":streamGenerateContent") || url.pathname.includes(":generateContent")) {
+    calls.native += 1;
+    const tools = (body.tools || []).flatMap((tool: any) => tool.functionDeclarations || []).slice(0, 2);
+    const answered = (body.contents || []).some((content: any) => (content.parts || []).some((part: any) => part.functionResponse));
+    const parts = tools.length && !answered
+      ? tools.map((tool: any, i: number) => ({ functionCall: { name: tool.name, args: argsFor(tool.parameters) }, ...(i === 0 ? { thoughtSignature: sign() } : {}) }))
+      : [{ text: "Fake Gemini answer." }];
+    return stream([{ candidates: [{ content: { role: "model", parts }, finishReason: "STOP", index: 0 }], modelVersion: GEMINI_MODEL }]);
+  }
+  // Anything else, such as the page asking whether the router is a published mock.
+  if (!url.pathname.endsWith("/chat/completions")) return route.fulfill({ status: 404, headers: cors, body: "" });
+  calls.compatible += 1;
+  const tools = (body.tools || []).map((tool: any) => tool.function).filter(Boolean).slice(0, 2);
+  const answered = (body.messages || []).some((message: any) => message.role === "tool");
+  const chunk = (delta: unknown, finish: string | null) => ({ id: "fake", object: "chat.completion.chunk", model: GEMINI_MODEL, choices: [{ index: 0, delta, finish_reason: finish }] });
+  if (tools.length && !answered) {
+    return stream(tools.map((tool: any, i: number) => chunk({
+      ...(i === 0 ? { role: "assistant" } : {}),
+      tool_calls: [{ id: `call-${i}`, type: "function", function: { name: tool.name, arguments: JSON.stringify(argsFor(tool.parameters)) },
+                     ...(i === 0 ? { extra_content: { google: { thought_signature: sign() } } } : {}) }],
+    }, i === tools.length - 1 ? "tool_calls" : null)), "data: [DONE]\n\n");
+  }
+  return stream([chunk({ role: "assistant", content: "Fake Gemini answer." }, "stop")], "data: [DONE]\n\n");
+}
+
+// Arguments for a tool call: a short text for each property the tool asks for.
+function argsFor(parameters: any): Record<string, string> {
+  const names = Object.keys(parameters?.properties || {});
+  return Object.fromEntries((names.length ? names : ["inquiry"]).map((name) => [name, "Plan a harbor day"]));
 }
 
 // The agents the front man can reach in this network. The mock LLM calls every tool,
@@ -593,6 +685,27 @@ async function checkLiveTurn(browser: Browser): Promise<Result[]> {
   ];
 }
 
+// A visitor with a Google AI Studio key: the run finishes, every model call goes to
+// Google and ends ok, every thought signature Google sent with a tool call goes back to
+// it, and the key goes nowhere else (#59).
+async function checkGemini(browser: Browser): Promise<Result> {
+  const run = await runPage(browser, "8091", { consent: "always", gemini: true, agentLimit: 12 }, "gemini");
+  const { google } = run;
+  const problems = basicProblems(run);
+  const calls = ended(run, "model_call");
+  if (!calls.length) problems.push("no model call ran");
+  if (google.native + google.compatible < calls.length) problems.push("a model call didn't go to Google");
+  if (google.signaturesSent.length < 2) problems.push(`Google sent ${google.signaturesSent.length} signatures, expected tool calls on at least 2 steps`);
+  const missing = google.signaturesSent.filter((signature) => !google.signaturesBack.has(signature));
+  if (missing.length) problems.push(`thought signatures never sent back: ${missing.join(", ")}`);
+  for (const url of google.keyElsewhere) problems.push(`sent the key to ${url}`);
+  return {
+    name: "Google AI Studio key",
+    summary: `${String(run.seconds).padStart(4)}s calls=${google.native}+${google.compatible} signatures=${google.signaturesBack.size}/${google.signaturesSent.length}`,
+    errors: problems,
+  };
+}
+
 async function checkScenarios(browser: Browser): Promise<Result[]> {
   const results: Result[] = [];
   const add = (name: string, run: Run, problems: string[]) =>
@@ -656,6 +769,7 @@ const scenarios = (!ARGS.length || ARGS.includes("scenarios")) && !REAL_LLM;
 const mcp = (!ARGS.length || ARGS.includes("mcp")) && !REAL_LLM;
 // The running-turn checks also run on a real model, since steering has to work there.
 const live = !ARGS.length || ARGS.includes("live");
+const gemini = (!ARGS.length || ARGS.includes("gemini")) && !REAL_LLM;
 await startExamples([...ports, ...(mcp || live ? [MCP_SITE] : []), ...(scenarios ? ["8191", "8192", "8193"] : [])]);
 // HEADED=1 opens a visible browser and slows each step down enough to follow.
 const headed = Boolean(process.env.HEADED);
@@ -669,6 +783,7 @@ const report = (result: Result) => {
 for (const port of ports) report(await checkSite(browser, port));
 if (mcp) for (const result of await checkMcp(browser)) report(result);
 if (live) for (const result of await checkLiveTurn(browser)) report(result);
+if (gemini) report(await checkGemini(browser));
 if (scenarios) for (const result of await checkScenarios(browser)) report(result);
 await browser.close();
 

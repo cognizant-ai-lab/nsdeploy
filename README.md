@@ -335,6 +335,7 @@ npm run test:cailville -- 8091 8191 # just these ports
 npm run test:cailville -- scenarios # just the checks below for when the user says no
 npm run test:cailville -- mcp       # just the MCP checks
 npm run test:cailville -- live      # just the checks on a running turn
+npm run test:cailville -- gemini    # just the Google AI Studio check
 HEADED=1 npm run test:cailville -- 8091  # watch it in a visible browser
 TEST_REAL_LLM=1 npm run test:cailville -- 8191  # use $OPENAI_API_KEY instead of the mock
 TEST_REAL_MCP=1 npm run test:cailville  # use You.com's real MCP search instead of a stand-in
@@ -375,6 +376,11 @@ And it checks a turn while it runs, on the same site:
   is, and the answer's text streams into the trace
 - steer a running turn: guidance sent while the front man's first model call runs shows as a steering
   message, cancels that call, and goes into the calls after it
+
+And it checks a Google AI Studio key on harbor_guide (8091), with Google faked, since Gemini 3 needs the
+thought signature it sends with a tool call back on the next step: the run finishes, every model call goes to
+Google, every signature goes back, and the key goes nowhere else. The fake answers both Google's own API, which
+the TS package runtime calls, and its OpenAI-compatible API, which the original runtime calls.
 
 A real LLM run uses OpenAI's `gpt-4o` to keep the cost down, and `TEST_MODEL=<id>` picks another model. It
 skips the MCP checks and the checks for when the user says no, which rely on the mock's answers, but runs the
