@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 
-from nsdeploy.interfaces.toolbox_layout import ToolboxLayout
+from nsdeploy.interfaces.dependency_layout import DependencyLayout
 
 
 class CodedToolModule:
@@ -13,7 +13,7 @@ class CodedToolModule:
     """
 
     # The layout owns this name; kept here so callers keep one place to read it.
-    PACKAGE: str = ToolboxLayout.CODED_TOOLS
+    PACKAGE: str = DependencyLayout.CODED_TOOLS
 
     @staticmethod
     def find(studio_root: Path, module_leaf: str) -> Optional[str]:
