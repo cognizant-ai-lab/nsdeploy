@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Builds nsdeploy's adapters over @cognizant-ai-lab/neuro-san into nsdeploy/runtime/ts-package/generated/.",
   "engines": {
-    "node": ">=26"
+    "node": "^26.0.0"
   },
   "scripts": {
     "build": "vite build"
