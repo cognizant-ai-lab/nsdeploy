@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from nsdeploy.dependency_sources.github_source import GithubSource
-from nsdeploy.dependency_sources.local_source import LocalSource
-from nsdeploy.dependency_sources.mirror_workspace import MirrorWorkspace
+from nsdeploy.dependency_sources.github_dependency_source import GithubDependencySource
+from nsdeploy.dependency_sources.local_dependency_source import LocalDependencySource
+from nsdeploy.dependency_sources.mirror_dependency_workspace import MirrorDependencyWorkspace
 from nsdeploy.interfaces.dependency_source import DependencySource
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
@@ -43,7 +43,7 @@ class DependencyWorkspaceFactory:
         digest: str = hashlib.sha256(str(checkout).encode("utf-8")).hexdigest()[:12]
         default_cache: Path = Path.home() / ".cache" / "nsdeploy" / f"local_{checkout.name}_{digest}"
         mirror: Path = Path(cache_dir) if cache_dir else default_cache
-        return DependencyWorkspaceFactory._workspace(LocalSource(checkout), mirror)
+        return DependencyWorkspaceFactory._workspace(LocalDependencySource(checkout), mirror)
 
     @staticmethod
     def github(repo: str = DEFAULT_REPO, ref: str = DEFAULT_REF,
@@ -63,7 +63,7 @@ class DependencyWorkspaceFactory:
         mirror: Path = (Path(cache_dir) if cache_dir else default_cache).resolve()
         # No token: a repository is read in processes that run uploaded code, and this
         # source has always read the public repository anonymously.
-        return DependencyWorkspaceFactory._workspace(GithubSource(repo, ref), mirror)
+        return DependencyWorkspaceFactory._workspace(GithubDependencySource(repo, ref), mirror)
 
     @staticmethod
     def _mirror_name(repo: str, ref: str) -> str:
@@ -97,4 +97,4 @@ class DependencyWorkspaceFactory:
         # The directory has to exist before anything is materialized, because a build
         # puts it on sys.path and gives it to pyhocon whether or not it holds a file yet.
         mirror.mkdir(parents=True, exist_ok=True)
-        return MirrorWorkspace(source, mirror)
+        return MirrorDependencyWorkspace(source, mirror)

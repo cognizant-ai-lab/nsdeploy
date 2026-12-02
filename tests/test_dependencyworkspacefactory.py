@@ -9,9 +9,9 @@ from typing import List
 from typing import Optional
 from unittest import mock
 
-import nsdeploy.dependency_sources.github_source as github_module
 from nsdeploy.coded_tool_module import CodedToolModule
-from nsdeploy.dependency_sources.github_source import GithubSource
+import nsdeploy.dependency_sources.github_dependency_source as github_module
+from nsdeploy.dependency_sources.github_dependency_source import GithubDependencySource
 from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from tests.fake_http_response import FakeHttpResponse
@@ -161,7 +161,7 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
         :param raw: What every file read returns.
         :return: The patch to use as a context manager.
         """
-        return mock.patch.multiple(GithubSource,
+        return mock.patch.multiple(GithubDependencySource,
                                    list_paths=mock.MagicMock(return_value=paths),
                                    read=mock.MagicMock(return_value=raw),
                                    revision=mock.MagicMock(return_value="sha"))
@@ -173,7 +173,7 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
 
         :return: The patch to use as a context manager.
         """
-        return mock.patch.multiple(GithubSource,
+        return mock.patch.multiple(GithubDependencySource,
                                    list_paths=mock.MagicMock(side_effect=OSError("offline")),
                                    read=mock.MagicMock(side_effect=OSError("offline")),
                                    revision=mock.MagicMock(side_effect=OSError("offline")))

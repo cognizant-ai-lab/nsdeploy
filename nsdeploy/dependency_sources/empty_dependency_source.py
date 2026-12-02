@@ -6,7 +6,7 @@ from typing_extensions import override
 from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class EmptySource(DependencySource):
+class EmptyDependencySource(DependencySource):
     """A dependency source that holds nothing, for a network that needs nothing.
 
     A self-contained `.hocon` names no registry, includes no other file and imports no
@@ -48,7 +48,7 @@ class EmptySource(DependencySource):
 
         :return: A fixed revision.
         """
-        return EmptySource.REVISION
+        return EmptyDependencySource.REVISION
 
     @override
     def list_paths(self) -> List[str]:

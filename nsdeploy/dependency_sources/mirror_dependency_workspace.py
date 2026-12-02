@@ -12,7 +12,7 @@ from nsdeploy.interfaces.dependency_source import DependencySource
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
 
-class MirrorWorkspace(DependencyWorkspace):
+class MirrorDependencyWorkspace(DependencyWorkspace):
     """A workspace that answers from one `DependencySource`, copying to disk on demand.
 
     *Mirror* is this repo's word for the local directory a build reads its dependencies
@@ -161,15 +161,15 @@ class MirrorWorkspace(DependencyWorkspace):
         except OSError as exception:
             if target.is_symlink() or not target.is_file():
                 raise
-            MirrorWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
-                                           logical_path, self._source.identity(), exception)
+            MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
+                                                     logical_path, self._source.identity(), exception)
             return target
         if raw is None:
             # Only a stale file goes. A directory at this path holds other files' copies.
             if target.is_symlink() or target.is_file():
                 target.unlink(missing_ok=True)
             return None
-        if MirrorWorkspace._holds(target, raw):
+        if MirrorDependencyWorkspace._holds(target, raw):
             return target
         target.parent.mkdir(parents=True, exist_ok=True)
         self._write(target, raw)

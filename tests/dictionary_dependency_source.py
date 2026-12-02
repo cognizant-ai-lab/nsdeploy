@@ -7,7 +7,7 @@ from typing_extensions import override
 from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class DictionarySource(DependencySource):
+class DictionaryDependencySource(DependencySource):
     """A dependency source held in a dictionary, for tests of code that reads a `DependencySource`.
 
     A workspace driven by this reads nothing but its content source, so a test can

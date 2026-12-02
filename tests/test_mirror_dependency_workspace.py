@@ -2,17 +2,18 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Dict
 from typing import Optional
 from unittest import mock
 
-from nsdeploy.dependency_sources.empty_source import EmptySource
-from nsdeploy.dependency_sources.local_source import LocalSource
-from nsdeploy.dependency_sources.mirror_workspace import MirrorWorkspace
-from tests.dictionary_source import DictionarySource
+from nsdeploy.dependency_sources.empty_dependency_source import EmptyDependencySource
+from nsdeploy.dependency_sources.local_dependency_source import LocalDependencySource
+from nsdeploy.dependency_sources.mirror_dependency_workspace import MirrorDependencyWorkspace
+from tests.dictionary_dependency_source import DictionaryDependencySource
 
 
 # pylint: disable-next=too-many-public-methods  # one test per behaviour of an eight-method interface
-class TestMirrorWorkspace(unittest.TestCase):
+class TestMirrorDependencyWorkspace(unittest.TestCase):
     """A workspace written once over any content source.
 
     What these tests pin is `DependencyWorkspace`'s contract: which source path a logical
@@ -32,11 +33,11 @@ class TestMirrorWorkspace(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.base)
         self.mirror: Path = self.base / "mirror"
         self.mirror.mkdir()
-        self.source: DictionarySource = DictionarySource({
+        self.source: DictionaryDependencySource = DictionaryDependencySource({
             "registries/aaosa.hocon": b"{}",
             "coded_tools/web_fetch.py": b"VALUE = 1\n",
         })
-        self.workspace: MirrorWorkspace = MirrorWorkspace(self.source, self.mirror)
+        self.workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
 
     # --- identity and directories -----------------------------------------
     def test_the_identity_is_the_content_sources(self):
@@ -66,27 +67,28 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_nested_copy_is_found_by_the_path_a_network_asks_for(self):
         """A network names `registries/aaosa.hocon`; a source may keep it under its
         own package directory."""
-        nested: DictionarySource = DictionarySource({"neuro_san_studio/registries/aaosa.hocon": b"{}"})
-        workspace: MirrorWorkspace = MirrorWorkspace(nested, self.mirror)
+        files: Dict[str, bytes] = {"neuro_san_studio/registries/aaosa.hocon": b"{}"}
+        nested: DictionaryDependencySource = DictionaryDependencySource(files)
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(nested, self.mirror)
         self.assertEqual(workspace.resolve("registries/aaosa.hocon"),
                          "neuro_san_studio/registries/aaosa.hocon")
 
     def test_the_least_nested_copy_wins(self):
         """A source that vendors a second copy deeper in its tree must not shadow the
         canonical one."""
-        many: DictionarySource = DictionarySource({
+        many: DictionaryDependencySource = DictionaryDependencySource({
             "vendor/third_party/neuro_san_studio/registries/aaosa.hocon": b"deep",
             "neuro_san_studio/registries/aaosa.hocon": b"canonical",
         })
-        workspace: MirrorWorkspace = MirrorWorkspace(many, self.mirror)
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(many, self.mirror)
         self.assertEqual(workspace.resolve("registries/aaosa.hocon"),
                          "neuro_san_studio/registries/aaosa.hocon")
 
     def test_a_file_name_resolves_when_no_directory_matches(self):
         """The last fallback: a source that arranges its registries differently still
         answers for the file a network named."""
-        moved: DictionarySource = DictionarySource({"configs/aaosa.hocon": b"{}"})
-        workspace: MirrorWorkspace = MirrorWorkspace(moved, self.mirror)
+        moved: DictionaryDependencySource = DictionaryDependencySource({"configs/aaosa.hocon": b"{}"})
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(moved, self.mirror)
         self.assertEqual(workspace.resolve("registries/aaosa.hocon"), "configs/aaosa.hocon")
 
     def test_a_file_the_source_does_not_hold_resolves_to_none(self):
@@ -102,8 +104,9 @@ class TestMirrorWorkspace(unittest.TestCase):
 
     def test_reading_follows_the_same_resolution_as_materializing(self):
         """Otherwise a network could be parsed from one copy and built from another."""
-        nested: DictionarySource = DictionarySource({"neuro_san_studio/registries/aaosa.hocon": b'{"nested": true}'})
-        workspace: MirrorWorkspace = MirrorWorkspace(nested, self.mirror)
+        files: Dict[str, bytes] = {"neuro_san_studio/registries/aaosa.hocon": b'{"nested": true}'}
+        nested: DictionaryDependencySource = DictionaryDependencySource(files)
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(nested, self.mirror)
         self.assertEqual(workspace.read_text("registries/aaosa.hocon"), '{"nested": true}')
 
     def test_a_file_the_source_does_not_hold_reads_as_none(self):
@@ -113,8 +116,8 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_file_that_is_not_text_is_reported_rather_than_mangled(self):
         """Replacing undecodable bytes would hand pyhocon a file that is not what the
         source holds."""
-        binary: DictionarySource = DictionarySource({"registries/aaosa.hocon": b"\xff\xfe\x00"})
-        workspace: MirrorWorkspace = MirrorWorkspace(binary, self.mirror)
+        binary: DictionaryDependencySource = DictionaryDependencySource({"registries/aaosa.hocon": b"\xff\xfe\x00"})
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(binary, self.mirror)
         with self.assertRaises(UnicodeDecodeError):
             workspace.read_text("registries/aaosa.hocon")
 
@@ -128,8 +131,9 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_file_is_mirrored_at_the_logical_path_not_the_sources(self):
         """An included file names its siblings the way the network does, so pyhocon
         has to find them under the names the network uses."""
-        nested: DictionarySource = DictionarySource({"neuro_san_studio/registries/aaosa.hocon": b"{}"})
-        workspace: MirrorWorkspace = MirrorWorkspace(nested, self.mirror)
+        files: Dict[str, bytes] = {"neuro_san_studio/registries/aaosa.hocon": b"{}"}
+        nested: DictionaryDependencySource = DictionaryDependencySource(files)
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(nested, self.mirror)
         workspace.materialize("registries/aaosa.hocon")
         self.assertTrue((self.mirror / "registries/aaosa.hocon").is_file())
         self.assertFalse((self.mirror / "neuro_san_studio").exists())
@@ -141,7 +145,7 @@ class TestMirrorWorkspace(unittest.TestCase):
         self.workspace.materialize("registries/aaosa.hocon")
         self.source.files.pop("registries/aaosa.hocon")
         # The next build, with a workspace of its own.
-        later: MirrorWorkspace = MirrorWorkspace(self.source, self.mirror)
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
         self.assertIsNone(later.materialize("registries/aaosa.hocon"))
         self.assertFalse(mirrored.exists())
 
@@ -155,7 +159,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_an_unchanged_mirror_file_is_not_written_again(self):
         """A pre-seeded mirror on a read-only filesystem still has to serve a build."""
         self.workspace.materialize("registries/aaosa.hocon")
-        with mock.patch.object(MirrorWorkspace, "_write", side_effect=AssertionError("written")):
+        with mock.patch.object(MirrorDependencyWorkspace, "_write", side_effect=AssertionError("written")):
             local: Optional[Path] = self.workspace.materialize("registries/aaosa.hocon")
         self.assertEqual(local, self.mirror / "registries/aaosa.hocon")
 
@@ -188,7 +192,7 @@ class TestMirrorWorkspace(unittest.TestCase):
             self.workspace.materialize("coded_tools/web_fetch.py")
         self.assertEqual(self.source.listings, 1)
         self.source.broken = False
-        later: MirrorWorkspace = MirrorWorkspace(self.source, self.mirror)
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
         self.assertIsNotNone(later.materialize("registries/aaosa.hocon"))
 
     def test_a_path_leaving_the_mirror_is_refused(self):
@@ -220,7 +224,7 @@ class TestMirrorWorkspace(unittest.TestCase):
         self.addCleanup(shutil.rmtree, checkout)
         (checkout / "neuro_san_studio" / "registries").mkdir(parents=True)
         (checkout / "neuro_san_studio" / "registries" / "aaosa.hocon").write_text("{}", encoding="utf-8")
-        workspace: MirrorWorkspace = MirrorWorkspace(LocalSource(checkout), self.mirror)
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(LocalDependencySource(checkout), self.mirror)
         self.assertEqual(workspace.identity(), str(checkout))
         self.assertEqual(workspace.read_text("registries/aaosa.hocon"), "{}")
         self.assertEqual(workspace.materialize("registries/aaosa.hocon"),
@@ -229,7 +233,7 @@ class TestMirrorWorkspace(unittest.TestCase):
     def test_a_workspace_over_an_empty_source_answers_rather_than_fails(self):
         """A self-contained network has no dependency source, and the build takes the
         same path it takes over a checkout — it just resolves nothing."""
-        workspace: MirrorWorkspace = MirrorWorkspace(EmptySource(), self.mirror)
+        workspace: MirrorDependencyWorkspace = MirrorDependencyWorkspace(EmptyDependencySource(), self.mirror)
         self.assertIsNone(workspace.resolve("registries/aaosa.hocon"))
         self.assertIsNone(workspace.read_text("registries/aaosa.hocon"))
         self.assertIsNone(workspace.materialize("registries/aaosa.hocon"))

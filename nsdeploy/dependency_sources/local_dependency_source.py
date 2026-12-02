@@ -9,7 +9,7 @@ from typing_extensions import override
 from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class LocalSource(DependencySource):
+class LocalDependencySource(DependencySource):
     """A dependency source that is already a directory on this machine.
 
     Reads the checkout in place and copies nothing: a workspace materializes what a
@@ -122,11 +122,12 @@ class LocalSource(DependencySource):
         dir_names: List[str]
         file_names: List[str]
         # Walk the checkout, pruning the directories that hold no dependencies.
-        for directory, dir_names, file_names in os.walk(self._checkout, onerror=LocalSource._raise_walk_error):
+        for directory, dir_names, file_names in os.walk(self._checkout,
+                                                        onerror=LocalDependencySource._raise_walk_error):
             kept: List[str] = []
             # Keep only the subdirectories a build could resolve a path into.
             for dir_name in dir_names:
-                if not dir_name.startswith(".") and dir_name not in LocalSource.SKIPPED_DIRS:
+                if not dir_name.startswith(".") and dir_name not in LocalDependencySource.SKIPPED_DIRS:
                     kept.append(dir_name)
             # Assigned in place, which is how os.walk is told not to descend.
             dir_names[:] = kept

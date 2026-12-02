@@ -13,7 +13,7 @@ from typing_extensions import override
 from nsdeploy.interfaces.dependency_source import DependencySource
 
 
-class GithubSource(DependencySource):
+class GithubDependencySource(DependencySource):
     """A dependency source read from a GitHub repository at one ref.
 
     Two endpoints, each doing one job. The listing comes from the git trees API,
@@ -103,10 +103,10 @@ class GithubSource(DependencySource):
         :return: The file's bytes, or None when the repository has no such file.
         :raises OSError: If the file exists but cannot be fetched.
         """
-        repo: str = GithubSource._quote(self._repo)
-        ref: str = GithubSource._quote(self._ref)
-        wanted: str = GithubSource._quote(path)
-        url: str = GithubSource.RAW_URL.format(repo=repo, ref=ref, path=wanted)
+        repo: str = GithubDependencySource._quote(self._repo)
+        ref: str = GithubDependencySource._quote(self._ref)
+        wanted: str = GithubDependencySource._quote(path)
+        url: str = GithubDependencySource.RAW_URL.format(repo=repo, ref=ref, path=wanted)
         return self._get(url)
 
     def _load(self) -> None:
@@ -118,9 +118,9 @@ class GithubSource(DependencySource):
         """
         if self._paths is not None:
             return
-        repo: str = GithubSource._quote(self._repo)
-        ref: str = GithubSource._quote(self._ref)
-        url: str = GithubSource.TREE_URL.format(repo=repo, ref=ref)
+        repo: str = GithubDependencySource._quote(self._repo)
+        ref: str = GithubDependencySource._quote(self._ref)
+        url: str = GithubDependencySource.TREE_URL.format(repo=repo, ref=ref)
         body: Optional[bytes] = self._get(url)
         if body is None:
             # A 404 on the listing is a repository or ref that does not exist, which
@@ -194,10 +194,10 @@ class GithubSource(DependencySource):
         """
         headers: Dict[str, str] = {"User-Agent": "nsdeploy", "Accept": "*/*"}
         request: urllib.request.Request = urllib.request.Request(url, headers=headers)
-        if self._token and url.startswith(GithubSource.AUTHENTICATED_HOSTS):
+        if self._token and url.startswith(GithubDependencySource.AUTHENTICATED_HOSTS):
             request.add_unredirected_header("Authorization", f"Bearer {self._token}")
         try:
-            with urllib.request.urlopen(request, timeout=GithubSource.TIMEOUT_SECONDS) as response:
+            with urllib.request.urlopen(request, timeout=GithubDependencySource.TIMEOUT_SECONDS) as response:
                 return response.read()
         except urllib.error.HTTPError as exception:
             if exception.code == 404:

@@ -1,10 +1,10 @@
 import unittest
 from typing import List
 
-from nsdeploy.dependency_sources.empty_source import EmptySource
+from nsdeploy.dependency_sources.empty_dependency_source import EmptyDependencySource
 
 
-class TestEmptySource(unittest.TestCase):
+class TestEmptyDependencySource(unittest.TestCase):
     """A dependency source that holds nothing.
 
     The contract these tests pin is that every question has a real answer: a build
@@ -16,7 +16,7 @@ class TestEmptySource(unittest.TestCase):
         """
         Make the source under test.
         """
-        self.source: EmptySource = EmptySource()
+        self.source: EmptyDependencySource = EmptyDependencySource()
 
     def test_the_identity_states_that_there_is_no_dependency_source(self):
         """It is read in a failure, so it must not sound like a source that should
@@ -36,7 +36,7 @@ class TestEmptySource(unittest.TestCase):
     def test_the_revision_is_the_same_for_every_instance(self):
         """It holds nothing now and will hold nothing later, so a build recorded
         against it compares equal to a rebuild."""
-        self.assertEqual(self.source.revision(), EmptySource().revision())
+        self.assertEqual(self.source.revision(), EmptyDependencySource().revision())
 
     def test_the_listing_is_empty(self):
         """The listing is empty."""

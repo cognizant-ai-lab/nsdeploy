@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 from typing import List
 
-from nsdeploy.dependency_sources.local_source import LocalSource
+from nsdeploy.dependency_sources.local_dependency_source import LocalDependencySource
 
 
-class TestLocalSource(unittest.TestCase):
+class TestLocalDependencySource(unittest.TestCase):
     """A dependency source read from a checkout on this machine.
 
     The contract these tests pin is `DependencySource`'s: a flat list of paths, bytes
@@ -19,7 +19,7 @@ class TestLocalSource(unittest.TestCase):
         """
         Create a checkout laid out like neuro-san-source, with the noise a real one has.
         """
-        # Resolved, because LocalSource resolves too: on macOS a temp directory is
+        # Resolved, because LocalDependencySource resolves too: on macOS a temp directory is
         # reached through a symbolic link, and resolving it is what makes the
         # check for a path leaving the checkout sound.
         self.base: Path = Path(tempfile.mkdtemp()).resolve()
@@ -29,7 +29,7 @@ class TestLocalSource(unittest.TestCase):
         self.write("registries/aaosa.hocon", "{}")
         self.write("neuro_san_studio/toolbox/toolbox_info.hocon", "{}")
         self.write("coded_tools/web_fetch.py", "VALUE = 1\n")
-        self.source: LocalSource = LocalSource(self.checkout)
+        self.source: LocalDependencySource = LocalDependencySource(self.checkout)
 
     def write(self, rel_path: str, text: str) -> None:
         """
@@ -56,18 +56,18 @@ class TestLocalSource(unittest.TestCase):
         """The usual case: HEAD names a branch, and the branch file holds the commit."""
         self.write(".git/HEAD", "ref: refs/heads/main\n")
         self.write(".git/refs/heads/main", "a" * 40 + "\n")
-        self.assertEqual(LocalSource(self.checkout).revision(), "a" * 40)
+        self.assertEqual(LocalDependencySource(self.checkout).revision(), "a" * 40)
 
     def test_a_detached_head_is_the_revision_itself(self):
         """A detached HEAD holds the commit id itself."""
         self.write(".git/HEAD", "b" * 40 + "\n")
-        self.assertEqual(LocalSource(self.checkout).revision(), "b" * 40)
+        self.assertEqual(LocalDependencySource(self.checkout).revision(), "b" * 40)
 
     def test_a_reference_with_no_file_reports_no_revision(self):
         """A packed ref: resolving it properly would mean parsing packed-refs, and an
         unknown revision is a better answer than a wrong one."""
         self.write(".git/HEAD", "ref: refs/heads/packed\n")
-        self.assertEqual(LocalSource(self.checkout).revision(), "")
+        self.assertEqual(LocalDependencySource(self.checkout).revision(), "")
 
     def test_a_head_reference_cannot_name_a_file_outside_the_checkout(self):
         """The name of the ref file comes from the contents of HEAD, so
@@ -76,7 +76,7 @@ class TestLocalSource(unittest.TestCase):
         secret: Path = self.base / "secret.txt"
         secret.write_text("fake-secret", encoding="utf-8")
         self.write(".git/HEAD", "ref: ../../secret.txt\n")
-        self.assertEqual(LocalSource(self.checkout).revision(), "")
+        self.assertEqual(LocalDependencySource(self.checkout).revision(), "")
 
     def test_a_head_that_is_a_link_out_of_the_checkout_reports_no_revision(self):
         """The same rule by the other route a crafted checkout can take: the file the
@@ -85,7 +85,7 @@ class TestLocalSource(unittest.TestCase):
         secret.write_text("b" * 40, encoding="utf-8")
         (self.checkout / ".git").mkdir(parents=True, exist_ok=True)
         (self.checkout / ".git" / "HEAD").symlink_to(secret)
-        self.assertEqual(LocalSource(self.checkout).revision(), "")
+        self.assertEqual(LocalDependencySource(self.checkout).revision(), "")
 
     # --- listing -----------------------------------------------------------
     def test_every_file_is_listed_by_its_path_relative_to_the_checkout(self):
@@ -108,7 +108,7 @@ class TestLocalSource(unittest.TestCase):
         self.write("venv/lib/coded_tools/only_in_venv.py", "")
         self.write("node_modules/pkg/index.js", "")
         self.write("coded_tools/__pycache__/web_fetch.cpython-312.pyc", "")
-        listed: List[str] = LocalSource(self.checkout).list_paths()
+        listed: List[str] = LocalDependencySource(self.checkout).list_paths()
         for unwanted in ("venv", "node_modules", "__pycache__"):
             with self.subTest(unwanted=unwanted):
                 self.assertFalse([path for path in listed if unwanted in path])
@@ -117,14 +117,14 @@ class TestLocalSource(unittest.TestCase):
         """Which is what keeps .git out of the listing."""
         self.write(".git/HEAD", "ref: refs/heads/main\n")
         self.write(".github/workflows/ci.yml", "")
-        listed: List[str] = LocalSource(self.checkout).list_paths()
+        listed: List[str] = LocalDependencySource(self.checkout).list_paths()
         self.assertFalse([path for path in listed if path.startswith(".")])
 
     def test_a_missing_checkout_is_an_error_rather_than_an_empty_source(self):
         """os.walk answers nothing for a directory that is not there, which would read
         as a source holding no files — and a build would then report every include as
         missing instead of the checkout."""
-        missing: LocalSource = LocalSource(self.checkout / "nowhere")
+        missing: LocalDependencySource = LocalDependencySource(self.checkout / "nowhere")
         with self.assertRaises(FileNotFoundError):
             missing.list_paths()
 

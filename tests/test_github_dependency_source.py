@@ -8,8 +8,8 @@ from typing import List
 from typing import Optional
 from unittest import mock
 
-import nsdeploy.dependency_sources.github_source as github_module
-from nsdeploy.dependency_sources.github_source import GithubSource
+import nsdeploy.dependency_sources.github_dependency_source as github_module
+from nsdeploy.dependency_sources.github_dependency_source import GithubDependencySource
 from tests.fake_http_response import FakeHttpResponse
 
 REPO = "cognizant-ai-lab/neuro-san-studio"
@@ -18,7 +18,7 @@ TOKEN = "ghp_not_a_real_token"
 
 
 # pylint: disable-next=too-many-public-methods  # one test per rule this source applies
-class TestGithubSource(unittest.TestCase):
+class TestGithubDependencySource(unittest.TestCase):
     """A dependency source read from a GitHub repository.
 
     No test here reaches the network. `urlopen` is replaced, so what is pinned is the
@@ -41,7 +41,7 @@ class TestGithubSource(unittest.TestCase):
                                     side_effect=self._open)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.source: GithubSource = GithubSource(REPO, "main")
+        self.source: GithubDependencySource = GithubDependencySource(REPO, "main")
 
     # pylint: disable-next=unused-argument  # urlopen's signature, not this double's
     def _open(self, request: urllib.request.Request, timeout: float = 0.0) -> "FakeHttpResponse":
@@ -111,7 +111,7 @@ class TestGithubSource(unittest.TestCase):
         :param sha: The tree sha to report.
         :return: The listing URL.
         """
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.answers[url] = self._tree(paths, sha)
         return url
 
@@ -122,7 +122,7 @@ class TestGithubSource(unittest.TestCase):
         :param path: The file path.
         :return: The raw URL.
         """
-        return GithubSource.RAW_URL.format(repo=REPO, ref="main", path=path)
+        return GithubDependencySource.RAW_URL.format(repo=REPO, ref="main", path=path)
 
     # --- identity ----------------------------------------------------------
     def test_the_identity_names_the_repository_and_ref(self):
@@ -132,7 +132,7 @@ class TestGithubSource(unittest.TestCase):
     def test_the_identity_carries_no_token(self):
         """It reaches build logs and the warnings a reader sees."""
         secret: str = "ghp_not_a_real_token"
-        named: GithubSource = GithubSource(REPO, "main", token=secret)
+        named: GithubDependencySource = GithubDependencySource(REPO, "main", token=secret)
         self.assertNotIn(secret, named.identity())
 
     # --- listing -----------------------------------------------------------
@@ -160,7 +160,7 @@ class TestGithubSource(unittest.TestCase):
     def test_a_repository_or_ref_that_is_not_there_is_an_error(self):
         """A 404 on the listing is a repository or ref that does not exist, which is a
         different thing from a source that lacks one file."""
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.status[url] = 404
         with self.assertRaises(FileNotFoundError) as caught:
             self.source.list_paths()
@@ -169,7 +169,7 @@ class TestGithubSource(unittest.TestCase):
     def test_being_rate_limited_is_raised_rather_than_read_as_an_empty_source(self):
         """Reporting no files would make a build report every include as missing and
         say nothing about the cause."""
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.status[url] = 403
         with self.assertRaises(urllib.error.HTTPError):
             self.source.list_paths()
@@ -207,7 +207,7 @@ class TestGithubSource(unittest.TestCase):
         url: str = self._raw_url("coded_tools/web_fetch.py")
         self.answers[url] = b"VALUE = 1\n"
         self.source.read("coded_tools/web_fetch.py")
-        self.assertNotIn(GithubSource.TREE_URL.format(repo=REPO, ref="main"), self.requested)
+        self.assertNotIn(GithubDependencySource.TREE_URL.format(repo=REPO, ref="main"), self.requested)
 
     def test_a_file_the_repository_does_not_have_reads_as_none(self):
         """A file the repository does not have reads as None."""
@@ -241,7 +241,7 @@ class TestGithubSource(unittest.TestCase):
     def test_a_listing_that_is_not_json_is_raised_as_an_os_error(self):
         """A proxy can answer 200 with an HTML page. That is a fault, not an empty
         listing, and a workspace falls back to its mirror only on OSError."""
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.answers[url] = b"<html>sign in</html>"
         with self.assertRaises(OSError) as raised:
             self.source.list_paths()
@@ -249,14 +249,14 @@ class TestGithubSource(unittest.TestCase):
 
     def test_a_listing_that_is_not_utf8_is_raised_as_an_os_error(self):
         """A body that cannot be decoded is the same fault as one that cannot be parsed."""
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.answers[url] = b"\xff\xfe"
         with self.assertRaises(OSError):
             self.source.list_paths()
 
     def test_a_listing_that_is_not_a_json_object_is_raised_as_an_os_error(self):
         """Valid JSON of the wrong shape is not a listing either."""
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.answers[url] = b'["registries/aaosa.hocon"]'
         with self.assertRaises(OSError):
             self.source.list_paths()
@@ -265,7 +265,7 @@ class TestGithubSource(unittest.TestCase):
         """One malformed entry does not make the rest of the listing unusable."""
         body: bytes = json.dumps({"sha": TREE_SHA, "tree": ["junk", {"path": "registries/aaosa.hocon",
                                                                      "type": "blob"}]}).encode("utf-8")
-        url: str = GithubSource.TREE_URL.format(repo=REPO, ref="main")
+        url: str = GithubDependencySource.TREE_URL.format(repo=REPO, ref="main")
         self.answers[url] = body
         self.assertEqual(self.source.list_paths(), ["registries/aaosa.hocon"])
 
@@ -298,7 +298,7 @@ class TestGithubSource(unittest.TestCase):
     def test_a_ref_a_url_gives_meaning_to_is_encoded_on_both_endpoints(self):
         """`release#1` is a valid tag, and the file list is as unreachable without
         this as the files are."""
-        named: GithubSource = GithubSource(REPO, "release#1")
+        named: GithubDependencySource = GithubDependencySource(REPO, "release#1")
         tree: str = f"https://api.github.com/repos/{REPO}/git/trees/release%231?recursive=1"
         self.answers[tree] = self._tree(["registries/aaosa.hocon"])
         named.list_paths()
@@ -310,7 +310,7 @@ class TestGithubSource(unittest.TestCase):
     def test_a_ref_that_contains_a_separator_is_left_alone(self):
         """Both endpoints resolve a branch such as `feature/x` only when the separator
         arrives unencoded."""
-        named: GithubSource = GithubSource(REPO, "feature/x")
+        named: GithubDependencySource = GithubDependencySource(REPO, "feature/x")
         tree: str = f"https://api.github.com/repos/{REPO}/git/trees/feature/x?recursive=1"
         self.answers[tree] = self._tree(["registries/aaosa.hocon"])
         named.list_paths()
@@ -326,7 +326,7 @@ class TestGithubSource(unittest.TestCase):
 
     def test_a_token_is_sent_to_both_github_hosts(self):
         """A private source refuses the listing without it, and every file too."""
-        named: GithubSource = GithubSource(REPO, "main", token=TOKEN)
+        named: GithubDependencySource = GithubDependencySource(REPO, "main", token=TOKEN)
         tree: str = self._serve_tree(["registries/aaosa.hocon"])
         raw: str = self._raw_url("registries/aaosa.hocon")
         self.answers[raw] = b"{}"
@@ -339,7 +339,7 @@ class TestGithubSource(unittest.TestCase):
 
     def test_no_token_is_sent_anywhere_else(self):
         """A ref or a path cannot be made to point the credential at another host."""
-        named: GithubSource = GithubSource(REPO, "main", token=TOKEN)
+        named: GithubDependencySource = GithubDependencySource(REPO, "main", token=TOKEN)
         elsewhere: str = "https://evil.example.com/registries/aaosa.hocon"
         self.answers[elsewhere] = b"{}"
         # Through the source's own fetch, so the rule under test is the one the code
