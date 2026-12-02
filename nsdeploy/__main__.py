@@ -28,9 +28,9 @@ from typing import List
 from typing import Optional
 
 from nsdeploy.action_discovery import prepare_actions
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.form_actions import action_discovery_config
 from nsdeploy.gateway import run_gateway_command
 from nsdeploy.generate import generate_site

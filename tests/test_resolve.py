@@ -5,7 +5,7 @@ from typing import Any
 from typing import Dict
 from typing import List
 
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import _seed_default_model
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.resolve import _parse_hocon_content

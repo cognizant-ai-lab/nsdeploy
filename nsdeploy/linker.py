@@ -25,9 +25,9 @@ from urllib.parse import ParseResult
 from urllib.parse import urljoin
 from urllib.parse import urlparse
 
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.resolve import BROWSER_OMITTED_TOOLS
 from nsdeploy.resolve import DEMO_MODE_MARKER

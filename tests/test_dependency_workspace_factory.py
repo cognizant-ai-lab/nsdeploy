@@ -12,7 +12,7 @@ from unittest import mock
 from nsdeploy.coded_tool_module import CodedToolModule
 import nsdeploy.dependency_sources.github_dependency_source as github_module
 from nsdeploy.dependency_sources.github_dependency_source import GithubDependencySource
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from tests.fake_http_response import FakeHttpResponse
 

@@ -15,9 +15,9 @@ from typing import Optional
 from typing import Set
 from typing import Tuple
 
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import generate_site
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.resolve import DeploymentPlan

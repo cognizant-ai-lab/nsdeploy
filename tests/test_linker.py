@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from typing import Dict
 
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import build_manifest
 from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.generate import generate_site

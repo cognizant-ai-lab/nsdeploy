@@ -24,9 +24,9 @@ from urllib.parse import ParseResult
 from urllib.parse import urlparse
 
 from nsdeploy.cailville_map import CailvilleMap
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REF
-from nsdeploy.dependencyworkspacefactory import DEFAULT_REPO
-from nsdeploy.dependencyworkspacefactory import DependencyWorkspaceFactory
+from nsdeploy.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.gateway import network_slug
 from nsdeploy.gateway import public_origin
 from nsdeploy.generate import write_private_steward_manifest
