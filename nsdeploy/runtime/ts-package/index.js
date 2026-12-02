@@ -30,19 +30,14 @@ export async function boot(rootSelector = "#app", opts = {}) {
   const params = new URLSearchParams(location.search);
   // Key, router and model come from the hosting page (opts), the setup applied in
   // this tab or the saved BYOK profile, never from the URL, so a link cannot choose
-  // where the key is sent or which model it pays for. A key in the URL is removed
-  // from the address bar so it does not stay in history. Router and model stay,
-  // because a host page may use those names for its own parameters.
-  const ignoredParams = [];
-  // Note each setting found in the URL. Its value is never read or logged.
-  for (const name of ["key", "router", "model"]) {
-    if (params.has(name)) ignoredParams.push(name);
-  }
+  // where the key is sent or which model it pays for. Keys are not allowed in the URL
+  // at all, since URLs end up in logs and history, so a page opened with one refuses
+  // to start. Router and model in the URL are ignored, because a host page may use
+  // those names for its own parameters.
   if (params.has("key")) {
-    params.delete("key");
-    const qs = params.toString();
-    try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash); } catch {}
+    throw new Error("API keys are not allowed in the page URL. Remove it from the link and set the key in AI model settings.");
   }
+  const ignoredParams = ["router", "model"].filter((name) => params.has(name));
   if (ignoredParams.length) {
     const names = ignoredParams.join(", ");
     console.warn(`Inference settings in the page URL are ignored (${names}). Set them in AI model settings.`);
