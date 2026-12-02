@@ -2,14 +2,14 @@ from typing import List
 from typing import Optional
 
 
-class ToolboxContent:
-    """Read-only access to one neuro-san-studio's files, however they are stored.
+class DependencySource:
+    """Read-only access to the files that a main HOCON file depends on, however they are stored.
 
-    This is the pluggable half of the studio seam: a checkout, a GitHub repository, a
+    This is the pluggable half of the dependency-source abstraction: a checkout, a GitHub repository, a
     released archive, an installed package or a dictionary in a test each implement
     these four methods and nothing else. Everything nsdeploy does with the files —
     resolving a logical path, mirroring to disk, making `coded_tools` importable,
-    giving pyhocon an include base — belongs to `ToolboxWorkspace`, which is written once
+    giving pyhocon an include base — belongs to `DependencyWorkspace`, which is written once
     over any of them.
 
     Deliberately not in this interface:
@@ -17,15 +17,15 @@ class ToolboxContent:
     * **No directory semantics.** No listdir, stat or walk. `list_paths` returns every
       file in one flat sequence, because that is all resolution needs and it is the
       only shape a non-filesystem source can answer cheaply.
-    * **No writing.** nsdeploy never changes a studio.
+    * **No writing.** nsdeploy never changes a dependency source.
     * **No history.** One revision at a time; which one is `revision`'s business.
     * **No local path.** A source that has no files on disk is a valid source. Only
       the workspace materializes, and only because pyhocon and Python's import system
       read paths rather than content.
 
-    Content is bytes, not text. Most studio files are UTF-8 HOCON or Python, but a
-    source is the wrong place to decide an encoding, and a studio that grows an image
-    or a font should not need a new interface. `ToolboxWorkspace` decodes.
+    Content is bytes, not text. Most dependencies are UTF-8 HOCON or Python, but a
+    source is the wrong place to decide an encoding, and a source that grows an image
+    or a font should not need a new interface. `DependencyWorkspace` decodes.
     """
 
     def identity(self) -> str:
@@ -43,11 +43,11 @@ class ToolboxContent:
 
     def revision(self) -> str:
         """
-        Identify which version of the studio this is.
+        Identify which version of the dependency source this is.
 
         Opaque to nsdeploy: a commit sha, a tag, an archive digest, a timestamp. It
         exists so a build can record what it resolved against and a rebuild can be
-        compared against it. Nothing today pins a build to a studio version, which is
+        compared against it. Nothing today pins a build to a source version, which is
         why no build is reproducible.
 
         :return: The revision, or an empty string when the source cannot tell.
@@ -69,22 +69,6 @@ class ToolboxContent:
         :raises OSError: If the files cannot be listed.
         """
         raise NotImplementedError
-
-    def refresh(self) -> None:
-        """
-        Forget anything this source memoized, so the next question reaches it again.
-
-        The one method here with a working default rather than `NotImplementedError`:
-        a source that memoizes nothing is already correct, and making every
-        implementation write an empty method would say nothing. A source that keeps a
-        file list, a revision or a file for its own lifetime overrides this.
-
-        A workspace calls it when a caller asks for a forced refresh. It is the only
-        way a build can see a file that was added to a toolbox after the toolbox was
-        first listed, because clearing what the workspace learned leaves the source's
-        own memo in place.
-        """
-        return
 
     def read(self, path: str) -> Optional[bytes]:
         """
