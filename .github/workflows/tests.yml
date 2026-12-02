@@ -51,7 +51,6 @@ jobs:
         with:
           node-version: ${{ vars.NODEJS_VERSION || '26' }}
 
-      # The TS package runtime tests import the bundle built here from @cognizant-ai-lab/neuro-san.
       - name: Build the TS package runtime
         working-directory: runtime-build
         run: npm ci --no-audit --no-fund && npm run build
