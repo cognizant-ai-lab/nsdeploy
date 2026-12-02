@@ -55,6 +55,8 @@ export function requiresThirdPartyApproval(ref, baseOrigin) {
   }
 }
 
+// Whether a partner reference points at a network already in this query's call chain,
+// so calling it would make a cycle. A reference that does not parse is not in it.
 export function remoteIsInChain(ref, baseOrigin, chain = []) {
   try {
     const parsed = parseExternalAgent(ref, baseOrigin);
@@ -64,6 +66,9 @@ export function remoteIsInChain(ref, baseOrigin, chain = []) {
   }
 }
 
+// Count one call to a partner network against this query's limits: the deadline, the
+// total partner calls and the calls to this one partner. Returns why the call is refused,
+// or null when it may go ahead and the counts in composition have been updated.
 export function consumeRemoteBudget(composition, targetKey, now = Date.now()) {
   if (!composition) return null;
   if (now >= composition.deadline) return "the composition deadline was reached";

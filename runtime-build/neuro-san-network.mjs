@@ -20,7 +20,7 @@ import {
   ToolsShapeValidator,
   UnreachableNodesNetworkValidator,
   UrlNetworkValidator,
-  ChatMessageType as PackageChatMessageType,
+  ChatMessageType,
 } from "@cognizant-ai-lab/neuro-san";
 import { ExternalAgentParsing } from "./external-agent-parsing.mjs";
 
@@ -98,15 +98,6 @@ export function validateNetwork(config, networkName = "browser") {
 
 // --- ChatMessage types -------------------------------------------------------------
 
-// Plain numbers for the runtime's ChatMessage envelopes, read from the package's
-// ChatMessageType so the values are neuro-san's own.
-export const ChatMessageType = {
-  UNKNOWN: Number(PackageChatMessageType.UNKNOWN_MESSAGE_TYPE),
-  SYSTEM: Number(PackageChatMessageType.SYSTEM),
-  HUMAN: Number(PackageChatMessageType.HUMAN),
-  AI: Number(PackageChatMessageType.AI),
-  AGENT: Number(PackageChatMessageType.AGENT),
-  AGENT_FRAMEWORK: Number(PackageChatMessageType.AGENT_FRAMEWORK),
-  AGENT_TOOL_RESULT: Number(PackageChatMessageType.AGENT_TOOL_RESULT),
-  AGENT_PROGRESS: Number(PackageChatMessageType.AGENT_PROGRESS),
-};
+// neuro-san's own message types. agent-network.js copies this onto the runtime's
+// ChatMessageType when the bundle loads.
+export { ChatMessageType };

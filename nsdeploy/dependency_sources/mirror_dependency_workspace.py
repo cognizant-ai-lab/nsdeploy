@@ -7,31 +7,30 @@ from typing import Optional
 
 from typing_extensions import override
 
-from nsdeploy.interfaces.toolbox_content import ToolboxContent
-from nsdeploy.interfaces.toolbox_layout import ToolboxLayout
-from nsdeploy.interfaces.toolbox_workspace import ToolboxWorkspace
-
-logger: logging.Logger = logging.getLogger(__name__)
+from nsdeploy.interfaces.dependency_layout import DependencyLayout
+from nsdeploy.interfaces.dependency_source import DependencySource
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
 
-class MirrorWorkspace(ToolboxWorkspace):
-    """A workspace that answers from one `ToolboxContent`, copying to disk on demand.
+class MirrorDependencyWorkspace(DependencyWorkspace):
+    """A workspace that answers from one `DependencySource`, copying to disk on demand.
 
-    *Mirror* is this repo's word for the local directory a build reads its toolbox
-    files from: a copy of each file the build asked for, written at the path the build
-    asked for it by. It is not a copy of the toolbox — only what was requested is
-    there, so it fills up as a build follows its includes. `studio.py` and the
-    `ToolboxWorkspace` contract use the word the same way.
+    *Mirror* is this repo's word for the local directory a build reads its dependencies
+    from: a copy of each file the build asked for, written at the path the build asked
+    for it by. It is not a copy of the dependency source — only what was requested is
+    there, so it fills up as a build follows its includes. `DependencyWorkspaceFactory`
+    and the `DependencyWorkspace` contract use the word the same way.
 
-    Written once over any content source: a checkout, a repository, an archive, a
+    Written once over any dependency source: a checkout, a repository, an archive, a
     dictionary. The source is the only place content comes from, and this class never
-    reads a file by any other route — which is what makes "where the toolbox lives" a
-    constructor argument rather than a branch in the build.
+    reads a file by any other route — which is what makes "where the dependencies live" a
+    constructor argument rather than a branch in the build. The one exception is a
+    source that cannot be read at all, when `materialize` serves the mirror's own copy.
 
     The mirror holds a file at the *logical* path a network asked for, not at the
     source's own. That is deliberate: an included file names its siblings the way the
     network does, so pyhocon has to find them under the names the network uses, not
-    under wherever the toolbox happens to keep them.
+    under wherever the source happens to keep them.
 
     The mirror directory is required rather than defaulted. A default under the
     invoking user's home is convenient exactly until two things share it — a test
@@ -39,25 +38,29 @@ class MirrorWorkspace(ToolboxWorkspace):
     and then it is a bug that only shows up as a stale file.
     """
 
-    def __init__(self, content: ToolboxContent, mirror: Path) -> None:
-        """
-        Serve a build from `content`, materializing what it needs into `mirror`.
+    # Named after the module, so logging configuration that names the module still applies.
+    LOGGER: logging.Logger = logging.getLogger(__name__)
 
-        :param content: The only source of file content for this workspace.
+    def __init__(self, source: DependencySource, mirror: Path) -> None:
+        """
+        Serve a build from `source`, materializing what it needs into `mirror`.
+
+        :param source: The only source of file content for this workspace.
         :param mirror: The directory that materialized files are written into.
         """
-        self._content: ToolboxContent = content
+        self._source: DependencySource = source
         self._mirror: Path = Path(mirror)
         self._paths: Optional[List[str]] = None
+        self._failure: Optional[OSError] = None
 
     @override
     def identity(self) -> str:
         """
-        Name the toolbox behind this workspace.
+        Name the dependency source behind this workspace.
 
-        :return: The content source's identity.
+        :return: The dependency source's identity.
         """
-        return self._content.identity()
+        return self._source.identity()
 
     @override
     def include_base(self) -> Path:
@@ -82,45 +85,13 @@ class MirrorWorkspace(ToolboxWorkspace):
         return self._mirror
 
     @override
-    def fetch(self, force: bool = False) -> bool:
-        """
-        Load the file listing, which is what resolution needs and the only thing a
-        workspace prepares ahead of time.
-
-        Whether this reaches a network is the content source's business. A source
-        that memoizes answers from its memo; one wrapped in a cache answers from the
-        cache. `force` discards the listing held here *and* asks the source to forget
-        its own, which is the only way a file added to the toolbox after it was first
-        listed becomes resolvable.
-
-        :param force: Discard what was prepared here and at the source, and ask again.
-        :return: True when the workspace is ready to resolve paths.
-        """
-        if force:
-            self._paths = None
-            # Clearing this object's copy is not enough: the source memoizes its own
-            # listing for its lifetime, and would answer the next question from it.
-            self._content.refresh()
-        try:
-            self._load()
-        except OSError as exception:
-            # Best effort by contract: a caller carries on, and the next build that
-            # needs a path asks again. Reported rather than swallowed, because a failed
-            # warm-up is otherwise a bare False that names neither the toolbox nor the
-            # reason, and an operator would have to repeat it to find out.
-            logger.warning("cannot prepare the toolbox %s: %s",
-                           self._content.identity(), exception, exc_info=True)
-            return False
-        return True
-
-    @override
     def resolve(self, logical_path: str) -> Optional[str]:
         """
-        Find where this toolbox actually keeps a logical path.
+        Find where the dependency source actually keeps a logical path.
 
         An exact match wins. Otherwise the shortest path ending with the logical
         path, then the shortest with the same file name — shortest because the least
-        nested copy is the canonical one, and a toolbox that vendors a second copy
+        nested copy is the canonical one, and a source that vendors a second copy
         deeper in its tree should not shadow it.
 
         :param logical_path: The path an agent network asks for.
@@ -164,21 +135,42 @@ class MirrorWorkspace(ToolboxWorkspace):
         """
         Put one file under the mirror at its logical path.
 
-        A file the toolbox no longer holds is removed from the mirror rather than
+        A file the source no longer holds is removed from the mirror rather than
         left behind, so a copy from an earlier build cannot satisfy an include the
-        toolbox has dropped.
+        source has dropped.
+
+        A mirror file that already holds the same bytes is not written again, so a
+        pre-seeded mirror on a read-only filesystem still serves a build.
+
+        When the source cannot be read at all, a file an earlier build left in the
+        mirror is served as it is. This is the one answer that does not come from the
+        source. An unreachable source cannot say a file was dropped, and failing the
+        build instead would make every offline or rate-limited build fail.
 
         :param logical_path: The path an agent network asks for.
-        :return: The local path, or None when the toolbox holds no such file.
-        :raises OSError: If the file cannot be written.
+        :return: The local path, or None when the source holds no such file.
+        :raises OSError: If the source cannot be read and the mirror has no copy, or
+                         if the file cannot be written.
         """
         target: Path = self._mirror / logical_path
         if not self._inside(target):
             return None
-        raw: Optional[bytes] = self._read_bytes(logical_path)
+        raw: Optional[bytes] = None
+        try:
+            raw = self._read_bytes(logical_path)
+        except OSError as exception:
+            if target.is_symlink() or not target.is_file():
+                raise
+            MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
+                                                     logical_path, self._source.identity(), exception)
+            return target
         if raw is None:
-            target.unlink(missing_ok=True)
+            # Only a stale file goes. A directory at this path holds other files' copies.
+            if target.is_symlink() or target.is_file():
+                target.unlink(missing_ok=True)
             return None
+        if MirrorDependencyWorkspace._holds(target, raw):
+            return target
         target.parent.mkdir(parents=True, exist_ok=True)
         self._write(target, raw)
         return target
@@ -196,23 +188,33 @@ class MirrorWorkspace(ToolboxWorkspace):
         :return: True when the module is importable, False when there is no such tool.
         :raises OSError: If the module cannot be written.
         """
-        marker: Path = self._mirror / ToolboxLayout.CODED_TOOLS / "__init__.py"
+        marker: Path = self._mirror / DependencyLayout.CODED_TOOLS / "__init__.py"
         if not self._inside(marker):
             return False
         if not marker.exists():
             marker.parent.mkdir(parents=True, exist_ok=True)
             self._write(marker, b"")
-        return self.materialize(ToolboxLayout.coded_tool_path(module_file)) is not None
+        return self.materialize(DependencyLayout.coded_tool_path(module_file)) is not None
 
     def _load(self) -> List[str]:
         """
         The file listing, asked of the source once per workspace.
 
+        A failure is asked once too. A build resolves many paths, and against a source
+        that cannot be reached each further attempt only waits out another timeout
+        before failing the same way. The next build makes a new workspace, which asks again.
+
         :return: The paths the source holds.
         :raises OSError: If the listing cannot be read.
         """
+        if self._failure is not None:
+            raise OSError(f"cannot list {self._source.identity()}: {self._failure}") from self._failure
         if self._paths is None:
-            self._paths = self._content.list_paths()
+            try:
+                self._paths = self._source.list_paths()
+            except OSError as exception:
+                self._failure = exception
+                raise
         return self._paths
 
     def _read_bytes(self, logical_path: str) -> Optional[bytes]:
@@ -220,13 +222,13 @@ class MirrorWorkspace(ToolboxWorkspace):
         Resolve a logical path and read it from the source.
 
         :param logical_path: The path an agent network asks for.
-        :return: The file's bytes, or None when the toolbox holds no such file.
+        :return: The file's bytes, or None when the source holds no such file.
         :raises OSError: If the listing or the file cannot be read.
         """
         upstream: Optional[str] = self.resolve(logical_path)
         if upstream is None:
             return None
-        return self._content.read(upstream)
+        return self._source.read(upstream)
 
     def _inside(self, target: Path) -> bool:
         """
@@ -241,6 +243,25 @@ class MirrorWorkspace(ToolboxWorkspace):
         try:
             return target.resolve().is_relative_to(self._mirror.resolve())
         except OSError:
+            return False
+
+    @staticmethod
+    def _holds(target: Path, raw: bytes) -> bool:
+        """
+        Report whether a mirror file already holds exactly these bytes.
+
+        A link is never taken as holding them, so it is replaced by a regular file.
+
+        :param target: The mirror path.
+        :param raw: The bytes the file should hold.
+        :return: True when the file can be served as it is.
+        """
+        if target.is_symlink() or not target.is_file():
+            return False
+        try:
+            return target.read_bytes() == raw
+        except OSError:
+            # An unreadable copy is replaced, which is what a missing one gets.
             return False
 
     @staticmethod
