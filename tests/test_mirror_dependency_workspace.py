@@ -2,6 +2,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from typing import Dict
 from typing import Optional
 from unittest import mock
@@ -194,6 +195,55 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
         self.source.broken = False
         later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
         self.assertIsNotNone(later.materialize("registries/aaosa.hocon"))
+
+    def test_an_offline_build_answers_a_path_that_was_missing_online_the_same_way(self) -> None:
+        """A missing include does not stop an online build, so the same network has to
+        rebuild offline. A path no build asked for still reports the source's failure."""
+        self.assertIsNone(self.workspace.materialize("registries/absent.hocon"))
+        self.source.broken = True
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        self.assertIsNone(later.materialize("registries/absent.hocon"))
+        with self.assertRaises(OSError):
+            later.materialize("registries/never_asked.hocon")
+
+    def test_a_missing_path_that_comes_back_loses_its_record(self) -> None:
+        """Once the source holds the file again, it is not answered as missing any more."""
+        self.assertIsNone(self.workspace.materialize("registries/late.hocon"))
+        self.source.files["registries/late.hocon"] = b"{ late }"
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        self.assertEqual(later.materialize("registries/late.hocon"), self.mirror / "registries/late.hocon")
+        record: Path = self.mirror / MirrorDependencyWorkspace.MISSING_DIR / "registries/late.hocon"
+        self.assertFalse(record.exists())
+
+    def test_a_source_that_no_longer_exists_is_an_error_even_with_a_copy(self) -> None:
+        """A deleted checkout or branch stops the build instead of running it on old
+        copies, on every call of the build, and the listing is still asked for once."""
+        mirrored: Optional[Path] = self.workspace.materialize("registries/aaosa.hocon")
+        self.source.gone = True
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        with self.assertRaises(FileNotFoundError):
+            later.materialize("registries/aaosa.hocon")
+        with self.assertRaises(FileNotFoundError):
+            later.materialize("coded_tools/web_fetch.py")
+        self.assertEqual(self.source.listings, 2)
+        self.assertTrue(mirrored.is_file())
+
+    def test_the_record_of_missing_paths_is_out_of_reach_of_a_network(self) -> None:
+        """A network's own include lines cannot read or remove the record."""
+        self.assertIsNone(self.workspace.materialize("registries/absent.hocon"))
+        record: str = MirrorDependencyWorkspace.MISSING_DIR + "/registries/absent.hocon"
+        self.assertIsNone(self.workspace.materialize(record))
+        self.source.broken = True
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        self.assertIsNone(later.materialize("registries/absent.hocon"))
+
+    def test_a_missing_path_is_answered_when_it_cannot_be_recorded(self) -> None:
+        """A mirror on a read-only filesystem still answers a missing include, with a warning."""
+        logged: Any
+        with mock.patch("pathlib.Path.touch", side_effect=PermissionError("read-only")):
+            with self.assertLogs(MirrorDependencyWorkspace.LOGGER, level="WARNING") as logged:
+                self.assertIsNone(self.workspace.materialize("registries/absent.hocon"))
+        self.assertIn("cannot record", logged.output[0])
 
     def test_a_path_leaving_the_mirror_is_refused(self):
         """A logical path comes from a network's own include lines, so it is input."""
