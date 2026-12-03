@@ -32,7 +32,7 @@ from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.form_actions import action_discovery_config
-from nsdeploy.gateway import run_gateway_command
+from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
 from nsdeploy.generate import generate_site
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.launcher import Launcher
@@ -85,7 +85,7 @@ def main() -> int:
     :return: The process exit code.
     """
     if len(sys.argv) > 1 and sys.argv[1] == "gateway":
-        return run_gateway_command(sys.argv[2:])
+        return SubdomainGateway.run_command(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "link":
         return run_link_command(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "cailville":

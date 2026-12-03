@@ -11,11 +11,15 @@ from nsdeploy.cailville import CommunityDraft
 from nsdeploy.cailville import DATA_END
 from nsdeploy.cailville import DATA_START
 from nsdeploy.cailville import allocate_port
+from nsdeploy.cailville import augment_config
 from nsdeploy.cailville import cailville_ports
 from nsdeploy.cailville import commit_addition
 from nsdeploy.cailville import latest_download_hocon
 from nsdeploy.cailville import plan_addition
 from nsdeploy.cailville import prepare_runtime_sources
+from nsdeploy.cailville import public_site_directory
+from nsdeploy.cailville import write_runtime_link_files
+from nsdeploy.linker import load_link_file
 
 
 class CailvilleCommunityTests(unittest.TestCase):
@@ -185,6 +189,63 @@ class CailvilleCommunityTests(unittest.TestCase):
         self.assertEqual(second_draft.site["port"], 8090)
         self.assertNotEqual(first_draft.site["position"], second_draft.site["position"])
         self.assertIn("bakery", {site["id"] for site in second_draft.community["sites"]})
+
+    def test_cailville_links_and_steward_directory_use_subdomains(self) -> None:
+        """Check cailville links and steward directory use subdomains."""
+        community: Dict[str, Any] = {
+            "sites": [
+                {"id": "alpha_network", "port": 8091},
+                {"id": "beta", "port": 8092},
+            ],
+            "relationships": [["alpha_network", "beta"]],
+        }
+        directory: Dict[str, str] = public_site_directory(
+            community, base_domain="agents.example.com", public_scheme="https",
+            public_port=443,
+        )
+        self.assertEqual(directory, {
+            "alpha_network": "https://alpha-network.agents.example.com",
+            "beta": "https://beta.agents.example.com",
+        })
+        self.assertEqual(public_site_directory(community), {
+            "alpha_network": "http://127.0.0.1:8091",
+            "beta": "http://127.0.0.1:8092",
+        })
+        config: Dict[str, Any] = {"tools": [{
+            "name": "front", "instructions": "help", "tools": [],
+        }]}
+        augmented: Dict[str, Any] = augment_config(
+            config, "alpha_network", community, base_domain="agents.example.com",
+            public_scheme="https", public_port=443,
+        )
+        self.assertEqual(
+            augmented["links"]["beta"],
+            "https://beta.agents.example.com/beta",
+        )
+
+    def test_cailville_subdomain_sidecars_are_generated_separately(self) -> None:
+        """Check cailville subdomain sidecars are generated separately."""
+        temp: str
+        with tempfile.TemporaryDirectory() as temp:
+            root: Path = Path(temp)
+            cailville: Path = root / "cailville"
+            cailville.mkdir()
+            community: Dict[str, Any] = {
+                "sites": [
+                    {"id": "alpha_network", "port": 8091},
+                    {"id": "beta", "port": 8092},
+                ],
+                "relationships": [["alpha_network", "beta"]],
+            }
+            (cailville / "community.json").write_text(json.dumps(community))
+            paths: Dict[str, Path] = write_runtime_link_files(
+                cailville, root, base_domain="localhost", public_port=8080,
+            )
+            self.assertEqual(load_link_file(paths["alpha_network"], "alpha_network"), {
+                "beta": "http://beta.localhost:8080/beta",
+            })
+            self.assertEqual(load_link_file(paths["beta"], "beta"), {})
+            self.assertFalse((cailville / "alpha_network.links.json").exists())
 
 
 if __name__ == "__main__":
