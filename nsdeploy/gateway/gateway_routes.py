@@ -14,7 +14,7 @@ class GatewayRoutes:
     It answers one question for a request: which backend serves the host the client asked for.
     """
 
-    def __init__(self, base_domain: str, routes: Mapping[str, str]):
+    def __init__(self, base_domain: str, routes: Mapping[str, str]) -> None:
         """
         Create a routing table.
 
