@@ -1,4 +1,5 @@
-// byok.js - persistent browser-side BYOK profile storage.
+// @ts-nocheck
+// byok.ts - persistent browser-side BYOK profile storage.
 //
 // Keys never go in URLs. Profiles are stored in localStorage, and on loopback
 // hosts only we mirror them to a host cookie so settings follow nsDeploy across

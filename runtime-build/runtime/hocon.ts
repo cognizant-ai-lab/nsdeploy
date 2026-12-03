@@ -1,10 +1,11 @@
-// hocon.js — a tolerant HOCON-subset parser.
+// @ts-nocheck
+// hocon.ts — a tolerant HOCON-subset parser.
 //
 // This is the browser-side "HOCON-parse shim" referenced in the plan. It parses
 // the subset of HOCON that neuro-san agent networks use: // / # / block comments,
 // quoted + unquoted keys, ':' or '=' separators, triple-quoted multi-line strings,
 // objects, arrays, optional commas (newline as separator), trailing commas, and the
-// JSON scalar types. `include` directives are handled by the loader (engine.js),
+// JSON scalar types. `include` directives are handled by the loader (engine.ts),
 // not here.
 //
 // In the full design this parser is part of the cross-compiled kernel; here it is a

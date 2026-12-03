@@ -1,4 +1,5 @@
-// engine.js: load a published network from an origin, compile it, and run it on
+// @ts-nocheck
+// engine.ts: load a published network from an origin, compile it, and run it on
 // neuro-san's own agent loop.
 //
 // The loop is neuro-san's DirectAgentSession, from @cognizant-ai-lab/neuro-san
@@ -216,7 +217,7 @@ export class Engine {
     this.toolBatches = new Map(); // "network::agent" -> the tool calls of its last model response
     this.peerCallers = new Map(); // partner URL -> the agent spans that called it, in call order
     this.mcpCalls = new Map(); // MCP call id -> { url, tool, response }, while the call runs
-    // Browser actions (see actions.js), as on main.
+    // Browser actions (see actions.ts), as on main.
     this.actions = new ActionRegistry();
     this.actionPresentations = new Map();
     this.actionSubmissions = new Map();
@@ -517,10 +518,10 @@ export class Engine {
       return out;
     };
     config.llm_config = llmConfig(config.llm_config);
-    // CRUSE's presentation context for each agent (see cruse.js): whether its
+    // CRUSE's presentation context for each agent (see cruse.ts): whether its
     // presentation reaches the user or is a proposal for the agent that called it.
     // The site's browser actions follow it, as proposals the browser runs after the
-    // user reviews them (see actions.js).
+    // user reviews them (see actions.ts).
     const presentationContext = { network, isTop: network === this.top?.network, frontMan: network.findFrontMan() };
     const actionText = actionContext(this.actions.catalog({ base: this._baseOf(network), network: network.name }));
     for (const agent of config.tools || []) {
@@ -665,7 +666,7 @@ export class Engine {
         peerSpans.get(url),
       ),
       // A partner's answer goes back to the agent that called it as CRUSE's
-      // {cruse, text, presentation} (see cruse.js), so its presentation is a proposal
+      // {cruse, text, presentation} (see cruse.ts), so its presentation is a proposal
       // the caller consolidates, never shown to the user directly. The trace has it
       // already, as the partner's front man's proposal.
       peerAnswer: ({ url, text }) => {
@@ -1279,7 +1280,7 @@ export class Engine {
       // The router couldn't be reached, so neuro-san's answer is only its own error.
       if (this.providerError) throw this.providerError;
       // The answer's text for the chat, and the presentation the UI renders, if the
-      // front man proposed one (see cruse.js).
+      // front man proposed one (see cruse.ts).
       const result = parseAgentResponse(answer, {
         origin: hostOf(this.top.base), network: network.name, agent: network.findFrontMan(), invocation: runSpan,
       });

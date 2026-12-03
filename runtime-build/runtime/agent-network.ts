@@ -1,4 +1,5 @@
-// agent-network.js: the browser-side view of a neuro-san agent network.
+// @ts-nocheck
+// agent-network.ts: the browser-side view of a neuro-san agent network.
 //
 // Logic that exists in neuro-san itself is not written here. It comes from
 // @cognizant-ai-lab/neuro-san, the real neuro-san sources transpiled to

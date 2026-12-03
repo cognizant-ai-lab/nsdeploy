@@ -2,17 +2,21 @@
   "name": "nsdeploy-runtime-build",
   "private": true,
   "type": "module",
-  "description": "Builds nsdeploy's adapters over @cognizant-ai-lab/neuro-san into nsdeploy/runtime/generated/.",
+  "description": "Builds nsdeploy's browser runtime from runtime/*.ts into nsdeploy/runtime/, and its adapters over @cognizant-ai-lab/neuro-san into nsdeploy/runtime/generated/.",
   "engines": {
     "node": "^26.0.0"
   },
   "scripts": {
-    "build": "vite build"
+    "build": "npm run build:package && npm run build:runtime",
+    "build:package": "vite build",
+    "build:runtime": "tsc -p tsconfig.json",
+    "watch:runtime": "tsc -p tsconfig.json --watch"
   },
   "dependencies": {
     "@cognizant-ai-lab/neuro-san": "0.0.6"
   },
   "devDependencies": {
+    "typescript": "7.0.2",
     "vite": "7.3.6"
   }
 }

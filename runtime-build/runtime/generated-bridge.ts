@@ -1,4 +1,5 @@
-// generated-bridge.js: the only path to the neuro-san code bundled from
+// @ts-nocheck
+// generated-bridge.ts: the only path to the neuro-san code bundled from
 // @cognizant-ai-lab/neuro-san (the real neuro-san sources transpiled to
 // TypeScript) by runtime-build/ (vite build), entered at generated/browser/neuro-san.mjs:
 //   network  config filter chain, AgentNetwork, validators,

@@ -1,4 +1,5 @@
-// remote.js — the RemoteNetworkLoader intrinsic: fetch a peer origin's published
+// @ts-nocheck
+// remote.ts — the RemoteNetworkLoader intrinsic: fetch a peer origin's published
 // agent network (manifest + HOCON + coded-tool bundle) and make it runnable
 // locally. This is the "fetch-and-run-locally" cross-origin composition model:
 // there is no agent server — the caller's browser runs the peer's published files.

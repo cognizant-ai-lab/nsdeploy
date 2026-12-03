@@ -48,7 +48,7 @@ DEFAULT_PRIVATE_STEWARD_MAX_EXECUTION_SECONDS: int = 3600
 DEFAULT_RUNTIME_DIR: Path = Path(__file__).resolve().parent / "runtime"
 
 # Every agent proposes a presentation to its parent; only the final root
-# composition is rendered. Keep this protocol aligned with runtime/cruse.js.
+# composition is rendered. Keep this protocol aligned with runtime-build/runtime/cruse.ts.
 CRUSE_DIRECTIVE: str = """\
 GENERATIVE UI (CRUSE): intelligently choose how to communicate the answer: readable
 chat, a visual/report, an interactive input, or a useful combination. CRUSE is NOT

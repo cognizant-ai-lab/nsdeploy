@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Placeholder model name for the mock routers, which ignore the model. Other modules
 // use fallbackModel and isPlaceholderModel instead of this name.
 const MOCK_MODEL_NAME = "mock-1";
