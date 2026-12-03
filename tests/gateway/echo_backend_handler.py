@@ -16,7 +16,7 @@ class EchoBackendHandler(BaseHTTPRequestHandler):
     """
 
     def __init__(self, request: socket.socket, client_address: Tuple[str, int], server: BaseServer, *,
-                 backend_name: str):
+                 backend_name: str) -> None:
         """
         Handle one connection.
 
