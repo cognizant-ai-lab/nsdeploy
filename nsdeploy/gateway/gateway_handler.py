@@ -30,7 +30,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
     HEALTH_PATH: str = "/_nsdeploy/gateway/health"
 
     def __init__(self, request: socket.socket, client_address: Tuple[str, int], server: BaseServer, *,
-                 routes: GatewayRoutes):
+                 routes: GatewayRoutes) -> None:
         """
         Handle one connection.
 
