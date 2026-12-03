@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Presentation renderers use DOM nodes and a small allowlist. Model output never
 // supplies executable code, SVG markup, network resources, or global CSS.
 export const PRESENTATION_CSS = `

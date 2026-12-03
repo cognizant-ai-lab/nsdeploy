@@ -30,7 +30,8 @@ jobs:
       run-markdownlint: true
       markdownlint-command: 'build_scripts/run_markdownlint.sh'
       run-hadolint: true
-      pytest-extra-args: '-n auto'
+      # Builds the browser runtime the tests read, then runs pytest (-n auto) in place of the gate's own step.
+      test-command-override: 'build_scripts/run_pytest.sh'
     secrets:
       SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 

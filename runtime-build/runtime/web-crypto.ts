@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Web Crypto conveniences with dependency-free fallbacks for plain-HTTP static
 // demos. HTTPS still uses the browser's native primitives.
 let fallbackSequence = 0;

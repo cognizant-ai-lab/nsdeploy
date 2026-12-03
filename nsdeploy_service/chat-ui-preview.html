@@ -15,14 +15,14 @@
 
   This file is a design artifact, not part of the running service. Nothing
   imports it and nothing serves it: the live console is nsdeploy_service/ui/
-  and the deployed sites' UI is nsdeploy/runtime/ui.js. Open this file
+  and the deployed sites' UI is runtime-build/runtime/ui.ts. Open this file
   directly in a browser (no server needed).
 
   HOW IT IS BUILT SO IT CAN BE PORTED CHEAPLY
   ·  Every surface uses the class names the runtime already emits — .ns-app,
      .ns-header, .ns-chat, .ns-msgs, .ns-msg, .ns-inputbar, .ns-agents,
      .ns-anode, .ns-widget, .ns-consent, .ns-modal, .ns-menuitem … — so
-     adopting this is largely replacing BASE_CSS in nsdeploy/runtime/ui.js.
+     adopting this is largely replacing BASE_CSS in runtime-build/runtime/ui.ts.
   ·  Every colour, radius and face comes from the same --ns-* custom
      properties a deployed site already sets (see _palette_vars in
      nsdeploy/generate.py). No hardcoded hues, so an LLM-authored theme
@@ -1061,7 +1061,7 @@ html[data-pv-theme="dark"] .ns-error__icon { color: #fca5a5; }
 
 <!-- ═══════════════════════════════════════════════════════════════════════
      THE DESIGN. Same element/class structure the runtime emits, so this
-     maps onto mountApp() in nsdeploy/runtime/ui.js.
+     maps onto mountApp() in runtime-build/runtime/ui.ts.
      ═══════════════════════════════════════════════════════════════════════ -->
 <div class="ns-app" id="app" data-dev="false" data-focus="false" data-sheet="false">
 
@@ -1761,7 +1761,7 @@ html[data-pv-theme="dark"] .ns-error__icon { color: #fca5a5; }
   PORTING NOTES — what adopting this costs
 
   CSS ONLY (no JS change). Everything below already has the markup it needs in
-  nsdeploy/runtime/ui.js; it is a BASE_CSS replacement:
+  runtime-build/runtime/ui.ts; it is a BASE_CSS replacement:
     · chat card, transcript, bubbles, composer scrim, hero empty state
     · agents rail, agent cards + working sweep, status chip
     · CRUSE widget surfaces, inputs, choice rows, buttons

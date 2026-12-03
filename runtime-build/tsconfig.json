@@ -1,0 +1,27 @@
+{
+  // Compiles the browser runtime, runtime/*.ts, into nsdeploy/runtime/*.js: one file
+  // per source, no bundling, comments kept, so the served code reads like the source.
+  // The output is build output and not checked in. Each source starts with
+  // `// @ts-nocheck` until it is typed: remove that line and fix what tsc reports.
+  "compilerOptions": {
+    // Served next to the package build in nsdeploy/runtime/generated/.
+    "rootDir": "runtime",
+    "outDir": "../nsdeploy/runtime",
+    // The same target as vite.config.mjs.
+    "target": "es2022",
+    // Browser ES modules. Imports name the emitted ./x.js files, which TypeScript
+    // resolves to the ./x.ts sources and emits unchanged.
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    // The same as our other TypeScript projects.
+    "strict": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "removeComments": false,
+    "sourceMap": false,
+    "declaration": false
+  },
+  "include": ["runtime/**/*.ts"]
+}
