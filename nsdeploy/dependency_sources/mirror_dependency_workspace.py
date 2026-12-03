@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import os
 import tempfile
@@ -45,6 +46,7 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
 
     # A hidden folder inside the mirror with one empty file for each path the source reported
     # missing. An offline build reads it to answer those paths the way the online build did.
+    # Each file is named by a hash of its path, so a path and a folder of it do not clash.
     MISSING_DIR: str = ".nsdeploy-missing"
 
     def __init__(self, source: DependencySource, mirror: Path) -> None:
@@ -185,8 +187,7 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
             # Only a stale file goes. A directory at this path holds other files' copies.
             if target.is_symlink() or target.is_file():
                 target.unlink(missing_ok=True)
-            if not target.is_dir():
-                self._remember_missing(target)
+            self._remember_missing(target)
             return None
         self._forget_missing(target)
         if MirrorDependencyWorkspace._holds(target, raw):
@@ -279,15 +280,17 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         """
         Name the empty file that records a mirror path as missing from the source.
 
-        The path is resolved first, so a `..` in a logical path cannot move the record
-        out of the hidden folder.
+        The name is a hash of the path relative to the mirror, so every record sits directly in
+        the hidden folder. The path is resolved first, so two spellings of it share one record.
 
         :param target: A mirror path that `_inside` accepted.
         :return: The record's path inside the hidden folder.
         :raises OSError: If the path cannot be resolved.
         """
         mirror: Path = self._mirror.resolve()
-        return mirror / MirrorDependencyWorkspace.MISSING_DIR / target.resolve().relative_to(mirror)
+        relative: str = target.resolve().relative_to(mirror).as_posix()
+        name: str = hashlib.sha256(relative.encode("utf-8")).hexdigest()
+        return mirror / MirrorDependencyWorkspace.MISSING_DIR / name
 
     def _remember_missing(self, target: Path) -> None:
         """

@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 from typing import Dict
+from typing import List
 from typing import Optional
 from unittest import mock
 
@@ -208,12 +209,37 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
 
     def test_a_missing_path_that_comes_back_loses_its_record(self) -> None:
         """Once the source holds the file again, it is not answered as missing any more."""
+        records: Path = self.mirror / MirrorDependencyWorkspace.MISSING_DIR
         self.assertIsNone(self.workspace.materialize("registries/late.hocon"))
+        self.assertEqual(len(list(records.iterdir())), 1)
         self.source.files["registries/late.hocon"] = b"{ late }"
         later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
         self.assertEqual(later.materialize("registries/late.hocon"), self.mirror / "registries/late.hocon")
-        record: Path = self.mirror / MirrorDependencyWorkspace.MISSING_DIR / "registries/late.hocon"
-        self.assertFalse(record.exists())
+        self.assertEqual(list(records.iterdir()), [])
+
+    def test_an_offline_build_answers_a_missing_path_naming_a_mirror_folder(self) -> None:
+        """A missing include can name a folder that holds other files' copies. Offline it is
+        answered as missing too, and the folder is kept."""
+        self.workspace.materialize("registries/aaosa.hocon")
+        self.assertIsNone(self.workspace.materialize("registries"))
+        self.source.broken = True
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        self.assertIsNone(later.materialize("registries"))
+        self.assertTrue((self.mirror / "registries/aaosa.hocon").is_file())
+
+    def test_missing_paths_inside_one_another_are_each_answered_offline(self) -> None:
+        """One missing path can be a folder of another. Each is recorded whichever is asked first."""
+        paths: List[str] = ["config/extra", "config/extra/dev.hocon", "other/deep/dev.hocon", "other/deep"]
+        path: str
+        # Online, each pair is asked shorter path first, then longer path first.
+        for path in paths:
+            self.assertIsNone(self.workspace.materialize(path))
+        self.source.broken = True
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        # Offline, every path is answered as missing again.
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertIsNone(later.materialize(path))
 
     def test_a_source_that_no_longer_exists_is_an_error_even_with_a_copy(self) -> None:
         """A deleted checkout or branch stops the build instead of running it on old
@@ -231,8 +257,10 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
     def test_the_record_of_missing_paths_is_out_of_reach_of_a_network(self) -> None:
         """A network's own include lines cannot read or remove the record."""
         self.assertIsNone(self.workspace.materialize("registries/absent.hocon"))
-        record: str = MirrorDependencyWorkspace.MISSING_DIR + "/registries/absent.hocon"
-        self.assertIsNone(self.workspace.materialize(record))
+        record: Path = next((self.mirror / MirrorDependencyWorkspace.MISSING_DIR).iterdir())
+        self.assertIsNone(self.workspace.materialize(MirrorDependencyWorkspace.MISSING_DIR + "/" + record.name))
+        self.assertIsNone(self.workspace.materialize(MirrorDependencyWorkspace.MISSING_DIR))
+        self.assertTrue(record.is_file())
         self.source.broken = True
         later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
         self.assertIsNone(later.materialize("registries/absent.hocon"))
