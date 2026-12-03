@@ -177,7 +177,8 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
                 MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
                                                          logical_path, self._source.identity(), exception)
                 return target
-            if self._was_missing(target):
+            # A record answers only when the listing failed. A path the listing holds is not missing.
+            if self._failure is not None and self._was_missing(target):
                 MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); it was missing when the "
                                                          "source was last read", logical_path,
                                                          self._source.identity(), exception)

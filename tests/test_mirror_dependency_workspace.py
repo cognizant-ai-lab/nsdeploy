@@ -217,6 +217,15 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
         self.assertEqual(later.materialize("registries/late.hocon"), self.mirror / "registries/late.hocon")
         self.assertEqual(list(records.iterdir()), [])
 
+    def test_a_record_does_not_hide_a_file_the_listing_holds_again(self) -> None:
+        """The listing outranks a record. A recorded path the listing holds again reports a failed read."""
+        self.assertIsNone(self.workspace.materialize("registries/late.hocon"))
+        self.source.files["registries/late.hocon"] = b"{ late }"
+        later: MirrorDependencyWorkspace = MirrorDependencyWorkspace(self.source, self.mirror)
+        with mock.patch.object(self.source, "read", side_effect=TimeoutError("timed out")):
+            with self.assertRaises(TimeoutError):
+                later.materialize("registries/late.hocon")
+
     def test_an_offline_build_answers_a_missing_path_naming_a_mirror_folder(self) -> None:
         """A missing include can name a folder that holds other files' copies. Offline it is
         answered as missing too, and the folder is kept."""
