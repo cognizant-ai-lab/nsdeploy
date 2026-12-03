@@ -51,6 +51,9 @@ jobs:
         with:
           node-version: ${{ vars.NODEJS_VERSION || '26' }}
 
-      # The runtime tests use only Node built-ins, so no package install is needed.
+      - name: Build the TS package runtime
+        working-directory: runtime-build
+        run: npm ci --no-audit --no-fund && npm run build
+
       - name: Run JavaScript runtime tests
         run: npm test
