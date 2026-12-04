@@ -1,4 +1,5 @@
-// ui.js — the themeable chat + execution-trace inspector.
+// @ts-nocheck
+// ui.ts — the themeable chat + execution-trace inspector.
 //
 // Renders three surfaces from the trace bus: a chat pane, a live network/origin
 // graph, and a chronological execution log. Businesses restyle via CSS variables

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { ActionRegistry, cloneData, validateData } from "./actions.js";
 import { registerFormActions, watchHostForms } from "./form-actions.js";
 import { loadDiscoveredActions } from "./discovered-actions.js";

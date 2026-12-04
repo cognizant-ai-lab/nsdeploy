@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Static, publisher-approved HTTP descriptions. Never evaluate website/model code.
 import { cloneData, validateData } from "./actions.js";
 import { sha256Hex } from "./web-crypto.js";

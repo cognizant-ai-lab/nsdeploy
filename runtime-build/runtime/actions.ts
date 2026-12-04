@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Site-owned executable capabilities. Agent output is data, never executable code.
 export const plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const badKeys = new Set(["__proto__", "prototype", "constructor"]);

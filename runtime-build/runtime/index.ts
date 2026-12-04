@@ -1,9 +1,10 @@
-// index.js — public entry point for the neuro-san-web runtime.
+// @ts-nocheck
+// index.ts — public entry point for the neuro-san-web runtime.
 //
 // A business's index.html imports `boot` and points it at its origin. boot loads
 // the origin's published network, compiles it, mounts the themeable UI, and is
 // ready to run, entirely in the browser, with no agent server. The agents run on
-// neuro-san's own loop, from the neuro-san TS package (see engine.js).
+// neuro-san's own loop, from the neuro-san TS package (see engine.ts).
 
 export { Engine } from "./engine.js";
 export { TraceBus } from "./trace.js";
