@@ -298,7 +298,7 @@ def main() -> int:
         include_python_tools=not args.static_bundle,
     )
 
-    print(DeploymentReport.render(plan, static_bundle=args.static_bundle))
+    print(DeploymentReport.generate_report(plan, static_bundle=args.static_bundle))
     print()
 
     if not plan.front_man:

@@ -38,5 +38,9 @@ class HostableTool:
         :param port: The private port the server listens on.
         :return: The spec, ready to write as JSON.
         """
-        return {"name": self.name, "module": self.module, "class_name": self.class_name,
-                "description": self.description, "parameters": self.parameters, "port": port}
+        return {"name": self.name,
+                "module": self.module,
+                "class_name": self.class_name,
+                "description": self.description,
+                "parameters": self.parameters,
+                "port": port}

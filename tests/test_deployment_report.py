@@ -37,7 +37,7 @@ class TestDeploymentReport(unittest.TestCase):
         """
         Check the summary, the bullets nsdeploy_service parses and the state of each link slot.
         """
-        lines: List[str] = DeploymentReport.render(self._plan()).splitlines()
+        lines: List[str] = DeploymentReport.generate_report(self._plan()).splitlines()
         self.assertEqual(lines[:3], ["Network:   net", "Front-man: front", "Agents:    2"])
         self.assertIn("✅ Hostable tools (will run as local MCP servers): 1", lines)
         self.assertIn("   • search  →  ddgs_search.DdgsSearch  (MCP /_mcp/0/mcp)", lines)
@@ -58,7 +58,7 @@ class TestDeploymentReport(unittest.TestCase):
         """
         Check that a static bundle report says Python tools are not run and MCP servers need CORS.
         """
-        text: str = DeploymentReport.render(self._plan(), static_bundle=True)
+        text: str = DeploymentReport.generate_report(self._plan(), static_bundle=True)
         self.assertIn("ℹ️  Omitted Python/server tools (1):", text)
         self.assertIn("🔌 External MCP servers — DIRECT & callable with CORS (1):", text)
 
@@ -67,7 +67,7 @@ class TestDeploymentReport(unittest.TestCase):
         Check that a plan without findings reports only the summary and the hostable-tool count.
         """
         plan: DeploymentPlan = DeploymentPlan(network_name="net", config={}, front_man="front")
-        self.assertEqual(DeploymentReport.render(plan), "Network:   net\nFront-man: front\nAgents:    0\n\n"
+        self.assertEqual(DeploymentReport.generate_report(plan), "Network:   net\nFront-man: front\nAgents:    0\n\n"
                                                         "✅ Hostable tools (will run as local MCP servers): 0")
 
 

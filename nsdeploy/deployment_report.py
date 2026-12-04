@@ -13,7 +13,7 @@ class DeploymentReport:
     """
 
     @staticmethod
-    def render(plan: DeploymentPlan, static_bundle: bool = False) -> str:
+    def generate_report(plan: DeploymentPlan, static_bundle: bool = False) -> str:
         """
         Render the report.
 
