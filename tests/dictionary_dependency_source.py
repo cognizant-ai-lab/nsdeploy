@@ -12,7 +12,8 @@ class DictionaryDependencySource(DependencySource):
 
     A workspace driven by this reads nothing but its content source, so a test can
     state a layout outright instead of building one on disk. It counts the listings
-    it was asked for, and can be set to fail them.
+    it was asked for, and can be set to fail them: `broken` like an unreachable source,
+    `gone` like a source that does not exist any more.
     """
 
     def __init__(self, files: Dict[str, bytes]) -> None:
@@ -24,6 +25,7 @@ class DictionaryDependencySource(DependencySource):
         self.files: Dict[str, bytes] = files
         self.listings: int = 0
         self.broken: bool = False
+        self.gone: bool = False
 
     @override
     def identity(self) -> str:
@@ -49,9 +51,12 @@ class DictionaryDependencySource(DependencySource):
         List the files held, and count the call.
 
         :return: The paths held.
+        :raises FileNotFoundError: When this source is set to be gone.
         :raises OSError: When this source is set to fail.
         """
         self.listings += 1
+        if self.gone:
+            raise FileNotFoundError("no such source")
         if self.broken:
             raise OSError("cannot list")
         return list(self.files.keys())
