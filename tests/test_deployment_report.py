@@ -19,8 +19,9 @@ class TestDeploymentReport(unittest.TestCase):
         """
         plan: DeploymentPlan = DeploymentPlan(network_name="net", config={}, front_man="front")
         plan.agents = [{"name": "front"}, {"name": "helper"}]
-        plan.hostable_tools = [HostableTool("search", "ddgs_search.DdgsSearch", "coded_tools.ddgs_search",
-                                            "DdgsSearch", "", {})]
+        plan.hostable_tools = [HostableTool(name="search", class_path="ddgs_search.DdgsSearch",
+                                            module="coded_tools.ddgs_search", class_name="DdgsSearch",
+                                            description="", parameters={})]
         plan.demo_mode_agents = ["helper"]
         plan.missing_tools = ["lost_tool"]
         plan.link_slots = {"booked": ["front"], "maps": [], "weather": ["helper"]}

@@ -1,15 +1,12 @@
-from dataclasses import dataclass
-from dataclasses import field
 from typing import Any
-from typing import ClassVar
 from typing import Dict
 from typing import List
+from typing import Optional
 from typing import Set
 
 from nsdeploy.hostable_tool import HostableTool
 
 
-@dataclass
 class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
     """
     The flat, dependency-checked deployment plan for one agent network.
@@ -19,26 +16,61 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
     gets the same answer.
     """
 
-    LINKED: ClassVar[str] = "linked"
-    DEMO_FALLBACK: ClassVar[str] = "demo-fallback"
-    PENDING: ClassVar[str] = "pending"
+    LINKED: str = "linked"
+    DEMO_FALLBACK: str = "demo-fallback"
+    PENDING: str = "pending"
 
-    network_name: str
-    config: Dict[str, Any]               # fully-resolved network config
-    front_man: str
-    agents: List[Dict[str, Any]] = field(default_factory=list)
-    demo_mode_agents: List[str] = field(default_factory=list)
-    hostable_tools: List[HostableTool] = field(default_factory=list)
-    missing_tools: List[str] = field(default_factory=list)       # referenced, unresolvable
-    external_mcps: List[str] = field(default_factory=list)       # http(s) MCP URLs — proxied & callable
-    external_networks: List[str] = field(default_factory=list)   # public agent-network URLs
-    missing_includes: List[str] = field(default_factory=list)
-    omitted_tools: List[str] = field(default_factory=list)      # recognized but not needed/hostable here
-    link_slots: Dict[str, List[str]] = field(default_factory=dict)  # dangling agent ref -> callers
-    links: Dict[str, str] = field(default_factory=dict)         # dangling ref -> remote network URL
-    demo_link_fallbacks: List[str] = field(default_factory=list)  # local demo leaves usable until linked
-    replaced_agents: List[str] = field(default_factory=list)    # demo leaves removed in favor of links
-    notes: List[str] = field(default_factory=list)
+    # pylint: disable-next=too-many-arguments,too-many-locals
+    def __init__(self, network_name: str, config: Dict[str, Any], front_man: str, *,
+                 agents: Optional[List[Dict[str, Any]]] = None,
+                 demo_mode_agents: Optional[List[str]] = None,
+                 hostable_tools: Optional[List[HostableTool]] = None,
+                 missing_tools: Optional[List[str]] = None,
+                 external_mcps: Optional[List[str]] = None,
+                 external_networks: Optional[List[str]] = None,
+                 missing_includes: Optional[List[str]] = None,
+                 omitted_tools: Optional[List[str]] = None,
+                 link_slots: Optional[Dict[str, List[str]]] = None,
+                 links: Optional[Dict[str, str]] = None,
+                 demo_link_fallbacks: Optional[List[str]] = None,
+                 replaced_agents: Optional[List[str]] = None,
+                 notes: Optional[List[str]] = None) -> None:
+        """
+        Create a plan. Each collection not given starts empty.
+
+        :param network_name: The name of the agent network.
+        :param config: The fully resolved network config.
+        :param front_man: The name of the agent that receives the user's requests.
+        :param agents: The agent specs of the network.
+        :param demo_mode_agents: The agents that fabricate answers because they have no real tools.
+        :param hostable_tools: The tools that run as local MCP servers.
+        :param missing_tools: The tools that are referenced but cannot be resolved.
+        :param external_mcps: The http(s) MCP server URLs, which are proxied and callable.
+        :param external_networks: The URLs of public agent networks.
+        :param missing_includes: The included files that could not be found.
+        :param omitted_tools: The tools that are recognized but not needed or not hostable here.
+        :param link_slots: The callers of each dangling agent reference.
+        :param links: The remote network URL bound to each dangling reference.
+        :param demo_link_fallbacks: The local demo leaves that answer until their slot is linked.
+        :param replaced_agents: The demo leaves removed in favor of links.
+        :param notes: Free-form notes about the plan.
+        """
+        self.network_name: str = network_name
+        self.config: Dict[str, Any] = config
+        self.front_man: str = front_man
+        self.agents: List[Dict[str, Any]] = agents if agents is not None else []
+        self.demo_mode_agents: List[str] = demo_mode_agents if demo_mode_agents is not None else []
+        self.hostable_tools: List[HostableTool] = hostable_tools if hostable_tools is not None else []
+        self.missing_tools: List[str] = missing_tools if missing_tools is not None else []
+        self.external_mcps: List[str] = external_mcps if external_mcps is not None else []
+        self.external_networks: List[str] = external_networks if external_networks is not None else []
+        self.missing_includes: List[str] = missing_includes if missing_includes is not None else []
+        self.omitted_tools: List[str] = omitted_tools if omitted_tools is not None else []
+        self.link_slots: Dict[str, List[str]] = link_slots if link_slots is not None else {}
+        self.links: Dict[str, str] = links if links is not None else {}
+        self.demo_link_fallbacks: List[str] = demo_link_fallbacks if demo_link_fallbacks is not None else []
+        self.replaced_agents: List[str] = replaced_agents if replaced_agents is not None else []
+        self.notes: List[str] = notes if notes is not None else []
 
     def metadata(self) -> Dict[str, Any]:
         """

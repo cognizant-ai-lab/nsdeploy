@@ -15,8 +15,9 @@ class TestHostableTool(unittest.TestCase):
         Check that the spec carries the tool's import path, description, parameters and the given port.
         """
         parameters: Dict[str, Any] = {"type": "object", "properties": {"q": {"type": "string"}}}
-        tool: HostableTool = HostableTool("search", "ddgs_search.DdgsSearch", "coded_tools.ddgs_search", "DdgsSearch",
-                                          "Search the web.", parameters)
+        tool: HostableTool = HostableTool(name="search", class_path="ddgs_search.DdgsSearch",
+                                          module="coded_tools.ddgs_search", class_name="DdgsSearch",
+                                          description="Search the web.", parameters=parameters)
         self.assertEqual(tool.host_spec(8123), {
             "name": "search", "module": "coded_tools.ddgs_search", "class_name": "DdgsSearch",
             "description": "Search the web.", "parameters": parameters, "port": 8123,

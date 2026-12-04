@@ -43,7 +43,8 @@ class TestDeploymentPlan(unittest.TestCase):
         Check that the names are sorted and appear once.
         """
         plan: DeploymentPlan = self._plan({})
-        plan.hostable_tools = [HostableTool("search", "a.B", "coded_tools.a", "B", "", {})]
+        plan.hostable_tools = [HostableTool(name="search", class_path="a.B", module="coded_tools.a", class_name="B",
+                                            description="", parameters={})]
         plan.omitted_tools = ["call_agent", "search"]
         self.assertEqual(plan.python_tool_names(), ["call_agent", "search"])
 

@@ -236,7 +236,8 @@ class LinkerTests(unittest.TestCase):
 
     def test_hosted_tool_uses_same_origin_proxy_and_manifest_allows_it(self) -> None:
         """Check hosted tool uses same origin proxy and manifest allows it."""
-        tool: HostableTool = HostableTool("search", "x.Search", "coded_tools.x", "Search", "Search", {})
+        tool: HostableTool = HostableTool(name="search", class_path="x.Search", module="coded_tools.x",
+                                          class_name="Search", description="Search", parameters={})
         plan: DeploymentPlan = DeploymentPlan(
             network_name="demo", config={"tools": []}, front_man="front",
             hostable_tools=[tool],
@@ -297,7 +298,8 @@ class LinkerTests(unittest.TestCase):
     def test_static_bundle_is_self_contained_and_omits_server_features(self) -> None:
         """Check static bundle is self contained and omits server features."""
         python_tool: HostableTool = HostableTool(
-            "search", "x.Search", "coded_tools.x", "Search", "Search", {},
+            name="search", class_path="x.Search", module="coded_tools.x", class_name="Search", description="Search",
+            parameters={},
         )
         direct_mcp: str = "https://tools.example/mcp"
         plan: DeploymentPlan = DeploymentPlan(
