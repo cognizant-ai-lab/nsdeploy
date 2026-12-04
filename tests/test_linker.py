@@ -16,9 +16,9 @@ from nsdeploy.linker import NetworkDescription
 from nsdeploy.linker import describe_config
 from nsdeploy.linker import load_link_file
 from nsdeploy.linker import write_link_file
+from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.hostable_tool import HostableTool
 from nsdeploy.resolve import DEMO_MODE_MARKER
-from nsdeploy.resolve import DeploymentPlan
-from nsdeploy.resolve import HostableTool
 from nsdeploy.resolve import build_plan
 from nsdeploy.theme import ThemeSpec
 

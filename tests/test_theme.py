@@ -2,7 +2,6 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from typing import Dict
 from typing import Literal
@@ -10,6 +9,7 @@ import urllib.request
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
+from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.generate import _index_html
 from nsdeploy.generate import _theme_css
 from nsdeploy.theme import DEFAULT_THEME_MODEL
@@ -71,7 +71,7 @@ class ThemeChatTests(unittest.TestCase):
 
     def test_custom_prompt_is_appended_and_part_of_cache_identity(self) -> None:
         """Check custom prompt is appended and part of cache identity."""
-        plan: SimpleNamespace = SimpleNamespace(
+        plan: DeploymentPlan = DeploymentPlan(
             config={"metadata": {"description": "A test network"}},
             network_name="test_network",
             front_man="front",
@@ -98,7 +98,7 @@ class ThemeChatTests(unittest.TestCase):
 
     def test_fresh_generated_layout_must_place_settings(self) -> None:
         """Check fresh generated layout must place settings."""
-        plan: SimpleNamespace = SimpleNamespace(
+        plan: DeploymentPlan = DeploymentPlan(
             config={"metadata": {"description": "A test network"}},
             network_name="test_network",
             front_man="front",

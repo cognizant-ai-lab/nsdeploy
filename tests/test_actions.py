@@ -9,7 +9,7 @@ from typing import List
 import unittest
 
 from nsdeploy.generate import generate_site
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.form_actions import action_discovery_config
 
 
