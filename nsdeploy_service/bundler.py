@@ -20,8 +20,8 @@ from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import generate_site
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.resolve import DeploymentPlan
-from nsdeploy.resolve import HostableTool
+from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.hostable_tool import HostableTool
 from nsdeploy.resolve import build_plan
 from nsdeploy.resolve import resolve_hocon
 from nsdeploy.theme import DEFAULT_THEME_MODEL

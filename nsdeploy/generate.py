@@ -32,7 +32,7 @@ from nsdeploy.byok import BYOK_AUTH_HEADER
 from nsdeploy.byok import BYOK_MODEL_HEADER
 from nsdeploy.commerce.steward import add_to_private_network
 from nsdeploy.form_actions import action_discovery_config
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.site_source import DEFAULT_SITE_JS
 from nsdeploy.theme import ThemeSpec
 
@@ -186,9 +186,8 @@ def rewrite_config(plan: DeploymentPlan, site_base: str, mcp_host: str = "127.0.
         new_tools.append(agent)
     config["tools"] = new_tools
     config["link_slots"] = {
-        ref: {"callers": callers}
-        for ref, callers in plan.link_slots.items()
-        if ref not in plan.links
+        ref: {"callers": plan.link_slots.get(ref)}
+        for ref in plan.pending_links()
     }
     # Preserve the developer-facing reference for pre-consent UI. The peer
     # manifest cannot be fetched until after consent, so the URL alone is not
@@ -198,7 +197,7 @@ def rewrite_config(plan: DeploymentPlan, site_base: str, mcp_host: str = "127.0.
         for ref in plan.links
     }
     if static_bundle:
-        omitted_tools: List[str] = sorted({tool.name for tool in plan.hostable_tools} | set(plan.omitted_tools))
+        omitted_tools: List[str] = plan.python_tool_names()
         config["deployment"] = {
             "mode": "static",
             "omitted_python_tools": omitted_tools,
@@ -221,17 +220,7 @@ def _origin(url: str) -> str:
 def build_linking_metadata(plan: DeploymentPlan, site_base: str,
                            static_bundle: bool = False) -> Dict[str, Any]:
     """Public, decentralized import/export description for peer linkers."""
-    meta: Dict[str, Any] = plan.config.get("metadata", {}) or {}
-    aliases: List[str] = [plan.network_name, plan.front_man]
-    configured_aliases: Any = meta.get("link_aliases", []) or plan.config.get("link_exports", []) or []
-    if isinstance(configured_aliases, str):
-        configured_aliases = [configured_aliases]
-    item: Any
-    for item in configured_aliases:
-        alias: Any = item if isinstance(item, str) else (item or {}).get("alias") or (item or {}).get("name")
-        if alias:
-            aliases.append(alias)
-    aliases = list(dict.fromkeys(a for a in aliases if a))
+    aliases: List[str] = plan.export_aliases()
     base: str = site_base.rstrip("/")
     result: Dict[str, Any] = {
         "protocol": "nsdeploy-link/v1",
@@ -245,7 +234,7 @@ def build_linking_metadata(plan: DeploymentPlan, site_base: str,
             "network": plan.network_name,
             "reference": ref,
             "callers": callers,
-            "status": "linked" if ref in plan.links else "pending",
+            "status": "linked" if plan.is_linked(ref) else "pending",
             **({"target": plan.links[ref]} if ref in plan.links else {}),
         } for ref, callers in plan.link_slots.items()],
     }
@@ -301,7 +290,7 @@ def build_private_steward_hocon(
     turning the steward into a generated allow-list: public sites are web
     destinations, while the operator's environment owns the deny policy.
     """
-    description: str = (plan.config.get("metadata", {}) or {}).get("description") or plan.network_name
+    description: str = plan.metadata().get("description") or plan.network_name
     public_sites: Dict[str, str] = {
         name: str(url).rstrip("/")
         for name, url in sorted((known_public_sites or {}).items())
@@ -455,8 +444,8 @@ def build_manifest(plan: DeploymentPlan, network_config: Dict[str, Any],
     :param mock_llm: Whether the site defaults to the mock LLM router.
     :return: The manifest document.
     """
-    meta: Dict[str, Any] = plan.config.get("metadata", {}) or {}
-    front_fn: Dict[str, Any] = next((a.get("function", {}) for a in plan.agents if a.get("name") == plan.front_man), {})
+    meta: Dict[str, Any] = plan.metadata()
+    front_fn: Dict[str, Any] = plan.front_man_function()
     description: str
     description = theme.tagline or (front_fn.get("description") or meta.get("description") or plan.network_name).strip()
     allowed_peers: List[str] = []

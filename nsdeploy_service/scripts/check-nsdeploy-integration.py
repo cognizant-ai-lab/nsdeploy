@@ -42,11 +42,11 @@ SELF_CONTAINED: list[tuple[str, str]] = [
 # --- stdout strings summarize_build() scrapes --------------------------------
 # Mirrors nsdeploy_service/supervisor.py::_SECTIONS and _EXT_MCP_RE.
 REPORT_MARKERS: list[tuple[str, str, str]] = [
-    ("nsdeploy/resolve.py", "Hostable tools", "hostable_tools names"),
-    ("nsdeploy/resolve.py", "DEMO-MODE agents", "demo_mode_agents names"),
-    ("nsdeploy/resolve.py", "Missing tools", "missing_tools names"),
+    ("nsdeploy/deployment_report.py", "Hostable tools", "hostable_tools names"),
+    ("nsdeploy/deployment_report.py", "DEMO-MODE agents", "demo_mode_agents names"),
+    ("nsdeploy/deployment_report.py", "Missing tools", "missing_tools names"),
     ("nsdeploy/launcher.py", "External MCP (proxied):", "external_mcps URLs"),
-    ("nsdeploy/resolve.py", "→", "bullet arrow separator"),
+    ("nsdeploy/deployment_report.py", "→", "bullet arrow separator"),
 ]
 
 # --- names imported in process ----------------------------------------------
@@ -61,7 +61,7 @@ IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/generate.py", "def _theme_css", "themespec writes a build's own stylesheet"),
     ("nsdeploy/resolve.py", "def resolve_hocon", "bundler resolves the uploaded HOCON"),
     ("nsdeploy/resolve.py", "def build_plan", "bundler classifies the resolved config"),
-    ("nsdeploy/resolve.py", "class DeploymentPlan", "the plan bundler reads front_man from"),
+    ("nsdeploy/deployment_plan.py", "class DeploymentPlan", "the plan bundler reads front_man from"),
     ("nsdeploy/dependency_workspace_factory.py", "class DependencyWorkspaceFactory",
      "the factory bundler selects a workspace from"),
     ("nsdeploy/dependency_workspace_factory.py", "def github", "bundler resolves includes from the repo"),
