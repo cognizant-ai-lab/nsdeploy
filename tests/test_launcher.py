@@ -44,7 +44,7 @@ class StaticHeaderTests(unittest.TestCase):
             root: Path = Path(directory)
             name: str
             for name in ("agent-manifest.json", "example.network.json", "links.json", "actions.js",
-                         "action-bridge.html", "sandbox-worker.js"):
+                         "action-bridge.html", "index.js"):
                 (root / name).write_text("{}")
             server: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(root, "", root, []))
             threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -53,14 +53,12 @@ class StaticHeaderTests(unittest.TestCase):
                 cors: bool
                 for path, cors in (("agent-manifest.json", True), ("example.network.json", True),
                                    ("links.json", True), ("actions.js", False), ("action-bridge.html", False),
-                                   ("runtime/sandbox-worker.js", False)):
+                                   ("runtime/index.js", False)):
                     url: str = f"http://127.0.0.1:{server.server_port}/{path}"
                     response: http.client.HTTPResponse
                     with urllib.request.urlopen(url, timeout=5) as response:
                         expected: Optional[str] = "*" if cors else None
                         self.assertEqual(response.headers.get("Access-Control-Allow-Origin"), expected, path)
-                        if path.endswith("sandbox-worker.js"):
-                            self.assertIn("connect-src 'none'", response.headers["Content-Security-Policy"])
             finally:
                 server.shutdown()
                 server.server_close()
@@ -82,7 +80,7 @@ class StaticHeaderTests(unittest.TestCase):
             served: Dict[str, bytes] = {
                 "/index.html": b"<html>site</html>",
                 "/alias.html": b"<html>site</html>",
-                "/runtime/ts-package/index.js": (DEFAULT_RUNTIME_DIR / "ts-package" / "index.js").read_bytes(),
+                "/runtime/index.js": (DEFAULT_RUNTIME_DIR / "index.js").read_bytes(),
             }
             # An absolute path after /runtime/, a ".." segment or a symlink must not reach a file outside.
             blocked: List[str] = [
@@ -560,26 +558,6 @@ class ByokOnlyTests(unittest.TestCase):
         self.assertEqual(response.getheader("X-Nsdeploy-LLM-Route"), "mock")
         self.assertIn('"tool_calls"', text)
         self.assertIn('"name": "lookup"', text)
-
-    def test_runtime_index_is_the_ts_package_runtime_unless_switched_off(self):
-        """
-        Check that /runtime/index.js redirects to the TS package runtime unless the switch is off.
-        """
-        temp = tempfile.TemporaryDirectory()  # pylint: disable=consider-using-with; removed in cleanup
-        self.addCleanup(temp.cleanup)
-        runtime = Path(temp.name)
-        (runtime / "index.js").write_text("// original\n")
-        for ts_package, status, location in ((True, 302, "/runtime/ts-package/index.js"), (False, 200, None)):
-            port = self._serve(None, "http://unused", runtime, [], None, None, None, ts_package)
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            conn.request("GET", "/runtime/index.js")
-            response = conn.getresponse()
-            body = response.read()
-            conn.close()
-            self.assertEqual(response.status, status)
-            self.assertEqual(response.getheader("Location"), location)
-            if not ts_package:
-                self.assertEqual(body, b"// original\n")
 
     @staticmethod
     def _mcp_urls(port: int) -> List[str]:

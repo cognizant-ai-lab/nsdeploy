@@ -125,9 +125,8 @@ interface Run {
 }
 
 interface ProviderCalls {
-  // Model calls to the provider's own API, and to its OpenAI-compatible API.
+  // Model calls to the provider's API.
   native: number;
-  compatible: number;
   // What has to come back to the provider: Gemini's thought signatures, or the ids of
   // Anthropic's tool calls, which their results have to name. Those the fake sent, and
   // those that came back on a later request.
@@ -409,7 +408,7 @@ async function runPage(browser: Browser, port: string, answers: Answers, label =
     seconds: 0, events: [], errors: [], links: [], approvals: 0, declines: 0, finished: false, routerRequests: 0, mcpRequests: 0,
     outsideMcpRequests: 0, statusTexts: [], statusLeft: false, steered: false, steeringMessages: 0, steeredRequests: 0,
     keyPrompt: false,
-    provider: { native: 0, compatible: 0, sent: [], back: new Set(), keyElsewhere: [] },
+    provider: { native: 0, sent: [], back: new Set(), keyElsewhere: [] },
   };
   if (provider) await page.route(`https://${provider.host}/**`, (route) => provider.fake(route, run.provider));
   // Every text the status line shows, however briefly.
@@ -516,33 +515,10 @@ const streamEvents = (route: Route, events: string[], done = "") => route.fulfil
 });
 const data = (event: unknown) => `data: ${JSON.stringify(event)}\n\n`;
 
-// A fake provider's answer on its OpenAI-compatible API, which the original runtime calls:
-// the first two tools (one if there's one), each in its own chunk with no index, or once
-// the tools have answered, text. extra adds fields to each call, given its place and id.
-async function compatibleAnswer(route: Route, body: any, model: string, calls: ProviderCalls, extra: (i: number, id: string) => object) {
-  calls.compatible += 1;
-  for (const id of calls.sent) if ((body.messages || []).some((message: any) => message.tool_call_id === id)) calls.back.add(id);
-  const tools = (body.tools || []).map((tool: any) => tool.function).filter(Boolean).slice(0, 2);
-  const answered = (body.messages || []).some((message: any) => message.role === "tool");
-  const chunk = (delta: unknown, finish: string | null) => ({ id: "fake", object: "chat.completion.chunk", model, choices: [{ index: 0, delta, finish_reason: finish }] });
-  if (tools.length && !answered) {
-    return streamEvents(route, tools.map((tool: any, i: number) => {
-      const id = `call_${calls.compatible}_${i}`;
-      return data(chunk({
-        ...(i === 0 ? { role: "assistant" } : {}),
-        tool_calls: [{ id, type: "function", function: { name: tool.name, arguments: JSON.stringify(argsFor(tool.parameters)) }, ...extra(i, id) }],
-      }, i === tools.length - 1 ? "tool_calls" : null));
-    }), "data: [DONE]\n\n");
-  }
-  return streamEvents(route, [data(chunk({ role: "assistant", content: "Fake answer." }, "stop"))], "data: [DONE]\n\n");
-}
-
 // A fake Google AI Studio. A model call that offers tools calls the first two, as Gemini
 // does: whole, with no index, and a thought signature on the first call only. Once the
 // tools have answered, it answers with text. A later request that has a signature the fake
-// sent counts it as back. Model calls go to Google's own API on the TS package runtime,
-// and to its OpenAI-compatible API on the original runtime. The model list is Google's,
-// which names each model "models/<id>".
+// sent counts it as back. The model list is Google's, which names each model "models/<id>".
 async function fakeGoogle(route: Route, calls: ProviderCalls): Promise<void> {
   const request = route.request();
   if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
@@ -572,14 +548,12 @@ async function fakeGoogle(route: Route, calls: ProviderCalls): Promise<void> {
     return streamEvents(route, [data({ candidates: [{ content: { role: "model", parts }, finishReason: "STOP", index: 0 }], modelVersion: model })]);
   }
   // Anything else, such as the page asking whether the router is a published mock.
-  if (!url.pathname.endsWith("/chat/completions")) return route.fulfill({ status: 404, headers: CORS, body: "" });
-  return compatibleAnswer(route, body, model, calls, (i) => (i === 0 ? { extra_content: { google: { thought_signature: sign() } } } : {}));
+  return route.fulfill({ status: 404, headers: CORS, body: "" });
 }
 
 // A fake Anthropic. A model call that offers tools calls the first two, then answers with
 // text once they have answered. Each call's id has to come back on a later request, with
-// the call's result. Model calls go to Anthropic's Messages API on the TS package runtime,
-// and to its OpenAI-compatible API on the original runtime.
+// the call's result.
 async function fakeAnthropic(route: Route, calls: ProviderCalls): Promise<void> {
   const request = route.request();
   if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
@@ -590,13 +564,6 @@ async function fakeAnthropic(route: Route, calls: ProviderCalls): Promise<void> 
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ data: models, has_more: false }) });
   }
   const body = JSON.parse(request.postData() || "{}");
-  if (url.pathname.endsWith("/chat/completions")) {
-    // Each call's id has to come back with its result.
-    return compatibleAnswer(route, body, model, calls, (_i, id) => {
-      calls.sent.push(id);
-      return {};
-    });
-  }
   if (!url.pathname.endsWith("/messages")) return route.fulfill({ status: 404, headers: CORS, body: "" });
   calls.native += 1;
   const results = (body.messages || []).flatMap((message: any) => (Array.isArray(message.content) ? message.content : []))
@@ -784,14 +751,14 @@ async function checkProvider(browser: Browser, name: ProviderName): Promise<Resu
   const problems = basicProblems(run);
   const modelCalls = ended(run, "model_call");
   if (!modelCalls.length) problems.push("no model call ran");
-  if (calls.native + calls.compatible < modelCalls.length) problems.push(`a model call didn't go to ${check.host}`);
+  if (calls.native < modelCalls.length) problems.push(`a model call didn't go to ${check.host}`);
   if (calls.sent.length < 2) problems.push(`the fake made ${calls.sent.length} tool calls that have to come back, expected at least 2`);
   const missing = calls.sent.filter((id) => !calls.back.has(id));
   if (missing.length) problems.push(`never came back to the provider: ${missing.join(", ")}`);
   for (const url of calls.keyElsewhere) problems.push(`sent the key to ${url}`);
   return {
     name: check.label,
-    summary: `${String(run.seconds).padStart(4)}s calls=${calls.native}+${calls.compatible} back=${calls.back.size}/${calls.sent.length}`,
+    summary: `${String(run.seconds).padStart(4)}s calls=${calls.native} back=${calls.back.size}/${calls.sent.length}`,
     errors: problems,
   };
 }
