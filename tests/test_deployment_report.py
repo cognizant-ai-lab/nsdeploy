@@ -67,8 +67,9 @@ class TestDeploymentReport(unittest.TestCase):
         Check that a plan without findings reports only the summary and the hostable-tool count.
         """
         plan: DeploymentPlan = DeploymentPlan(network_name="net", config={}, front_man="front")
-        self.assertEqual(DeploymentReport.generate_report(plan), "Network:   net\nFront-man: front\nAgents:    0\n\n"
-                                                        "✅ Hostable tools (will run as local MCP servers): 0")
+        self.assertEqual(DeploymentReport.generate_report(plan),
+                         "Network:   net\nFront-man: front\nAgents:    0\n\n"
+                         "✅ Hostable tools (will run as local MCP servers): 0")
 
 
 if __name__ == "__main__":
