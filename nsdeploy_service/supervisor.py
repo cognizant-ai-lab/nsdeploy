@@ -441,7 +441,7 @@ def _tail(path: Path, limit: int) -> Tuple[List[str], bool]:
 
 # --- build-result extraction -------------------------------------------------
 # Authoritative values come from the generated bundle. Tool/agent *names* are only
-# printed in nsdeploy's stdout report (DeploymentReport.render), so those are parsed
+# printed in nsdeploy's stdout report (DeploymentReport.generate_report), so those are parsed
 # from the log on a best-effort basis: a parse miss leaves the field empty and the
 # full log stays available via GET /deployments/{id}/logs.
 _BULLET_RE: re.Pattern[str] = re.compile(r"^\s*[•\-\*]\s*(.+?)\s*$")
