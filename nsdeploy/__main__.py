@@ -38,9 +38,9 @@ from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.launcher import Launcher
 from nsdeploy.linker import load_deploy_links
 from nsdeploy.linker import run_link_command
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.deployment_report import DeploymentReport
 from nsdeploy.resolve import build_plan
-from nsdeploy.resolve import format_report
 from nsdeploy.resolve import load_toolbox_info
 from nsdeploy.resolve import resolve_hocon
 from nsdeploy.site_source import load_site_theme
@@ -298,7 +298,7 @@ def main() -> int:
         include_python_tools=not args.static_bundle,
     )
 
-    print(format_report(plan, static_bundle=args.static_bundle))
+    print(DeploymentReport.generate_report(plan, static_bundle=args.static_bundle))
     print()
 
     if not plan.front_man:
@@ -391,7 +391,7 @@ def main() -> int:
     bundle_label: str = "static bundle" if args.static_bundle else "site"
     print(f"✅ Generated {bundle_label} → {out_dir}" + ("" if args.no_cruse else "  (+CRUSE generative UI)"))
     if args.static_bundle:
-        omitted_tools: List[str] = sorted({tool.name for tool in plan.hostable_tools} | set(plan.omitted_tools))
+        omitted_tools: List[str] = plan.python_tool_names()
         if omitted_tools:
             omitted: str = ", ".join(omitted_tools)
             print(f"   static bundle: omitted Python tools: {omitted}")

@@ -29,7 +29,7 @@ from nsdeploy.commerce.arbiter import CommerceError
 from nsdeploy.commerce.catalog import default_trip
 from nsdeploy.commerce.catalog import public_catalog
 from nsdeploy.commerce.catalog import validate_trip
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 
 PROVIDER: str = "seabreeze_inn"
 ARBITER: str = "commerce_arbiter"

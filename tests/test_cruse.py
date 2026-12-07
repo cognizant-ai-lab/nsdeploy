@@ -9,7 +9,7 @@ import unittest
 
 from nsdeploy.generate import CRUSE_DIRECTIVE
 from nsdeploy.generate import rewrite_config
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 
 
 class CruseDeploymentTests(unittest.TestCase):
