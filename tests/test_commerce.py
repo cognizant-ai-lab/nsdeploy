@@ -41,7 +41,7 @@ from nsdeploy.commerce.steward import ButterpinkCommerceGateway
 from nsdeploy.commerce.steward import PrivateTurn
 from nsdeploy.commerce.steward import TURN
 from nsdeploy.cailville import choose_position
-from nsdeploy.gateway import make_gateway_handler
+from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
 from nsdeploy.generate import generate_site
 from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.launcher import DEFAULT_RUNTIME_DIR
@@ -434,8 +434,8 @@ class CommerceHTTPTests(unittest.TestCase):
         """
         Check that the subdomain gateway passes the server-only negotiation through.
         """
-        gateway: ThreadingHTTPServer = self.server(make_gateway_handler('localhost',
-                                                                        {'commerce-arbiter': self.arbiter_url}))
+        routes: Dict[str, str] = {'commerce-arbiter': self.arbiter_url}
+        gateway: ThreadingHTTPServer = self.server(SubdomainGateway.make_handler('localhost', routes))
         host: Dict[str, str] = {'Host': f'commerce-arbiter.localhost:{gateway.server_port}'}
         code: int
         result: Dict[str, Any]

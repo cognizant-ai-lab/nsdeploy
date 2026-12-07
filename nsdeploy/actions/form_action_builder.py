@@ -1,0 +1,242 @@
+import hashlib
+import json
+from typing import Any
+from typing import Dict
+from typing import List
+from typing import Optional
+from typing import Tuple
+from urllib.parse import urljoin
+
+from nsdeploy.actions.action_names import ActionNames
+from nsdeploy.actions.public_url import PublicUrl
+from nsdeploy.actions.sensitive_names import SensitiveNames
+
+
+class FormActionBuilder:
+    """
+    Converts a native HTML form, as parsed by `Page`, into a disabled action description.
+
+    Only a form that works without JavaScript is converted: a same-origin GET or URL-encoded POST
+    whose named fields are plain inputs, choices or selects. A form that needs scripts, hidden
+    state, credentials or a named button is refused with a ValueError that says why.
+    """
+
+    URL_ENCODED: str = "application/x-www-form-urlencoded"
+    CHOICE_KINDS: Tuple[str, ...] = ("radio", "checkbox")
+    REFUSED_KINDS: Tuple[str, ...] = ("password", "hidden", "file", "image")
+    BUTTON_KINDS: Tuple[str, ...] = ("submit", "button", "reset")
+    MAX_TEXT_LENGTH: int = 4096
+    MAX_ITEMS: int = 100
+
+    @staticmethod
+    def fingerprint(form: Dict[str, Any]) -> str:
+        """
+        Compute a stable SHA-256 fingerprint of a parsed form.
+
+        :param form: The parsed form dictionary.
+        :return: The hexadecimal digest.
+        """
+        canonical: str = json.dumps(form, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+    @staticmethod
+    def build(page_url: str, form: Dict[str, Any], index: int) -> Dict[str, Any]:
+        """
+        Convert a parsed native form into a disabled action description.
+
+        :param page_url: The URL of the page holding the form.
+        :param form: The parsed form dictionary.
+        :param index: The zero-based index of the form on the page.
+        :return: The action dictionary.
+        :raises ValueError: If the form uses unsupported features.
+        """
+        endpoint: str
+        method: str
+        endpoint, method = FormActionBuilder._submission(page_url, form.get("attributes"))
+        props: Dict[str, Dict[str, Any]] = {}
+        required: List[str] = []
+        FormActionBuilder._add_fields(form.get("controls"), props, required)
+        if not props:
+            raise ValueError("Form has no supported named input fields.")
+        return {"name": ActionNames.make(method, page_url + f"?form={index}"),
+                "description": (f"Submit native form {index + 1} from {page_url}. "
+                                "HTTP response is evidence of submission, not business acceptance."),
+                "effect": "write",
+                "inputSchema": {"type": "object", "properties": props, "required": list(dict.fromkeys(required)),
+                                "additionalProperties": False},
+                "request": {"kind": "form", "url": endpoint, "method": method, "page": page_url, "index": index,
+                            "fingerprint": FormActionBuilder.fingerprint(form)},
+                "evidence": {"source": page_url, "kind": "native-form"}, "enabled": False}
+
+    @staticmethod
+    def _add_fields(controls: List[Dict[str, Any]], props: Dict[str, Dict[str, Any]], required: List[str]) -> None:
+        """
+        Convert the form controls into input properties.
+
+        :param controls: The parsed controls, in document order.
+        :param props: The field schemas, by field name. Changed in place.
+        :param required: The required field names. Changed in place.
+        :raises ValueError: If a control cannot be offered to an agent.
+        """
+        options: Dict[str, List[str]] = {}
+        current_select: Optional[str] = None
+        control: Dict[str, Any]
+        # Each named control becomes one input property; each option adds a choice to its select.
+        for control in controls:
+            tag: str = control.get("tag")
+            control_attrs: Dict[str, str] = control.get("attributes")
+            name: Optional[str] = control_attrs.get("name")
+            kind: str = control_attrs.get("type", "text").lower()
+            if tag == "option":
+                if current_select and "disabled" not in control_attrs:
+                    # An option without a value submits its text.
+                    choices: List[str] = options.setdefault(current_select, [])
+                    choices.append(control_attrs.get("value", control.get("text").strip()))
+                continue
+            if tag != "select":
+                current_select = None
+            FormActionBuilder._check_control(control_attrs, name, kind)
+            if not name or "disabled" in control_attrs:
+                continue
+            if tag == "button" or kind in FormActionBuilder.BUTTON_KINDS or "readonly" in control_attrs:
+                raise ValueError("Named buttons or readonly fields need runtime same-origin discovery.")
+            if name in props and kind not in FormActionBuilder.CHOICE_KINDS:
+                raise ValueError("Repeated non-choice fields are unsupported.")
+            if kind in FormActionBuilder.CHOICE_KINDS:
+                options.setdefault(name, []).append(control_attrs.get("value", "on"))
+            elif tag == "select":
+                current_select = name
+            props[name] = FormActionBuilder._field_schema(tag, kind, name, control_attrs)
+            if "required" in control_attrs:
+                required.append(name)
+        FormActionBuilder._add_choices(props, options)
+
+    @staticmethod
+    def _has_attribute_prefix(attrs: Dict[str, str], prefixes: Tuple[str, ...]) -> bool:
+        """
+        Tell whether any attribute name starts with one of the prefixes.
+
+        :param attrs: The element attributes.
+        :param prefixes: The name prefixes, e.g. ("on",) for inline event handlers.
+        :return: True if an attribute name starts with a prefix.
+        """
+        key: str
+        # Check each attribute name.
+        for key in attrs:
+            if key.startswith(prefixes):
+                return True
+        return False
+
+    @staticmethod
+    def _submission(page_url: str, attrs: Dict[str, str]) -> Tuple[str, str]:
+        """
+        Check how the form submits.
+
+        :param page_url: The URL of the page holding the form.
+        :param attrs: The form attributes.
+        :return: The endpoint URL and the uppercase method.
+        :raises ValueError: If the form has no native action, uses inline JavaScript, submits to another
+            origin, or is not a GET or URL-encoded POST.
+        """
+        action: str = attrs.get("action", "")
+        if not action or FormActionBuilder._has_attribute_prefix(attrs, ("on",)):
+            raise ValueError("Form has no native action or uses inline JavaScript.")
+        endpoint: str = PublicUrl.check(urljoin(page_url, action))
+        if PublicUrl.origin(endpoint) != PublicUrl.origin(page_url):
+            raise ValueError("Form submits to a different origin; explicit API description needed.")
+        method: str = attrs.get("method", "get").upper()
+        encoding: str = attrs.get("enctype", FormActionBuilder.URL_ENCODED).lower()
+        if method not in ("GET", "POST") or encoding != FormActionBuilder.URL_ENCODED:
+            raise ValueError("Build-time forms support native GET/POST URL-encoded submissions.")
+        return endpoint, method
+
+    @staticmethod
+    def _check_control(attrs: Dict[str, str], name: Optional[str], kind: str) -> None:
+        """
+        Refuse a control that needs JavaScript, carries hidden state or asks for a credential.
+
+        :param attrs: The control attributes.
+        :param name: The control name, or None.
+        :param kind: The lowercase input type.
+        :raises ValueError: If the control cannot be offered to an agent.
+        """
+        # Attributes "on*" are event handlers; attributes "form*" override the form's submission.
+        scripted: bool = FormActionBuilder._has_attribute_prefix(attrs, ("on", "form"))
+        sensitive: bool = bool(name) and SensitiveNames.is_sensitive(name)
+        if scripted or kind in FormActionBuilder.REFUSED_KINDS or sensitive:
+            raise ValueError("Form needs JavaScript, credentials, hidden state, or unsupported controls.")
+
+    @staticmethod
+    def _field_schema(tag: str, kind: str, name: str, attrs: Dict[str, str]) -> Dict[str, Any]:
+        """
+        Build the JSON schema of one named form field.
+
+        :param tag: The lowercase tag name.
+        :param kind: The lowercase input type.
+        :param name: The field name.
+        :param attrs: The control attributes.
+        :return: The field schema.
+        """
+        array: Dict[str, Any] = {"type": "array", "items": {"type": "string"}, "maxItems": FormActionBuilder.MAX_ITEMS}
+        schema: Dict[str, Any] = {"type": "string", "title": attrs.get("aria-label", name),
+                                  "maxLength": FormActionBuilder.MAX_TEXT_LENGTH}
+        if kind == "checkbox":
+            schema = array
+            if "required" in attrs:
+                schema["minItems"] = 1
+        elif kind == "radio":
+            schema = {"type": "string"}
+        elif tag == "select":
+            if "multiple" in attrs:
+                schema = array
+        elif kind == "number":
+            schema = {"type": "number"}
+            html: str
+            key: str
+            # Copy the HTML bounds to their JSON schema names.
+            for html, key in (("min", "minimum"), ("max", "maximum")):
+                if html in attrs:
+                    schema[key] = float(attrs.get(html))
+        elif kind in ("email", "date"):
+            # An optional field may be blank, which the format would refuse.
+            if "required" in attrs:
+                schema["format"] = kind
+            else:
+                schema["description"] = (f"Optional {kind}; may be left blank. "
+                                         "Validated against the source form before submission.")
+        FormActionBuilder._add_hints(schema, kind, attrs)
+        return schema
+
+    @staticmethod
+    def _add_hints(schema: Dict[str, Any], kind: str, attrs: Dict[str, str]) -> None:
+        """
+        Add the time format description and the length limit that apply to any field type.
+
+        :param schema: The field schema. Changed in place.
+        :param kind: The lowercase input type.
+        :param attrs: The control attributes.
+        """
+        if kind == "time":
+            schema["description"] = (f"Time as HH:MM; minimum {attrs.get('min', 'unspecified')}, "
+                                     f"maximum {attrs.get('max', 'unspecified')}, step {attrs.get('step', '60')} "
+                                     "seconds.")
+        if "maxlength" in attrs:
+            schema["maxLength"] = int(attrs.get("maxlength"))
+
+    @staticmethod
+    def _add_choices(props: Dict[str, Dict[str, Any]], options: Dict[str, List[str]]) -> None:
+        """
+        Restrict each choice field to the values the form offers.
+
+        :param props: The field schemas, by field name. Changed in place.
+        :param options: The offered values, by field name.
+        """
+        name: str
+        values: List[str]
+        # Each field with offered values gets an enum, on its items for a multi-value field.
+        for name, values in options.items():
+            if not values:
+                continue
+            schema: Dict[str, Any] = props.get(name)
+            target: Dict[str, Any] = schema.get("items") if schema.get("type") == "array" else schema
+            target["enum"] = list(dict.fromkeys(values))
