@@ -303,90 +303,54 @@ Stop the complete demo from another terminal:
 
 ### Test Cailville in a browser
 
-With Cailville running, `tests/cailville_browser.ts` opens the map and every site in
-headless Chromium. It also tests the airline, the travel agency linked to it with
-`--link`, and the travel agent system, which it starts itself on 8192, 8191 and 8120.
-On each site it sends the first sample query, approves the partner sites the agent
-asks to contact, and waits for the run to finish. Then it checks the site's execution
-trace. It runs on the mock LLM by default, so no key is needed. Start Cailville on the
-mock LLM for it, since nsdeploy sites only use the mock with `--mock-llm`:
-
-```bash
-NSDEPLOY_MOCK_LLM=1 ./cailville/launch_all.sh
-```
-
-It tests the runtime on the neuro-san TS package, which Cailville runs by default, and
-every check passes there. With the original runtime
-(`USE_TS_PACKAGE=0 ./cailville/launch_all.sh`), 12 of the Cailville sites fail,
-because they stop at the original runtime's per-query limit of 48 agent invocations
-before every agent has run.
-
-It first builds the runtime from the TS package version `runtime-build/package.json`
-pins, and runs `npm ci` there if `npm ls` says what's installed doesn't match. To test
-a new package release, run
-`npm install @cognizant-ai-lab/neuro-san@<version>` in `runtime-build/`,
-which updates `package.json` and the lock, then run the test.
+Use npm, not yarn, in this repo. Start Cailville on the mock LLM in one terminal and
+leave it running, then run the test in another. No key is needed.
 
 ```bash
 npm install
 npx playwright install chromium
-npm run test:cailville              # everything
+NSDEPLOY_MOCK_LLM=1 ./cailville/launch_all.sh   # terminal 1
+npm run test:cailville                           # terminal 2
+```
+
+Other runs:
+
+```bash
 npm run test:cailville -- 8091 8191 # just these ports
-npm run test:cailville -- scenarios # just the checks below for when the user says no
+npm run test:cailville -- scenarios # just the checks for when the user says no
 npm run test:cailville -- mcp       # just the MCP checks
 npm run test:cailville -- live      # just the checks on a running turn
 npm run test:cailville -- providers # just the Google AI Studio and Anthropic checks
-HEADED=1 npm run test:cailville -- 8091  # watch it in a visible browser
-TEST_REAL_LLM=1 npm run test:cailville -- 8191  # use $OPENAI_API_KEY instead of the mock
-TEST_REAL_MCP=1 npm run test:cailville  # use You.com's real MCP search instead of a stand-in
+HEADED=1 npm run test:cailville -- 8091         # watch it in a visible browser
+TEST_REAL_LLM=1 npm run test:cailville -- 8191  # OpenAI gpt-4o with $OPENAI_API_KEY, TEST_MODEL=<id> for another
+TEST_REAL_MCP=1 npm run test:cailville          # You.com's real MCP search instead of a stand-in
 ```
 
-A site fails if:
+What it checks:
 
-- the page shows an error or a request fails
-- the run doesn't finish
-- any step in the trace ends in an error
-- it asks to link an agent, since every agent on these sites is defined or linked
-- on the mock, any agent the front man can reach never ran (the mock calls every tool)
-- the travel agency never calls the airline
+- Every Cailville site, plus three sites the test starts itself: the airline (8192), the
+  travel agency linked to it (8191) and the travel agent system (8120). The first
+  sample query has to finish with no errors in the page or the trace. On the mock,
+  every agent the front man can reach has to run.
+- When the user says no: cancel a link and link through the prompt, on a travel agency
+  that doesn't define the airline (8193), decline a contact, stop at the limit of 48
+  agents, and no key for a real router.
+- MCP on 8120: an outside tool call works, and declining one keeps the page from
+  contacting any outside MCP server.
+- A running turn on 8120: the chat shows what's happening, and guidance sent mid-turn
+  steers it.
+- Google AI Studio and Anthropic keys on 8091, with the provider faked: every model call
+  goes to the provider, what it needs back on the next call goes back, and the key goes
+  nowhere else.
 
-Then it checks what happens when the user doesn't go along with the agent. It uses
-`tests/fixtures/open_link_travel_agency.hocon`, a travel agency that doesn't define the
-airline, on 8193:
+A real LLM run only does the site and running-turn checks. Screenshots go to
+`.nsdeploy/cailville-browser-test/`. With the original runtime
+(`USE_TS_PACKAGE=0 ./cailville/launch_all.sh`), 12 Cailville sites fail at its limit of
+48 agents per query.
 
-- cancel the link prompt: the run finishes and the agent is told the airline isn't linked
-- enter the airline's URL in the link prompt: the airline gets called
-- decline the airline contact on the travel agency: the airline is never called, and the agent is told
-- pick the real router with no key: the chat asks for a key, no run starts, and nothing reaches the router
-
-It checks MCP on the travel agent system on 8120, which has its own coded tools hosted
-as MCP servers under `/_mcp` and You.com's MCP server behind the site's `/ext-mcp` proxy.
-The test answers what the page sends to `/ext-mcp` with a stand-in for You.com, so a run
-doesn't depend on You.com's free quota. `TEST_REAL_MCP=1` uses You.com itself, and a
-`402 Payment Required` from it means that quota is used up.
-
-- call an MCP tool: a call goes out and comes back with something, and the server's notifications show as the
-  tool's progress
-- decline an MCP call: nothing reaches an outside MCP server, discovery included, while the site's own MCP
-  tools still run
-
-And it checks a turn while it runs, on the same site:
-
-- show what's happening: the chat's status line shows what the agents are doing and is gone once the answer
-  is, and the answer's text streams into the trace
-- steer a running turn: guidance sent while the front man's first model call runs shows as a steering
-  message, cancels that call, and goes into the calls after it
-
-And it checks a Google AI Studio key and an Anthropic key on harbor_guide (8091), with the provider faked: the
-run finishes, every model call goes to the provider, what has to go back to it does (Gemini's thought
-signatures, which Gemini 3 needs on the step after a tool call, and each tool call's id with its result), and
-the key goes nowhere else. Each fake answers both the provider's own API, which the TS package runtime calls,
-and its OpenAI-compatible API, which the original runtime calls.
-
-A real LLM run uses OpenAI's `gpt-4o` to keep the cost down, and `TEST_MODEL=<id>` picks another model. It
-skips the MCP checks and the checks for when the user says no, which rely on the mock's answers, but runs the
-checks on a running turn, since steering has to work on a real model too.
-Screenshots go to `.nsdeploy/cailville-browser-test/`.
+The test builds the runtime from the TS package version `runtime-build/package.json`
+pins. To test a new release, run `npm install @cognizant-ai-lab/neuro-san@<version>` in
+`runtime-build/` first.
 
 ### Book through Butterpink's private steward in nsFlow
 
