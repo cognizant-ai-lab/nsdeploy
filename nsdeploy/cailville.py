@@ -27,8 +27,7 @@ from nsdeploy.cailville_map import CailvilleMap
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.gateway import network_slug
-from nsdeploy.gateway import public_origin
+from nsdeploy.gateway.subdomain_names import SubdomainNames
 from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import write_link_file
@@ -90,7 +89,7 @@ def site_origin(site: Dict[str, Any], *, base_domain: Optional[str] = None,
     :return: The site origin URL.
     """
     if base_domain:
-        return public_origin(site["id"], base_domain, scheme=public_scheme, port=public_port)
+        return SubdomainNames.public_origin(site["id"], base_domain, scheme=public_scheme, port=public_port)
     return f"http://127.0.0.1:{site['port']}"
 
 
@@ -768,7 +767,7 @@ def emit_launch_rows(cailville_dir: Path, project_dir: Path, *,
         if base_domain else {}
     )
     if base_domain:
-        slugs: List[str] = [network_slug(site["id"]) for site in community["sites"]]
+        slugs: List[str] = [SubdomainNames.network_slug(site["id"]) for site in community["sites"]]
         if len(slugs) != len(set(slugs)):
             raise ValueError("Cailville network names produce duplicate subdomains")
     # Regenerate for both modes so returning to the default port launcher restores

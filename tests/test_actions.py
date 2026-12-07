@@ -117,3 +117,19 @@ class ActionBundleTests(unittest.TestCase):
             manifest: Dict[str, Any] = generate_site(plan, root / "out", "browser://mock", "", "", actions_file=adapter)
             self.assertEqual(manifest["actions"]["version"], 1)
             self.assertEqual((root / "out/actions.js").read_text(), adapter.read_text())
+
+    def test_static_catalog_is_loaded_without_adapter_and_not_exposed_by_cors(self) -> None:
+        """Check static catalog is loaded without adapter and not exposed by cors."""
+        directory: str
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            out: Path = Path(directory)
+            config: Dict[str, Any] = {'tools': [{'name': 'front', 'instructions': 'Help.'}]}
+            plan: DeploymentPlan = DeploymentPlan(network_name='test', config=config, front_man='front')
+            manifest: Dict[str, Any] = generate_site(plan, out, 'browser://mock', '', 'https://agent.test/test',
+                                                     static_bundle=True,
+                                                     discovered_actions={'version': 1, 'actions': []},
+                                                     action_caller_origins=['https://caller.test'])
+            self.assertEqual(manifest['actions']['catalog'], './discovered-actions.json')
+            self.assertTrue((out / 'runtime/discovered-actions.js').exists())
+            self.assertFalse((out / 'actions.js').exists())
+            self.assertNotIn('discovered-actions', (out / '_headers').read_text())
