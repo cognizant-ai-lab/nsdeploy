@@ -828,6 +828,13 @@ const mcp = (!ARGS.length || ARGS.includes("mcp")) && !REAL_LLM;
 const live = !ARGS.length || ARGS.includes("live");
 const providers = (!ARGS.length || ARGS.includes("providers")) && !REAL_LLM;
 await startExamples([...ports, ...(mcp || live ? [MCP_SITE] : []), ...(scenarios ? ["8191", "8192", "8193"] : [])]);
+// The test starts the examples above but not Cailville.
+const down: string[] = [];
+for (const port of ports) if (!(await isUp(Number(port)))) down.push(port);
+if (down.length) {
+  console.log(`Nothing is serving on ${down.join(", ")}. Start Cailville first: NSDEPLOY_MOCK_LLM=1 ./cailville/launch_all.sh`);
+  process.exit(2);
+}
 // HEADED=1 opens a visible browser and slows each step down enough to follow.
 const headed = Boolean(process.env.HEADED);
 const browser = await chromium.launch({ headless: !headed, slowMo: headed ? 250 : 0 });
