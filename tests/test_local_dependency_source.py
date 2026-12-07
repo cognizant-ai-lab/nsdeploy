@@ -1,12 +1,15 @@
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from typing import List
 
 from nsdeploy.dependency_sources.local_dependency_source import LocalDependencySource
 
 
+# pylint: disable-next=too-many-public-methods  # one test per behaviour of the source
 class TestLocalDependencySource(unittest.TestCase):
     """A dependency source read from a checkout on this machine.
 
@@ -127,6 +130,31 @@ class TestLocalDependencySource(unittest.TestCase):
         missing: LocalDependencySource = LocalDependencySource(self.checkout / "nowhere")
         with self.assertRaises(FileNotFoundError):
             missing.list_paths()
+
+    def test_a_folder_that_cannot_be_read_is_skipped_with_a_warning(self) -> None:
+        """One unreadable folder, such as a root-owned volume, must not stop every include."""
+        self.write("locked/secret.hocon", "{}")
+        locked: Path = self.checkout / "locked"
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o755)
+        if os.access(locked, os.R_OK):
+            self.skipTest("this user can read a folder without read permission")
+        logged: Any
+        with self.assertLogs(LocalDependencySource.LOGGER, level="WARNING") as logged:
+            listed: List[str] = LocalDependencySource(self.checkout).list_paths()
+        self.assertIn("registries/aaosa.hocon", listed)
+        self.assertNotIn("locked/secret.hocon", listed)
+        self.assertIn("locked", logged.output[0])
+
+    def test_a_checkout_that_cannot_be_read_is_still_an_error(self) -> None:
+        """An unreadable checkout would list as empty, and a build would then report every
+        include as missing instead of the checkout."""
+        self.checkout.chmod(0)
+        self.addCleanup(self.checkout.chmod, 0o755)
+        if os.access(self.checkout, os.R_OK):
+            self.skipTest("this user can read a folder without read permission")
+        with self.assertRaises(PermissionError):
+            LocalDependencySource(self.checkout).list_paths()
 
     # --- reading -----------------------------------------------------------
     def test_a_file_is_read_as_bytes(self):

@@ -66,7 +66,9 @@ class DependencySource:
 
         :return: The file paths.
         :raises NotImplementedError: Always; an implementation lists its own files.
-        :raises OSError: If the files cannot be listed.
+        :raises FileNotFoundError: If the source itself does not exist, such as a missing checkout
+                                   or a repository or ref that is not there.
+        :raises OSError: If the files cannot be listed for any other reason.
         """
         raise NotImplementedError
 
