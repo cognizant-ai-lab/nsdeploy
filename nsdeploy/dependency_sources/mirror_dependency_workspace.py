@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import os
 import tempfile
@@ -24,8 +25,10 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
     Written once over any dependency source: a checkout, a repository, an archive, a
     dictionary. The source is the only place content comes from, and this class never
     reads a file by any other route — which is what makes "where the dependencies live" a
-    constructor argument rather than a branch in the build. The one exception is a
-    source that cannot be read at all, when `materialize` serves the mirror's own copy.
+    constructor argument rather than a branch in the build. The exception is a source
+    that cannot be read at all. Then `materialize` serves the mirror's own copy, or answers
+    None for a path the source reported missing when it was last read. Those paths are
+    recorded in a hidden folder inside the mirror that a network cannot name.
 
     The mirror holds a file at the *logical* path a network asked for, not at the
     source's own. That is deliberate: an included file names its siblings the way the
@@ -40,6 +43,11 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
 
     # Named after the module, so logging configuration that names the module still applies.
     LOGGER: logging.Logger = logging.getLogger(__name__)
+
+    # A hidden folder inside the mirror with one empty file for each path the source reported
+    # missing. An offline build reads it to answer those paths the way the online build did.
+    # Each file is named by a hash of its path, so a path and a folder of it do not clash.
+    MISSING_DIR: str = ".nsdeploy-missing"
 
     def __init__(self, source: DependencySource, mirror: Path) -> None:
         """
@@ -143,14 +151,17 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         pre-seeded mirror on a read-only filesystem still serves a build.
 
         When the source cannot be read at all, a file an earlier build left in the
-        mirror is served as it is. This is the one answer that does not come from the
-        source. An unreachable source cannot say a file was dropped, and failing the
-        build instead would make every offline or rate-limited build fail.
+        mirror is served as it is, and a path the source reported missing when it was last
+        read is answered with None again. These are the only answers that do not come from
+        the source. An unreachable source cannot say a file was dropped, and failing the
+        build instead would make every offline or rate-limited build fail. A source that
+        does not exist any more, such as a deleted checkout or branch, is still an error.
 
         :param logical_path: The path an agent network asks for.
         :return: The local path, or None when the source holds no such file.
-        :raises OSError: If the source cannot be read and the mirror has no copy, or
-                         if the file cannot be written.
+        :raises FileNotFoundError: If the source itself does not exist.
+        :raises OSError: If the source cannot be read and the mirror has no answer for the
+                         path, or if the file cannot be written.
         """
         target: Path = self._mirror / logical_path
         if not self._inside(target):
@@ -159,16 +170,27 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         try:
             raw = self._read_bytes(logical_path)
         except OSError as exception:
-            if target.is_symlink() or not target.is_file():
+            # A source that does not exist is an error, not a reason to serve old copies.
+            if isinstance(self._failure, FileNotFoundError):
                 raise
-            MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
-                                                     logical_path, self._source.identity(), exception)
-            return target
+            if target.is_file() and not target.is_symlink():
+                MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
+                                                         logical_path, self._source.identity(), exception)
+                return target
+            # A record answers only when the listing failed. A path the listing holds is not missing.
+            if self._failure is not None and self._was_missing(target):
+                MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); it was missing when the "
+                                                         "source was last read", logical_path,
+                                                         self._source.identity(), exception)
+                return None
+            raise
         if raw is None:
             # Only a stale file goes. A directory at this path holds other files' copies.
             if target.is_symlink() or target.is_file():
                 target.unlink(missing_ok=True)
+            self._remember_missing(target)
             return None
+        self._forget_missing(target)
         if MirrorDependencyWorkspace._holds(target, raw):
             return target
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -205,10 +227,15 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         before failing the same way. The next build makes a new workspace, which asks again.
 
         :return: The paths the source holds.
+        :raises FileNotFoundError: If the source itself does not exist.
         :raises OSError: If the listing cannot be read.
         """
         if self._failure is not None:
-            raise OSError(f"cannot list {self._source.identity()}: {self._failure}") from self._failure
+            message: str = f"cannot list {self._source.identity()}: {self._failure}"
+            # Keep the type for a missing source, so every call of the build reports it as missing.
+            if isinstance(self._failure, FileNotFoundError):
+                raise FileNotFoundError(message) from self._failure
+            raise OSError(message) from self._failure
         if self._paths is None:
             try:
                 self._paths = self._source.list_paths()
@@ -235,13 +262,75 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         Report whether a path stays within the mirror.
 
         A logical path comes from a network's own `include` lines, so it is input: a
-        `..` in one must not let a build write outside the directory it was given.
+        `..` in one must not let a build write outside the directory it was given. The
+        hidden folder of missing paths counts as outside, so a network cannot name it.
 
         :param target: The path to test.
-        :return: True when the path is inside the mirror.
+        :return: True when the path is inside the mirror and outside the hidden folder.
         """
         try:
-            return target.resolve().is_relative_to(self._mirror.resolve())
+            resolved: Path = target.resolve()
+            mirror: Path = self._mirror.resolve()
+        except OSError:
+            return False
+        if resolved.is_relative_to(mirror / MirrorDependencyWorkspace.MISSING_DIR):
+            return False
+        return resolved.is_relative_to(mirror)
+
+    def _marker(self, target: Path) -> Path:
+        """
+        Name the empty file that records a mirror path as missing from the source.
+
+        The name is a hash of the path relative to the mirror, so every record sits directly in
+        the hidden folder. The path is resolved first, so two spellings of it share one record.
+
+        :param target: A mirror path that `_inside` accepted.
+        :return: The record's path inside the hidden folder.
+        :raises OSError: If the path cannot be resolved.
+        """
+        mirror: Path = self._mirror.resolve()
+        relative: str = target.resolve().relative_to(mirror).as_posix()
+        name: str = hashlib.sha256(relative.encode("utf-8")).hexdigest()
+        return mirror / MirrorDependencyWorkspace.MISSING_DIR / name
+
+    def _remember_missing(self, target: Path) -> None:
+        """
+        Record that the source holds no file for a mirror path, so an offline build answers the same.
+
+        Best effort: a mirror on a read-only filesystem still serves a build, without the record.
+
+        :param target: The mirror path that the source has no file for.
+        """
+        try:
+            marker: Path = self._marker(target)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch(exist_ok=True)
+        except OSError as exception:
+            MirrorDependencyWorkspace.LOGGER.warning("cannot record that %s is missing from %s: %s",
+                                                     target, self._source.identity(), exception)
+
+    def _forget_missing(self, target: Path) -> None:
+        """
+        Drop the record for a mirror path that the source holds again.
+
+        :param target: The mirror path that the source has a file for.
+        """
+        try:
+            marker: Path = self._marker(target)
+            if marker.is_file():
+                marker.unlink()
+        except OSError as exception:
+            MirrorDependencyWorkspace.LOGGER.warning("cannot clear the missing record for %s: %s", target, exception)
+
+    def _was_missing(self, target: Path) -> bool:
+        """
+        Report whether the source held no file for a mirror path when it was last read.
+
+        :param target: The mirror path to check.
+        :return: True when a record says the source reported it missing.
+        """
+        try:
+            return self._marker(target).is_file()
         except OSError:
             return False
 

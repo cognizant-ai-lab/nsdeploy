@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 from typing import List
@@ -21,6 +22,9 @@ class LocalDependencySource(DependencySource):
     Nothing here knows about mirrors, include bases or `sys.path`. Those belong to
     the workspace, which is written once over any `DependencySource`.
     """
+
+    # Named after the module, so logging configuration that names the module still applies.
+    LOGGER: logging.Logger = logging.getLogger(__name__)
 
     # Directories of a checkout that hold no dependencies: a virtualenv, installed
     # packages and compiled caches. Listing them would be slow and would offer a build
@@ -94,24 +98,31 @@ class LocalDependencySource(DependencySource):
         except OSError:
             return ""
 
-    @staticmethod
-    def _raise_walk_error(error: OSError) -> None:
+    def _skip_unreadable(self, error: OSError) -> None:
         """
-        Propagate a filesystem traversal failure.
+        Skip a folder of the checkout that cannot be listed, unless it is the checkout itself.
 
-        :param error: The error raised while listing the checkout.
-        :raises OSError: Always; an incomplete listing is not usable.
+        One unreadable folder, such as a root-owned volume, should not stop every include.
+        An unreadable checkout would list as empty and hide the real problem, so it still fails.
+
+        :param error: The error `os.walk` met while listing a folder.
+        :raises OSError: If the checkout folder itself cannot be listed.
         """
-        raise error
+        if error.filename is None or Path(error.filename).resolve() == self._checkout:
+            raise error
+        LocalDependencySource.LOGGER.warning("skipping a folder of %s that cannot be listed: %s",
+                                             self._checkout, error)
 
     @override
     def list_paths(self) -> List[str]:
         """
         Every file in the checkout, as `/`-separated paths relative to its root.
 
+        A folder inside the checkout that cannot be listed is skipped with a warning.
+
         :return: The file paths.
         :raises FileNotFoundError: If the checkout is not a directory.
-        :raises OSError: If a directory cannot be listed.
+        :raises OSError: If the checkout folder itself cannot be listed.
         """
         if self._paths is not None:
             return self._paths
@@ -122,8 +133,7 @@ class LocalDependencySource(DependencySource):
         dir_names: List[str]
         file_names: List[str]
         # Walk the checkout, pruning the directories that hold no dependencies.
-        for directory, dir_names, file_names in os.walk(self._checkout,
-                                                        onerror=LocalDependencySource._raise_walk_error):
+        for directory, dir_names, file_names in os.walk(self._checkout, onerror=self._skip_unreadable):
             kept: List[str] = []
             # Keep only the subdirectories a build could resolve a path into.
             for dir_name in dir_names:

@@ -2,7 +2,9 @@ import http.client
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
+from email.message import Message
 from pathlib import Path
 from typing import Any
 from typing import List
@@ -263,6 +265,44 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
             self.assertTrue(self.github.ensure_coded_tool("web_fetch.py"))
             with self.assertRaises(OSError):
                 self.github.ensure_coded_tool("absent.py")
+
+    def test_github_an_offline_build_answers_an_include_that_was_missing_online(self) -> None:
+        """
+        Tests that a network built online with a missing include can be built again
+        offline, with the same include still missing rather than an error.
+        """
+        with self.repository(["registries/aaosa.hocon"]):
+            self.assertIsNone(self.github.materialize("registries/llm_config.hocon"))
+        later: DependencyWorkspace = DependencyWorkspaceFactory.github(self.REPO, "main", cache_dir=self.github_mirror)
+        with self.offline_repository():
+            self.assertIsNone(later.materialize("registries/llm_config.hocon"))
+
+    def test_github_a_deleted_branch_is_an_error_even_with_old_copies(self) -> None:
+        """
+        Tests that a 404 on the listing, which means the repository or ref is gone,
+        stops the build instead of serving what an earlier build mirrored.
+        """
+        mirrored: Path = self.github_mirror / "registries" / "aaosa.hocon"
+        mirrored.parent.mkdir(parents=True)
+        mirrored.write_text("{}", encoding="utf-8")
+        not_found: urllib.error.HTTPError = urllib.error.HTTPError(
+            "https://api.github.com/", 404, "Not Found", Message(), None)
+        with mock.patch.object(github_module.urllib.request, "urlopen", side_effect=not_found):
+            with self.assertRaises(FileNotFoundError):
+                self.github.materialize("registries/aaosa.hocon")
+
+    def test_local_a_deleted_checkout_is_an_error_even_with_old_copies(self) -> None:
+        """
+        Tests that a build against a checkout that was deleted fails, instead of running
+        on the copies an earlier build left in the mirror.
+        """
+        self.assertIsNotNone(self.local.materialize("registries/aaosa.hocon"))
+        shutil.rmtree(self.checkout)
+        # setUp's cleanup removes the checkout again, so give it a directory to remove.
+        self.addCleanup(self.checkout.mkdir)
+        later: DependencyWorkspace = DependencyWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror)
+        with self.assertRaises(FileNotFoundError):
+            later.materialize("registries/aaosa.hocon")
 
     def test_github_rejects_a_path_outside_the_mirror(self) -> None:
         """
