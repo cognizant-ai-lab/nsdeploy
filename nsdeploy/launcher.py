@@ -765,8 +765,8 @@ class Launcher:
         python_exe = python_exe or sys.executable
         runtime_dir = runtime_dir or DEFAULT_RUNTIME_DIR
         generated = runtime_dir / "generated"
-        if not (generated / "browser" / "neuro-san.mjs").is_file():
-            raise SystemExit(f"error: the browser runtime is not built ({generated} is missing). "
+        if not (runtime_dir / "index.js").is_file() or not (generated / "browser" / "neuro-san.mjs").is_file():
+            raise SystemExit(f"error: the browser runtime is not built ({runtime_dir} is incomplete). "
                              "Run `npm install && npm run build` in runtime-build/ first.")
         ext_mcps = ext_mcps or []
         bindings: List[Tuple[subprocess.Popen, int]] = spawn_mcp_servers(plan, studio_root, python_exe)

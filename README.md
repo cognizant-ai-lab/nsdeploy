@@ -18,7 +18,8 @@ The browser runs the agents on **neuro-san's own agent loop**, from
 [`@cognizant-ai-lab/neuro-san`](https://github.com/cognizant-ai-lab/neuro-san-ts-package)
 (the real neuro-san Python transpiled to TypeScript), bundled by
 [`runtime-build/`](runtime-build) into `nsdeploy/runtime/generated/` and driven by the page
-runtime in [`nsdeploy/runtime/`](nsdeploy/runtime). See
+runtime, whose TypeScript sources in [`runtime-build/runtime/`](runtime-build/runtime) compile
+into `nsdeploy/runtime/`. See
 [The agent loop](#the-agent-loop). A normal served deployment uses Python for the
 build-time HOCON resolver, the web launcher, and one small MCP server per hostable
 tool. A static bundle uses Python only while building; the resulting webroot has no
@@ -29,7 +30,8 @@ Python or nsDeploy runtime dependency.
 ```bash
 pip install -r requirements.txt    # or `uv sync` if you use uv; pyproject.toml reads the same file
 
-# Build the browser runtime before the first run, and after each neuro-san package update.
+# Build the browser runtime before the first run, after each neuro-san package update, and
+# after editing runtime-build/runtime/*.ts (or keep `npm run watch:runtime` running there).
 # It is build output, so it is not checked in (see The agent loop).
 (cd runtime-build && npm install && npm run build)
 
@@ -1351,8 +1353,8 @@ What comes from neuro-san: the config filter chain, `AgentNetwork`, the network
 validators, `sly_data` redaction, external agent and MCP reference parsing, and the
 whole loop, including sub-agents, MCP tools (`LangChainMcpAdapter`) and partner networks
 (`ExternalActivation`). What stays nsdeploy's own, in
-[`engine.js`](nsdeploy/runtime/engine.js) and
-[`composition.js`](nsdeploy/runtime/composition.js): router selection and the BYOK
+[`engine.ts`](runtime-build/runtime/engine.ts) and
+[`composition.ts`](runtime-build/runtime/composition.ts): router selection and the BYOK
 guarantee, consent before contacting a partner or an MCP server, per-query composition
 limits, link slots, the trace the UI draws, and CRUSE widget extraction. neuro-san's loop
 calls into those through hooks in

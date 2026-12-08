@@ -1,4 +1,5 @@
-// turn-status.js — user-facing projection of detailed execution events.
+// @ts-nocheck
+// turn-status.ts — user-facing projection of detailed execution events.
 //
 // The trace and stream APIs retain every event for developer consumers. This
 // controller deliberately reduces them to one transient, non-technical status

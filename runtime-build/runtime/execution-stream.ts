@@ -1,4 +1,5 @@
-// execution-stream.js — public, per-turn async execution stream.
+// @ts-nocheck
+// execution-stream.ts — public, per-turn async execution stream.
 //
 // TraceBus remains the complete developer/audit record. This adapter projects one
 // run's trace subtree into a small, stable set of UI-safe lifecycle events while

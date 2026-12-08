@@ -1,3 +1,4 @@
+// @ts-nocheck
 /** Provides safe, actionable errors for browser-to-provider connection failures. */
 export class ProviderError extends Error {
   /**

@@ -1,4 +1,5 @@
-// turn-control.js — cooperative input channel for one running agent turn.
+// @ts-nocheck
+// turn-control.ts — cooperative input channel for one running agent turn.
 //
 // Steering is deliberately scoped to the top-level orchestrator. Work already
 // handed to tools or downstream agents is allowed to finish, avoiding duplicate

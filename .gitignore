@@ -3,8 +3,9 @@
 # local Cailville map state; created from community.base.json on the first addition
 cailville/community.json
 
-# the TS package runtime's build output (cd runtime-build && npm install && npm run build)
-nsdeploy/runtime/generated/
+# the browser runtime's build output, from runtime-build/runtime/*.ts and the TS package
+# (cd runtime-build && npm install && npm run build)
+nsdeploy/runtime/
 
 # python
 __pycache__/

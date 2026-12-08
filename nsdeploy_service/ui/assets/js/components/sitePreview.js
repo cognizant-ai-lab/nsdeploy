@@ -4,7 +4,7 @@
  *
  * Built against the same contract the real site uses — the `--ns-*` custom
  * properties nsdeploy emits (`_root_vars` in nsdeploy/generate.py) and the
- * `.ns-*` class names its runtime emits (nsdeploy/runtime/ui.js, and the
+ * `.ns-*` class names its runtime emits (runtime-build/runtime/ui.ts, and the
  * fuller design study in nsdeploy_service/chat-ui-preview.html). Every colour,
  * radius and face here resolves through those properties and none is hardcoded,
  * so setting the draft's tokens recolours this exactly as it recolours a

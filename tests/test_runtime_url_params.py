@@ -12,14 +12,14 @@ class TestRuntimeUrlParams(unittest.TestCase):
     source as text, because the repo has no JavaScript test harness for the boot code.
     """
 
-    RUNTIME_DIR: Path = Path(__file__).resolve().parents[1] / "nsdeploy" / "runtime"
+    RUNTIME_DIR: Path = Path(__file__).resolve().parents[1] / "runtime-build" / "runtime"
     SETTINGS: tuple[str, ...] = ("key", "router", "model")
 
     def find_calls(self, file_name: str, pattern: str) -> list[str]:
         """
         Find every match of a pattern in one runtime source file.
 
-        :param file_name: File name inside nsdeploy/runtime.
+        :param file_name: File name inside runtime-build/runtime.
         :param pattern: Regular expression to find, with no capturing groups.
         :return: The matched text, in source order.
         """
@@ -35,7 +35,7 @@ class TestRuntimeUrlParams(unittest.TestCase):
         for name in self.SETTINGS:
             pattern: str = rf"\.get(?:All)?\(\s*['\"`]{name}['\"`]"
             with self.subTest(name=name):
-                self.assertEqual(self.find_calls("index.js", pattern), [])
+                self.assertEqual(self.find_calls("index.ts", pattern), [])
 
     def test_boot_does_not_store_key(self) -> None:
         """
@@ -45,7 +45,7 @@ class TestRuntimeUrlParams(unittest.TestCase):
         # Neither a direct key write nor the tab setup writer may appear in boot.
         for pattern in (r"sessionStorage\.setItem\(\s*['\"`]nsweb-byok-key['\"`]", r"saveTabByokSetup\("):
             with self.subTest(pattern=pattern):
-                self.assertEqual(self.find_calls("index.js", pattern), [])
+                self.assertEqual(self.find_calls("index.ts", pattern), [])
 
     def test_settings_panel_keeps_settings_out_of_url(self) -> None:
         """
@@ -56,17 +56,17 @@ class TestRuntimeUrlParams(unittest.TestCase):
         for name in self.SETTINGS:
             pattern: str = rf"\.(?:get|getAll|set|append)\(\s*['\"`]{name}['\"`]"
             with self.subTest(name=name):
-                self.assertEqual(self.find_calls("ui.js", pattern), [])
+                self.assertEqual(self.find_calls("ui.ts", pattern), [])
 
     def test_apply_keeps_setup_in_tab_session(self) -> None:
         """
         Check that Apply saves key, router and model for this tab and that boot reads them back.
         """
         expected: tuple[tuple[str, str], ...] = (
-            ("ui.js", r"saveTabByokSetup\("),
-            ("index.js", r"loadTabByokSetup\("),
-            ("byok.js", r"['\"`]nsweb-byok-router['\"`]"),
-            ("byok.js", r"['\"`]nsweb-byok-model['\"`]"),
+            ("ui.ts", r"saveTabByokSetup\("),
+            ("index.ts", r"loadTabByokSetup\("),
+            ("byok.ts", r"['\"`]nsweb-byok-router['\"`]"),
+            ("byok.ts", r"['\"`]nsweb-byok-model['\"`]"),
         )
         file_name: str
         pattern: str
@@ -79,16 +79,16 @@ class TestRuntimeUrlParams(unittest.TestCase):
         """
         Check that the settings panel fills the key from the tab setup, never straight from session storage.
         """
-        self.assertEqual(self.find_calls("ui.js", r"sessionStorage\.getItem\("), [])
-        self.assertNotEqual(self.find_calls("ui.js", r"keyEl\.value = loadTabByokSetup\("), [])
+        self.assertEqual(self.find_calls("ui.ts", r"sessionStorage\.getItem\("), [])
+        self.assertNotEqual(self.find_calls("ui.ts", r"keyEl\.value = loadTabByokSetup\("), [])
 
     def test_page_url_keeps_router_and_model(self) -> None:
         """
         Check that boot refuses a key in the page URL rather than editing the URL, and that Apply removes only the
         key, so a host page keeps its own parameters.
         """
-        with self.subTest(file_name="index.js"):
-            self.assertEqual(self.find_calls("index.js", r"\.delete\([^)]*\)"), [])
-            self.assertNotEqual(self.find_calls("index.js", r"API keys are not allowed in the page URL"), [])
-        with self.subTest(file_name="ui.js"):
-            self.assertEqual(self.find_calls("ui.js", r"\.delete\(\s*['\"`][^'\"`]*['\"`]\s*\)"), ['.delete("key")'])
+        with self.subTest(file_name="index.ts"):
+            self.assertEqual(self.find_calls("index.ts", r"\.delete\([^)]*\)"), [])
+            self.assertNotEqual(self.find_calls("index.ts", r"API keys are not allowed in the page URL"), [])
+        with self.subTest(file_name="ui.ts"):
+            self.assertEqual(self.find_calls("ui.ts", r"\.delete\(\s*['\"`][^'\"`]*['\"`]\s*\)"), ['.delete("key")'])

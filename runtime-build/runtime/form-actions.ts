@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Discover the native HTML contract of site-owner-selected pages. No page scripts
 // execute during discovery. JavaScript-only forms need a registered site module.
 import { validateData } from "./actions.js";

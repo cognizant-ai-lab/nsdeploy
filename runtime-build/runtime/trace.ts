@@ -1,4 +1,5 @@
-// trace.js — the structured execution-trace event bus.
+// @ts-nocheck
+// trace.ts — the structured execution-trace event bus.
 //
 // Every boundary in the runtime (compile, model call, tool call, remote
 // fetch-and-run, REST call, stream chunk, error, retry) emits a span here. The
