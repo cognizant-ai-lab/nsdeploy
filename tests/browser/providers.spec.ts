@@ -5,7 +5,9 @@
 // Cailville sites only.
 
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { REAL_LLM, basicProblems, ended, runPage } from "./support";
+import { REAL_LLM } from "./config";
+import { runPage } from "./run-page";
+import { basicProblems, ended } from "./trace";
 
 /** What the page sent to a mocked provider during one run. */
 interface ProviderCalls {
