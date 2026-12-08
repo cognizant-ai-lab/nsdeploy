@@ -20,6 +20,7 @@ dist/
 venv/
 .venv/
 **/node_modules/
+**/.yarn/
 # No credentials in the build context. The Dockerfile does not copy .env any more, so
 # no key stays in an image layer. The service reads its settings from container env
 # vars, or from a file named by NSDEPLOY_SERVICE_ENV_FILE on a mounted volume.
@@ -29,4 +30,5 @@ venv/
 .idea/
 # Built in the image, never copied from a local build.
 runtime-build/node_modules
+runtime-build/.yarn
 nsdeploy/runtime

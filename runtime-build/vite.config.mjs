@@ -4,7 +4,7 @@
 //                entry the runtime imports) and the network and session adapters
 //   neuro-san/   the package, which is already built for the browser: its own Node
 //                stand-ins and third-party code are bundled into it
-// Run `npm install && npm run build` here after updating the package. DEBUG=1 leaves
+// Run `yarn install && yarn build` here after updating the package. DEBUG=1 leaves
 // the package unminified, for tracing a browser error.
 
 import { defineConfig, transformWithEsbuild } from "vite";

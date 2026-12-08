@@ -89,12 +89,12 @@ kept available when a user starts by typing.
 The runtime's neuro-san bundle is built from `runtime-build/` (see the README).
 
 ```sh
-(cd runtime-build && npm install && npm run build)
-npm test
+(cd runtime-build && yarn install && yarn build)
+yarn test
 venv/bin/python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-`npm test` runs the runtime regression checks and the CRUSE parsing and
+`yarn test` runs the runtime regression checks and the CRUSE parsing and
 normalization tests. For DOM behavior and visual QA,
 serve the repository with `python -m http.server 8119 --bind 127.0.0.1` and open
 `http://127.0.0.1:8119/tests/cruse-browser.html`. It reports browser checks and leaves

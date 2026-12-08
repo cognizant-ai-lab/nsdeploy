@@ -13,6 +13,8 @@ set -o nounset
 set -o pipefail
 
 # Build only the TypeScript runtime: the Python tests need its files, not the neuro-san bundle.
-(cd runtime-build && npm ci --no-audit --no-fund && npm run build:runtime)
+# `corepack yarn` runs the Yarn that package.json's packageManager names, even where a different
+# global yarn is first on the PATH.
+(cd runtime-build && corepack yarn install --immutable && corepack yarn build:runtime)
 
 pytest --verbose -m "not integration and not smoke" -n auto "$@"

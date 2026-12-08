@@ -3,7 +3,7 @@
 // site, and CRUSE presentations across agents and partner networks. Only HTTP is faked: the site's manifest and networks, the LLM router (OpenAI's
 // Responses API, as neuro-san calls it) and the MCP servers.
 //
-//   npm run build --prefix runtime-build   # build the runtime first
+//   (cd runtime-build && yarn build) # build the runtime first
 //   node --test tests/engine_stream.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";

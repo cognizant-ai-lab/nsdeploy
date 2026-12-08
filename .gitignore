@@ -4,7 +4,7 @@
 cailville/community.json
 
 # the browser runtime's build output, from runtime-build/runtime/*.ts and the TS package
-# (cd runtime-build && npm install && npm run build)
+# (cd runtime-build && yarn install && yarn build)
 nsdeploy/runtime/
 
 # editable site sources the bundled examples write next to their HOCON when run, as the
@@ -24,6 +24,8 @@ venv/
 # uv sync writes one locally; the repo resolves fresh from requirements.txt on purpose.
 uv.lock
 node_modules/
+# Yarn's per-machine install state; Corepack fetches Yarn itself from packageManager.
+.yarn/
 
 # misc
 .DS_Store
