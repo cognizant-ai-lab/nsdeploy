@@ -56,7 +56,7 @@ if [[ "$USE_TS_PACKAGE" =~ ^(0|false|no|off)$ ]]; then
   runtime_args=(--use-ts-package false)
 fi
 # The keyless mock LLM, for demos and the browser test. Sites otherwise need a visitor's key.
-if [[ "$MOCK_LLM" =~ ^(1|true|yes|on)$ ]]; then
+if [[ "$MOCK_LLM" == "1" ]]; then
   runtime_args+=(--mock-llm)
 fi
 
