@@ -29,8 +29,6 @@ import re
 import subprocess
 import sys
 from contextlib import redirect_stderr
-from dataclasses import dataclass
-from dataclasses import field
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -43,6 +41,8 @@ from pyhocon import ConfigFactory
 from pyhocon import ConfigTree
 
 from nsdeploy.coded_tool_module import CodedToolModule
+from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.hostable_tool import HostableTool
 from nsdeploy.interfaces.dependency_layout import DependencyLayout
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
@@ -60,42 +60,6 @@ AUTO_INSTALL_TOOL_DEPS: bool = True
 # Server-side Neuro-SAN adapters that are intentionally unnecessary in the
 # browser runtime. Peer agents are exposed directly as tools by name.
 BROWSER_OMITTED_TOOLS: set[str] = {"call_agent"}
-
-
-@dataclass
-class HostableTool:
-    """A toolbox/coded tool we can run as a local MCP server."""
-
-    name: str
-    class_path: str          # e.g. "ddgs_search.DdgsSearch" (from toolbox_info)
-    module: str              # importable module, e.g. "coded_tools.ddgs_search"
-    class_name: str          # e.g. "DdgsSearch"
-    description: str
-    parameters: Dict[str, Any]
-    port: int = 0            # private runtime port; assigned by the launcher
-
-
-@dataclass
-class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
-    """
-    The flat, dependency-checked deployment plan for one agent network.
-    """
-    network_name: str
-    config: Dict[str, Any]               # fully-resolved network config
-    front_man: str
-    agents: List[Dict[str, Any]] = field(default_factory=list)
-    demo_mode_agents: List[str] = field(default_factory=list)
-    hostable_tools: List[HostableTool] = field(default_factory=list)
-    missing_tools: List[str] = field(default_factory=list)       # referenced, unresolvable
-    external_mcps: List[str] = field(default_factory=list)       # http(s) MCP URLs — proxied & callable
-    external_networks: List[str] = field(default_factory=list)   # public agent-network URLs
-    missing_includes: List[str] = field(default_factory=list)
-    omitted_tools: List[str] = field(default_factory=list)      # recognized but not needed/hostable here
-    link_slots: Dict[str, List[str]] = field(default_factory=dict)  # dangling agent ref -> callers
-    links: Dict[str, str] = field(default_factory=dict)         # dangling ref -> remote network URL
-    demo_link_fallbacks: List[str] = field(default_factory=list)  # local demo leaves usable until linked
-    replaced_agents: List[str] = field(default_factory=list)    # demo leaves removed in favor of links
-    notes: List[str] = field(default_factory=list)
 
 
 def _prefetch_includes(text: str, workspace: DependencyWorkspace, missing: List[str], seen: set,
@@ -523,85 +487,3 @@ def build_plan(config: Dict[str, Any], toolbox_info: Dict[str, Any],  # pylint: 
     plan.demo_link_fallbacks = sorted(set(referenced_demo_leaves) - set(plan.links))
     plan.replaced_agents = sorted(set(referenced_demo_leaves) & set(plan.links))
     return plan
-
-
-# pylint: disable-next=too-many-branches,too-many-statements  # one section per plan field
-def format_report(plan: DeploymentPlan, static_bundle: bool = False) -> str:
-    """Human-readable dependency + grounding report."""
-    out: List[str] = []
-    out.append(f"Network:   {plan.network_name}")
-    out.append(f"Front-man: {plan.front_man}")
-    out.append(f"Agents:    {len(plan.agents)}")
-    out.append("")
-    out.append(f"✅ Hostable tools (will run as local MCP servers): {len(plan.hostable_tools)}")
-    index: int
-    tool: HostableTool
-    for index, tool in enumerate(plan.hostable_tools):
-        out.append(f"   • {tool.name}  →  {tool.class_path}  (MCP /_mcp/{index}/mcp)")
-    if plan.demo_mode_agents:
-        out.append("")
-        out.append(f"⚠️  DEMO-MODE agents — NOT GROUNDED ({len(plan.demo_mode_agents)}): these fabricate")
-        out.append("    realistic-looking answers instead of using real data/tools. Ground them later")
-        out.append("    by giving each a real tool/data source and removing demo_mode from its instructions.")
-        name: str
-        for name in plan.demo_mode_agents:
-            out.append(f"   • {name}")
-    if plan.missing_tools:
-        out.append("")
-        out.append(f"⚠️  Missing tools — NOT available in this studio checkout ({len(plan.missing_tools)}):")
-        out.append("    these references are dropped from the deployed network; the agents using them")
-        out.append("    will run without them. Add them to neuro-san-studio to ground these paths.")
-        for name in plan.missing_tools:
-            out.append(f"   • {name}")
-    if plan.link_slots:
-        linked: set[str] = set(plan.links)
-        out.append("")
-        out.append(f"🔗 Agent-network link slots ({len(plan.link_slots)}):")
-        out.append("    demo leaf fallbacks remain local until linked; undefined references remain callable.")
-        ref: str
-        callers: List[str]
-        for ref, callers in plan.link_slots.items():
-            if ref in linked:
-                status: str = f"linked → {plan.links[ref]} (demo leaf replaced)"
-            elif ref in plan.demo_link_fallbacks:
-                status = "demo fallback active (replaceable at link time)"
-            else:
-                status = "pending (link at deploy time or on first call)"
-            owner: str = f"; called by {', '.join(callers)}" if callers else ""
-            out.append(f"   • {ref}: {status}{owner}")
-    if plan.omitted_tools:
-        out.append("")
-        if static_bundle:
-            out.append(f"ℹ️  Omitted Python/server tools ({len(plan.omitted_tools)}):")
-            out.append("    static bundles do not install or execute Python tools.")
-        else:
-            out.append(f"ℹ️  Omitted browser-native adapters ({len(plan.omitted_tools)}):")
-            out.append("    these server-side Neuro-SAN adapters are not hosted as MCP tools because")
-            out.append("    the browser runtime calls peer agents directly.")
-        for name in plan.omitted_tools:
-            out.append(f"   • {name}")
-    if plan.external_mcps:
-        out.append("")
-        if static_bundle:
-            out.append(f"🔌 External MCP servers — DIRECT & callable with CORS ({len(plan.external_mcps)}):")
-            out.append("    the remote server must allow browser CORS; each call still requires consent.")
-        else:
-            out.append(f"🔌 External MCP servers — PROXIED & callable ({len(plan.external_mcps)}): reached")
-            out.append("    via a same-origin proxy (so browser CORS is a non-issue); the call still")
-            out.append("    requires the remote server to be reachable + the user to consent at run time.")
-        url: str
-        for url in plan.external_mcps:
-            out.append(f"   • {url}")
-    if plan.external_networks:
-        out.append("")
-        out.append(f"🌐 Public agent networks — callable ({len(plan.external_networks)}): loaded")
-        out.append("    into the browser and run locally after the user consents to contact the site.")
-        for url in plan.external_networks:
-            out.append(f"   • {url}")
-    if plan.missing_includes:
-        out.append("")
-        out.append(f"ℹ️  Missing includes (non-fatal, {len(plan.missing_includes)}):")
-        msg: str
-        for msg in plan.missing_includes:
-            out.append(f"   • {msg}")
-    return "\n".join(out)

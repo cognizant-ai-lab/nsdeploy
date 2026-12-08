@@ -37,8 +37,8 @@ from nsdeploy.byok import BYOK_AUTH_HEADER
 from nsdeploy.byok import BYOK_MODEL_HEADER
 from nsdeploy.commerce.service import CommerceSite
 from nsdeploy.commerce.service import from_plan
-from nsdeploy.resolve import DeploymentPlan
-from nsdeploy.resolve import HostableTool
+from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.hostable_tool import HostableTool
 
 # The vendored neuro-san-web browser runtime (self-contained ES modules) ships inside
 # the package as data so editable and regular installs both find it. Overridable via
@@ -714,8 +714,7 @@ def spawn_mcp_servers(plan: DeploymentPlan, studio_root: Path, python_exe: str) 
             attempt: int
             for attempt in range(5):
                 port: int = _free_tcp_port()
-                spec: Dict[str, Any] = {"name": tool.name, "module": tool.module, "class_name": tool.class_name,
-                                        "description": tool.description, "parameters": tool.parameters, "port": port}
+                spec: Dict[str, Any] = tool.host_spec(port)
                 spec_file: Path = Path(tempfile.gettempdir()) / (
                     f"nsdeploy_{os.getpid()}_{index}_{attempt}.json")
                 spec_file.write_text(json.dumps(spec), encoding="utf-8")
@@ -826,7 +825,7 @@ class Launcher:
             for i, target in enumerate(ext_mcps):
                 print(f"    External MCP (proxied): /ext-mcp/{i}/mcp  →  {target}")
             if plan.link_slots:
-                pending: int = len(set(plan.link_slots) - set(plan.links))
+                pending: int = len(plan.pending_links())
                 print(f"    Linker: {pending} pending agent-network link(s); outbound bindings stay on this site")
             print("    Ctrl-C to stop.\n")
             try:

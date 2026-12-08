@@ -34,7 +34,7 @@ from typing import Optional
 from typing import Set
 from typing import Tuple
 
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 
 PROMPT_VERSION: str = "13"
 CACHE_DIR: Path = Path.home() / ".cache" / "nsdeploy" / "themes"
@@ -302,8 +302,8 @@ def _clean_welcome(val: Any) -> Optional[Dict[str, Any]]:
 
 def _identity(plan: DeploymentPlan) -> Dict[str, Any]:
     """The design-relevant facts we send to the LLM (no secrets / sly_data)."""
-    meta: Dict[str, Any] = plan.config.get("metadata", {}) or {}
-    front_fn: Dict[str, Any] = next((a.get("function", {}) for a in plan.agents if a.get("name") == plan.front_man), {})
+    meta: Dict[str, Any] = plan.metadata()
+    front_fn: Dict[str, Any] = plan.front_man_function()
     return {
         "network": plan.network_name,
         "description": (front_fn.get("description") or meta.get("description") or "").strip()[:600],

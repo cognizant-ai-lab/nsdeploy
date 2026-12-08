@@ -46,7 +46,7 @@ from nsdeploy.generate import generate_site
 from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.launcher import DEFAULT_RUNTIME_DIR
 from nsdeploy.launcher import make_handler
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 
 
 class ArbiterStateTests(unittest.TestCase):
