@@ -52,7 +52,7 @@ fi
 
 runtime_args=()
 # The keyless mock LLM, for demos and the browser test. Sites otherwise need a visitor's key.
-if [[ "$MOCK_LLM" =~ ^(1|true|yes|on)$ ]]; then
+if [[ "$MOCK_LLM" == "1" ]]; then
   runtime_args+=(--mock-llm)
 fi
 

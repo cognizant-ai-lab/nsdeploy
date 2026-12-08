@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/runtime_regression.mjs && node --test tests/cruse.test.mjs tests/actions.test.mjs tests/accelerator_link.test.mjs tests/link_prompt.test.mjs tests/map_refresh.test.mjs tests/network_list.test.mjs tests/scatter.test.mjs tests/shared_byok.test.mjs tests/byok_tab_setup.test.mjs tests/gemini_keys.test.mjs tests/zoom.test.mjs tests/engine_stream.test.mjs tests/gemini_native.test.mjs tests/anthropic_native.test.mjs tests/url_key.test.mjs",
-    "test:cailville": "node tests/cailville_browser.ts"
+    "test": "node tests/runtime_regression.mjs && node --test tests/*.test.mjs",
+    "test:browser": "playwright test -c tests/browser"
   },
   "devDependencies": {
-    "@types/node": "26.6.3",
-    "playwright": "1.62.1"
+    "@playwright/test": "1.62.1",
+    "@types/node": "26.6.3"
   }
 }
