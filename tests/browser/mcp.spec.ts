@@ -3,9 +3,10 @@
 // /ext-mcp proxy. On the mock, which calls every tool.
 
 import { expect, test } from "@playwright/test";
-import {
-  MCP_SITE, MOCK_AGENT_LIMIT, REAL_LLM, basicProblems, defaultTabSettings, ended, runPage, type TraceEvent,
-} from "./support";
+import { MCP_SITE, MOCK_AGENT_LIMIT, REAL_LLM, defaultTabSettings } from "./config";
+import { runPage } from "./run-page";
+import { basicProblems, ended } from "./trace";
+import type { TraceEvent } from "./types";
 
 /** The site's own MCP tools, which need no consent. */
 const OWN_MCP: string = `http://127.0.0.1:${MCP_SITE}/_mcp/`;

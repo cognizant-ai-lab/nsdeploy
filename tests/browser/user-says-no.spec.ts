@@ -3,10 +3,9 @@
 // only.
 
 import { expect, test } from "@playwright/test";
-import {
-  AIRLINE, MOCK_AGENT_LIMIT, MODEL, REAL_LLM, basicProblems, calledPorts, defaultTabSettings, fetchManifest, runPage,
-  toolResults,
-} from "./support";
+import { AIRLINE, MOCK_AGENT_LIMIT, MODEL, REAL_LLM, defaultTabSettings, fetchManifest } from "./config";
+import { runPage } from "./run-page";
+import { basicProblems, calledPorts, toolResults } from "./trace";
 
 test.describe("when the user says no", () => {
   test.skip(REAL_LLM, "relies on the mock's answers");

@@ -5,9 +5,10 @@
 // work there. Both tests check the same run.
 
 import { expect, test } from "@playwright/test";
-import {
-  MCP_SITE, MOCK_AGENT_LIMIT, REAL_LLM, basicProblems, defaultTabSettings, runPage, type Run,
-} from "./support";
+import { MCP_SITE, MOCK_AGENT_LIMIT, REAL_LLM, defaultTabSettings } from "./config";
+import { runPage } from "./run-page";
+import { basicProblems } from "./trace";
+import type { Run } from "./types";
 
 /** The guidance the test sends while the turn runs. */
 const STEER: string = "Keep the whole trip under 2000 dollars.";

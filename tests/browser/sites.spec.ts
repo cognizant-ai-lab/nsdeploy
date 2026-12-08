@@ -6,9 +6,11 @@
 import path from "path";
 import { expect, test } from "@playwright/test";
 import {
-  EXAMPLES, MOCK_AGENT_LIMIT, OUT_DIR, REAL_LLM, ROOT, basicProblems, cailvilleSites, calledPorts, defaultTabSettings,
-  ended, fetchManifest, isUp, reachableAgents, runPage, type NetworkConfig,
-} from "./support";
+  EXAMPLES, MOCK_AGENT_LIMIT, OUT_DIR, REAL_LLM, ROOT, cailvilleSites, defaultTabSettings, fetchManifest, isUp,
+} from "./config";
+import { runPage } from "./run-page";
+import { basicProblems, calledPorts, ended, reachableAgents } from "./trace";
+import type { NetworkConfig } from "./types";
 
 /** A site to test: its name in the test's title, its port, and the sites it has to call. */
 interface Site {

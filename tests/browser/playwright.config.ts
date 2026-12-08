@@ -3,7 +3,7 @@
 
 import path from "path";
 import { defineConfig } from "@playwright/test";
-import { OUT_DIR, SITE_TIMEOUT_MS } from "./support";
+import { OUT_DIR, SITE_TIMEOUT_MS } from "./config";
 
 export default defineConfig({
   testDir: ".",
