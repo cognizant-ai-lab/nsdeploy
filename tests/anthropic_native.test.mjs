@@ -2,7 +2,7 @@
 // class, which calls Anthropic's Messages API. Only HTTP is faked: the site's manifest
 // and network, and Anthropic's API as it streams messages.
 //
-//   npm run build --prefix runtime-build   # build the runtime first
+//   (cd runtime-build && yarn build) # build the runtime first
 //   node --test tests/anthropic_native.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";

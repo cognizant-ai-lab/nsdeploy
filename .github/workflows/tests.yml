@@ -52,9 +52,17 @@ jobs:
         with:
           node-version: ${{ vars.NODEJS_VERSION || '26' }}
 
+      # Node 25 and later do not ship Corepack, which installs the Yarn that package.json's
+      # packageManager names.
+      - name: Enable Corepack
+        run: npm install --global corepack@0.37.0 && corepack enable
+
       - name: Build the TS package runtime
         working-directory: runtime-build
-        run: npm ci --no-audit --no-fund && npm run build
+        run: yarn install --immutable && yarn build
+
+      - name: Install the JavaScript test dependencies
+        run: yarn install --immutable
 
       - name: Run JavaScript runtime tests
-        run: npm test
+        run: yarn test

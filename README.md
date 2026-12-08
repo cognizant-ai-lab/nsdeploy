@@ -31,9 +31,9 @@ Python or nsDeploy runtime dependency.
 pip install -r requirements.txt    # or `uv sync` if you use uv; pyproject.toml reads the same file
 
 # Build the browser runtime before the first run, after each neuro-san package update, and
-# after editing runtime-build/runtime/*.ts (or keep `npm run watch:runtime` running there).
+# after editing runtime-build/runtime/*.ts (or keep `yarn watch:runtime` running there).
 # It is build output, so it is not checked in (see The agent loop).
-(cd runtime-build && npm install && npm run build)
+(cd runtime-build && yarn install && yarn build)
 
 # Tools are pulled from GitHub automatically — no --studio needed:
 python -m nsdeploy examples/travel_agent_system.hocon --port 8080
@@ -302,27 +302,28 @@ Stop the complete demo from another terminal:
 
 ### Test Cailville in a browser
 
-Use npm, not yarn, in this repo. Start Cailville on the mock LLM in one terminal and
+Use Yarn, not npm, in this repo: Corepack runs the version package.json's
+`packageManager` names. Start Cailville on the mock LLM in one terminal and
 leave it running, then run the test in another. No key is needed.
 
 ```bash
-npm install
-npx playwright install chromium
+yarn install
+yarn playwright install chromium
 NSDEPLOY_MOCK_LLM=1 ./cailville/launch_all.sh   # terminal 1
-npm run test:cailville                           # terminal 2
+yarn test:cailville                             # terminal 2
 ```
 
 Other runs:
 
 ```bash
-npm run test:cailville -- 8091 8191 # just these ports
-npm run test:cailville -- scenarios # just the checks for when the user says no
-npm run test:cailville -- mcp       # just the MCP checks
-npm run test:cailville -- live      # just the checks on a running turn
-npm run test:cailville -- providers # just the Google AI Studio and Anthropic checks
-HEADED=1 npm run test:cailville -- 8091         # watch it in a visible browser
-TEST_REAL_LLM=1 npm run test:cailville -- 8191  # OpenAI gpt-4o with $OPENAI_API_KEY, TEST_MODEL=<id> for another
-TEST_REAL_MCP=1 npm run test:cailville          # You.com's real MCP search instead of a stand-in
+yarn test:cailville 8091 8191            # just these ports
+yarn test:cailville scenarios            # just the checks for when the user says no
+yarn test:cailville mcp                  # just the MCP checks
+yarn test:cailville live                 # just the checks on a running turn
+yarn test:cailville providers            # just the Google AI Studio and Anthropic checks
+HEADED=1 yarn test:cailville 8091        # watch it in a visible browser
+TEST_REAL_LLM=1 yarn test:cailville 8191 # OpenAI gpt-4o with $OPENAI_API_KEY, TEST_MODEL=<id> for another
+TEST_REAL_MCP=1 yarn test:cailville      # You.com's real MCP search instead of a stand-in
 ```
 
 What it checks:
@@ -346,7 +347,7 @@ A real LLM run only does the site and running-turn checks. Screenshots go to
 `.nsdeploy/cailville-browser-test/`.
 
 The test builds the runtime from the TS package version `runtime-build/package.json`
-pins. To test a new release, run `npm install @cognizant-ai-lab/neuro-san@<version>` in
+pins. To test a new release, run `yarn add --exact @cognizant-ai-lab/neuro-san@<version>` in
 `runtime-build/` first.
 
 ### Book through Butterpink's private steward in nsFlow
@@ -432,7 +433,7 @@ steward, and other generated stewards are unchanged.
 
 ```bash
 python -m unittest discover -s tests -v
-npm test
+yarn test
 ```
 
 The commerce tests execute real private Neuro-SAN graphs with a scripted test
@@ -1155,7 +1156,7 @@ Playwright and its Chromium browser in your development environment, then run:
 
 ```sh
 node tests/actions-browser.mjs
-npm test
+yarn test
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
@@ -1335,14 +1336,14 @@ whatever is there. The layout:
 - `browser/`: our code from `runtime-build/` (the agent network and session adapters),
   unminified. `browser/neuro-san.mjs` is the entry.
 - `neuro-san/neuro-san.mjs`: the package, minified and pinned by
-  `runtime-build/package-lock.json`.
+  `runtime-build/yarn.lock`.
 
 The package comes from npmjs, so installing needs no token.
 
 ```bash
 cd runtime-build
-npm install
-npm run build   # DEBUG=1 npm run build leaves the package unminified and adds source maps
+yarn install
+yarn build   # DEBUG=1 yarn build leaves the package unminified and adds source maps
 ```
 
 neuro-san uses OpenAI's Responses API for OpenAI models by default, and the launcher's

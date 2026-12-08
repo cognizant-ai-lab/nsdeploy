@@ -12,21 +12,20 @@
 // the user cancels a link, links through the prompt, declines a contact, or has no key
 // for a real router.
 //
-// It first builds the runtime from the TS package version runtime-build/package.json
-// pins, running npm ci there if a different version is installed. Start Cailville
-// first (see the README). The test starts the airline, the travel agency and the
-// other examples itself.
+// It first runs yarn install in runtime-build/ and builds the runtime from the TS package
+// version runtime-build/package.json pins. Start Cailville first (see the README). The
+// test starts the airline, the travel agency and the other examples itself.
 //
-//   npx playwright install chromium     # once
-//   npm run test:cailville              # everything
-//   npm run test:cailville -- 8091 8191 # just these ports
-//   npm run test:cailville -- mcp       # just the MCP checks
-//   npm run test:cailville -- live      # just the running-turn checks
-//   npm run test:cailville -- providers # just the Google AI Studio and Anthropic checks
-//   npm run test:cailville -- scenarios # just the cancel, link, decline and no-key checks
-//   HEADED=1 npm run test:cailville -- 8091  # watch it in a visible browser
-//   TEST_REAL_LLM=1 npm run test:cailville -- 8191  # use $OPENAI_API_KEY and gpt-4o, not the mock
-//   TEST_REAL_MCP=1 npm run test:cailville  # use You.com's real MCP search, not a stand-in
+//   yarn playwright install chromium         # once
+//   yarn test:cailville                      # everything
+//   yarn test:cailville 8091 8191            # just these ports
+//   yarn test:cailville mcp                  # just the MCP checks
+//   yarn test:cailville live                 # just the running-turn checks
+//   yarn test:cailville providers            # just the Google AI Studio and Anthropic checks
+//   yarn test:cailville scenarios            # just the cancel, link, decline and no-key checks
+//   HEADED=1 yarn test:cailville 8091        # watch it in a visible browser
+//   TEST_REAL_LLM=1 yarn test:cailville 8191 # use $OPENAI_API_KEY and gpt-4o, not the mock
+//   TEST_REAL_MCP=1 yarn test:cailville      # use You.com's real MCP search, not a stand-in
 //
 // Node runs this TypeScript directly, by stripping the types, so there's no build
 // step. Screenshots go to .nsdeploy/cailville-browser-test/. Exits 1 if anything fails.
@@ -193,24 +192,14 @@ const EXAMPLES: Example[] = [
   { hocon: "tests/fixtures/open_link_travel_agency.hocon", port: 8193, args: [], peers: [], fresh: true },
 ];
 
-// Installs what runtime-build/package.json and its lock pin if npm ls says the
-// installed package doesn't match, then builds the runtime the sites serve from it.
+// Installs what runtime-build/package.json and its yarn.lock pin (a no-op when
+// node_modules already matches), then builds the runtime the sites serve from it.
 // Returns the installed version.
 function buildRuntime(): string {
-  const installed = (): { ok: boolean; version: string } => {
-    try {
-      const out = execFileSync("npm", ["ls", PACKAGE, "--json"], { cwd: RUNTIME_BUILD, encoding: "utf8" });
-      return { ok: true, version: JSON.parse(out).dependencies?.[PACKAGE]?.version || "" };
-    } catch {
-      return { ok: false, version: "" };
-    }
-  };
-  if (!installed().ok) {
-    console.log(`Installing ${PACKAGE} with npm ci.`);
-    execFileSync("npm", ["ci"], { cwd: RUNTIME_BUILD, stdio: "inherit" });
-  }
-  execFileSync("npm", ["run", "build"], { cwd: RUNTIME_BUILD, stdio: "ignore" });
-  return installed().version;
+  execFileSync("corepack", ["yarn", "install", "--immutable"], { cwd: RUNTIME_BUILD, stdio: "inherit" });
+  execFileSync("corepack", ["yarn", "build"], { cwd: RUNTIME_BUILD, stdio: "ignore" });
+  const manifest = path.join(RUNTIME_BUILD, "node_modules", ...PACKAGE.split("/"), "package.json");
+  return JSON.parse(readFileSync(manifest, "utf8")).version || "";
 }
 
 // Answers what the page sends to the site's /ext-mcp proxy, in place of the outside MCP

@@ -3,7 +3,7 @@
 // call (#59). Only HTTP is faked: the site's manifest and network, and Google's API as it
 // streams generateContent.
 //
-//   npm run build --prefix runtime-build   # build the runtime first
+//   (cd runtime-build && yarn build) # build the runtime first
 //   node --test tests/gemini_native.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";

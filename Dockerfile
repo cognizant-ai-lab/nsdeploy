@@ -2,10 +2,13 @@
 # package) is build output, not checked in, so it is built here.
 FROM node:26-slim AS runtime-build
 WORKDIR /build/runtime-build
-COPY runtime-build/package.json runtime-build/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# Node 25 and later do not ship Corepack, which installs the Yarn that package.json's
+# packageManager names.
+RUN npm install --global corepack@0.37.0 && corepack enable
+COPY runtime-build/package.json runtime-build/yarn.lock runtime-build/.yarnrc.yml ./
+RUN yarn install --immutable
 COPY runtime-build ./
-RUN npm run build
+RUN yarn build
 
 FROM python:3.12-slim
 
