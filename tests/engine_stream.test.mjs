@@ -7,8 +7,8 @@
 //   node --test tests/engine_stream.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Engine } from "../nsdeploy/runtime/ts-package/engine.js";
-import { ChatMessageType } from "../nsdeploy/runtime/ts-package/agent-network.js";
+import { Engine } from "../nsdeploy/runtime/engine.js";
+import { ChatMessageType } from "../nsdeploy/runtime/agent-network.js";
 
 const SITE = "https://site.test";
 const PEER = "https://peer.test";
@@ -717,5 +717,54 @@ test("CRUSE presentations consolidate at every level and across a partner networ
     assert.equal(typeof await engine.run("Thanks"), "string");
     engine.resetHistory();
     assert.equal(engine.chatContext, null);
+  });
+});
+
+test("a partner can't propose the caller's actions, and the caller keeps an action the partner proposed", async () => {
+  const fence = (value) => "```cruse-ui\n" + JSON.stringify(value) + "\n```";
+  const schema = { type: "object", properties: { count: { type: "integer", minimum: 1, maximum: 5 } }, required: ["count"] };
+  const save = { name: "save", description: "Save count", inputSchema: schema, execute: async (args) => args };
+  const action = (ref) => ({ kind: "action", action: ref, arguments: { count: 1 } });
+  const networks = { main: { cruse: { version: 1 }, tools: [agent("root", [`${PEER}/peer_network`])] } };
+  const peerNetwork = { cruse: { version: 1 }, tools: [agent("peer_root")] };
+  const routes = {
+    [PEER]: (pathname) => {
+      if (pathname === "/agent-manifest.json") return json({ networks: [{ name: "peer_network", hocon: "/peer_network.hocon" }] });
+      if (pathname === "/peer_network.hocon") return json(peerNetwork);
+      return null;
+    },
+  };
+  // Turn by turn: the action the partner proposes, and the one the front man then proposes.
+  let proposals;
+  let partnerResult;
+  const reply = (name, body) => {
+    const outputs = toolOutputs(body).map((item) => String(item.output));
+    if (name === "peer_root") return { text: "An action for you.\n" + fence(action(proposals.partner)) };
+    if (!outputs.length) return { call: { name: body.tools[0].name, arguments: JSON.stringify({ inquiry: "Save it" }) } };
+    partnerResult = JSON.parse(outputs[0]);
+    return { text: "Here it is.\n" + fence(action(proposals.root)) };
+  };
+  await withFetch(siteFetch({ networks, manifest: { allowed_peers: [PEER] }, reply, routes }), async () => {
+    const engine = new Engine({ originUrl: SITE });
+    engine.onConsent = async () => "allow";
+    const own = engine.actions.register({ base: SITE, network: "main" }, save);
+    const partners = engine.actions.register({ base: PEER, network: "peer_network" }, save);
+
+    // The partner proposes the caller's own action, which it was never offered, so the
+    // caller gets no presentation from it. Nor can the front man pass on a partner action
+    // nobody proposed.
+    proposals = { partner: own, root: partners };
+    let result = await engine.runTurn("Save one");
+    assert.equal(partnerResult.presentation, null);
+    assert.match(partnerResult.presentationIssues.join(" "), /not available/);
+    assert.equal(result.presentation, null);
+    assert.match(result.presentationIssues.join(" "), /not available/);
+
+    // The partner proposes its own action, and the front man keeps it for the visitor.
+    engine.resetHistory();
+    proposals = { partner: partners, root: partners };
+    result = await engine.runTurn("Save one");
+    assert.equal(partnerResult.presentation.components[0].action, partners);
+    assert.equal(result.presentation.components[0].action, partners);
   });
 });

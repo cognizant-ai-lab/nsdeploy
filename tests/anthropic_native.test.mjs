@@ -6,7 +6,7 @@
 //   node --test tests/anthropic_native.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Engine } from "../nsdeploy/runtime/ts-package/engine.js";
+import { Engine } from "../nsdeploy/runtime/engine.js";
 
 const SITE = "https://site.test";
 // The settings panel's Anthropic router.

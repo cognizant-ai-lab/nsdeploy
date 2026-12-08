@@ -11,10 +11,8 @@ import { basicProblems, ended } from "./trace";
 
 /** What the page sent to a mocked provider during one run. */
 interface ProviderCalls {
-  /** Model calls to the provider's own API, which the TS package runtime calls. */
+  /** Model calls to the provider's API. */
   readonly native: string[];
-  /** Model calls to its OpenAI-compatible API, which the original runtime calls. */
-  readonly compatible: string[];
   /** What the mock sent that has to come back: Gemini's thought signatures, or Anthropic's tool call ids. */
   readonly sent: string[];
   /** Those of sent that came back on a later request. */
@@ -57,31 +55,6 @@ const argsFor = (parameters: any): Record<string, string> => {
 };
 
 /**
- * A mocked provider's answer on its OpenAI-compatible API: the first two tools (one if
- * there's one), each in its own chunk with no index, or once the tools have answered,
- * text. extra adds fields to each call, given its place and id.
- */
-const compatibleAnswer = (route: Route, body: any, model: string, calls: ProviderCalls,
-                          extra: (i: number, id: string) => object): Promise<void> => {
-  calls.compatible.push(route.request().url());
-  for (const id of calls.sent) if ((body.messages || []).some((message: any) => message.tool_call_id === id)) calls.back.add(id);
-  const tools = (body.tools || []).map((tool: any) => tool.function).filter(Boolean).slice(0, 2);
-  const answered = (body.messages || []).some((message: any) => message.role === "tool");
-  const chunk = (delta: unknown, finish: string | null) =>
-    ({ id: "mock", object: "chat.completion.chunk", model, choices: [{ index: 0, delta, finish_reason: finish }] });
-  if (tools.length && !answered) {
-    return streamEvents(route, tools.map((tool: any, i: number) => {
-      const id = `call_${calls.compatible.length}_${i}`;
-      return data(chunk({
-        ...(i === 0 ? { role: "assistant" } : {}),
-        tool_calls: [{ id, type: "function", function: { name: tool.name, arguments: JSON.stringify(argsFor(tool.parameters)) }, ...extra(i, id) }],
-      }, i === tools.length - 1 ? "tool_calls" : null));
-    }), "data: [DONE]\n\n");
-  }
-  return streamEvents(route, [data(chunk({ role: "assistant", content: "Mock answer." }, "stop"))], "data: [DONE]\n\n");
-};
-
-/**
  * A mocked Google AI Studio. A model call that offers tools calls the first two, as Gemini
  * does: whole, with no index, and a thought signature on the first call only. Once the
  * tools have answered, it answers with text. A later request that has a signature the mock
@@ -116,8 +89,7 @@ const mockGoogle = async (route: Route, calls: ProviderCalls): Promise<void> => 
     return streamEvents(route, [data({ candidates: [{ content: { role: "model", parts }, finishReason: "STOP", index: 0 }], modelVersion: model })]);
   }
   // Anything else, such as the page asking whether the router is a published mock.
-  if (!url.pathname.endsWith("/chat/completions")) return route.fulfill({ status: 404, headers: CORS, body: "" });
-  return compatibleAnswer(route, body, model, calls, (i) => (i === 0 ? { extra_content: { google: { thought_signature: sign() } } } : {}));
+  return route.fulfill({ status: 404, headers: CORS, body: "" });
 };
 
 /**
@@ -135,12 +107,6 @@ const mockAnthropic = async (route: Route, calls: ProviderCalls): Promise<void> 
     return route.fulfill({ status: 200, headers: { ...CORS, "content-type": "application/json" }, body: JSON.stringify({ data: models, has_more: false }) });
   }
   const body = JSON.parse(request.postData() || "{}");
-  if (url.pathname.endsWith("/chat/completions")) {
-    return compatibleAnswer(route, body, model, calls, (_i, id) => {
-      calls.sent.push(id);
-      return {};
-    });
-  }
   if (!url.pathname.endsWith("/messages")) return route.fulfill({ status: 404, headers: CORS, body: "" });
   calls.native.push(request.url());
   const results = (body.messages || []).flatMap((message: any) => (Array.isArray(message.content) ? message.content : []))
@@ -188,7 +154,7 @@ test.describe("provider keys", () => {
 
   for (const provider of [GEMINI, ANTHROPIC]) {
     test(provider.label, async ({ browser }) => {
-      const calls: ProviderCalls = { native: [], compatible: [], sent: [], back: new Set(), keyElsewhere: [] };
+      const calls: ProviderCalls = { native: [], sent: [], back: new Set(), keyElsewhere: [] };
       // Answer the provider with its mock, and note any request elsewhere that carries the key.
       const prepare = async (page: Page): Promise<void> => {
         await page.route(`https://${provider.host}/**`, (route) => provider.mock(route, calls));
@@ -206,7 +172,7 @@ test.describe("provider keys", () => {
       const problems = basicProblems(run);
       const modelCalls = ended(run, "model_call");
       if (!modelCalls.length) problems.push("no model call ran");
-      if (calls.native.length + calls.compatible.length < modelCalls.length) problems.push(`a model call didn't go to ${provider.host}`);
+      if (calls.native.length < modelCalls.length) problems.push(`a model call didn't go to ${provider.host}`);
       if (calls.sent.length < 2) problems.push(`the mock made ${calls.sent.length} tool calls that have to come back, expected at least 2`);
       const missing = calls.sent.filter((id) => !calls.back.has(id));
       if (missing.length) problems.push(`never came back to the provider: ${missing.join(", ")}`);

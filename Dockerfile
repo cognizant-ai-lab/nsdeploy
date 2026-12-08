@@ -1,5 +1,5 @@
-# The browser runtime on the neuro-san TS package is build output, not checked in, so
-# it is built here. Sites and bundles use it unless NSDEPLOY_SERVICE_USE_TS_PACKAGE=off.
+# The browser runtime's build of the neuro-san TS package is build output, not checked
+# in, so it is built here.
 FROM node:26-slim AS runtime-build
 WORKDIR /build/runtime-build
 COPY runtime-build/package.json runtime-build/package-lock.json ./
@@ -15,7 +15,7 @@ WORKDIR /app
 # only warns and builds a wheel that declares no dependencies, so copy both.
 COPY pyproject.toml requirements.txt ./
 COPY nsdeploy ./nsdeploy
-COPY --from=runtime-build /build/nsdeploy/runtime/ts-package/generated ./nsdeploy/runtime/ts-package/generated
+COPY --from=runtime-build /build/nsdeploy/runtime/generated ./nsdeploy/runtime/generated
 COPY nsdeploy_service ./nsdeploy_service
 COPY examples ./examples
 
