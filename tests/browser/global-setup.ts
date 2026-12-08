@@ -5,7 +5,7 @@
 import { execFileSync, spawn, type ChildProcess } from "child_process";
 import { existsSync, mkdirSync, rmSync } from "fs";
 import path from "path";
-import { EXAMPLES, OUT_DIR, REAL_LLM, ROOT, isUp } from "./support";
+import { EXAMPLES, OUT_DIR, REAL_LLM, ROOT, isUp } from "./config";
 
 /** The TS package the runtime is built from. */
 const PACKAGE: string = "@cognizant-ai-lab/neuro-san";
