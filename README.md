@@ -338,11 +338,14 @@ What they check:
   from contacting any outside MCP server.
 - `running-turn.spec.ts`: on 8120, the chat shows what's happening, and guidance sent
   mid-turn steers it.
+- `providers.spec.ts`: Google AI Studio and Anthropic keys on 8091, with the provider
+  mocked: every model call goes to the provider, what it needs back on the next call
+  goes back, and the key goes nowhere else.
 
-The tests start 8191, 8192, 8120 and 8193 themselves. A real LLM run skips the MCP and
-user-says-no tests. Screenshots go to `.nsdeploy/cailville-browser-test/`. With the
-original runtime (`USE_TS_PACKAGE=0 ./cailville/launch_all.sh`), 12 Cailville sites fail
-at its limit of 48 agents per query.
+The tests start 8191, 8192, 8120 and 8193 themselves. A real LLM run skips the MCP,
+provider and user-says-no tests. Screenshots go to `.nsdeploy/cailville-browser-test/`.
+With the original runtime (`USE_TS_PACKAGE=0 ./cailville/launch_all.sh`), 12 Cailville
+sites fail at its limit of 48 agents per query.
 
 The tests build the runtime from the TS package version `runtime-build/package.json`
 pins. To test a new release, run `npm install @cognizant-ai-lab/neuro-san@<version>` in
