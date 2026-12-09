@@ -42,23 +42,25 @@ from nsdeploy_service.supervisor import summarize_build
 # A verbatim slice of nsdeploy's stdout report — the format the service parses tool
 # and agent *names* out of (they are not recorded anywhere in the generated bundle).
 SAMPLE_REPORT: str = """\
-▶ Resolving travel_agent_system.hocon (tools from github:cognizant-ai-lab/neuro-san-studio@main) …
+▶ Resolving travel_agent_system.hocon (includes from github:cognizant-ai-lab/neuro-san-studio@main) …
 
 Network:   travel_agent_system
 Front-man: travel_concierge_orchestrator
 Agents:    10
 
-✅ Hostable tools (will run as local MCP servers): 2
-   • ddgs_search  →  neuro_san_studio.coded_tools.ddgs_search.DdgsSearch  (MCP /_mcp/0/mcp)
-   • wikimedia_media_search  →  neuro_san_studio.coded_tools.wikimedia.Search  (MCP /_mcp/1/mcp)
+⚠️  Ignored Python coded tools — NOT supported (2):
+    nsdeploy does not run Python coded tools (class or toolbox entries). They are dropped
+    from the deployed network; the agents using them will run without them.
+   • ddgs_search
+   • wikimedia_media_search
 
 ⚠️  DEMO-MODE agents — NOT GROUNDED (2): these fabricate
     realistic-looking answers instead of using real data/tools.
    • traveler_intake_agent
    • itinerary_builder_agent
 
-⚠️  Missing tools — NOT available in this studio checkout (2):
-    these references are dropped from the deployed network;
+⚠️  Missing tools — NOT resolvable (2):
+    these references are neither agents nor tools; they are dropped from the deployed
    • web_fetch
    • webpage_rag
 
@@ -314,7 +316,7 @@ class ReportParsingTest(unittest.TestCase):
     def test_extracts_names_per_section(self) -> None:
         """Each report section yields its own list of names."""
         parsed: Dict[str, List[str]] = _parse_report(SAMPLE_REPORT)
-        self.assertEqual(parsed["hostable_tools"], ["ddgs_search", "wikimedia_media_search"])
+        self.assertEqual(parsed["ignored_python_tools"], ["ddgs_search", "wikimedia_media_search"])
         self.assertEqual(parsed["missing_tools"], ["web_fetch", "webpage_rag"])
         self.assertEqual(parsed["demo_mode_agents"],
                          ["traveler_intake_agent", "itinerary_builder_agent"])
@@ -326,13 +328,13 @@ class ReportParsingTest(unittest.TestCase):
         # previous section so they are not misattributed to "Missing tools".
         parsed: Dict[str, List[str]] = _parse_report(SAMPLE_REPORT)
         key: str
-        for key in ("hostable_tools", "missing_tools", "demo_mode_agents"):
+        for key in ("ignored_python_tools", "missing_tools", "demo_mode_agents"):
             self.assertNotIn("flight_search_agent", parsed[key])
 
     def test_tolerates_output_with_no_recognisable_sections(self) -> None:
         """Output with no recognizable sections yields empty lists."""
         parsed: Dict[str, List[str]] = _parse_report("nothing useful here\n")
-        self.assertEqual(parsed["hostable_tools"], [])
+        self.assertEqual(parsed["ignored_python_tools"], [])
         self.assertEqual(parsed["external_mcps"], [])
 
 
@@ -360,7 +362,7 @@ class SummarizeBuildTest(unittest.TestCase):
         self.assertEqual(summary.brand, "Travel Agent System")
         self.assertEqual(summary.link_slots, ["flight_search_agent"])
         self.assertEqual(summary.sample_queries, ["q1"])
-        self.assertEqual(summary.hostable_tools, ["ddgs_search", "wikimedia_media_search"])
+        self.assertEqual(summary.ignored_python_tools, ["ddgs_search", "wikimedia_media_search"])
 
     def test_missing_bundle_files_yield_an_empty_summary_not_an_error(self) -> None:
         """Missing bundle files yield an empty summary rather than an error."""
@@ -438,6 +440,16 @@ class WarningsTest(unittest.TestCase):
         self.assertIn("web_fetch", warnings[0])
         self.assertIn("demo_mode", warnings[1])
         self.assertIn("flight_search_agent", warnings[2])
+
+    def test_flags_ignored_python_tools_first(self) -> None:
+        """Ignored Python coded tools produce the first warning, naming each tool."""
+        warnings: List[str] = build_warnings(NetworkSummary(
+            ignored_python_tools=["ddgs_search", "web_fetch"],
+            missing_tools=["lost"],
+        ))
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("Python coded tool(s) are not supported", warnings[0])
+        self.assertIn("ddgs_search, web_fetch", warnings[0])
 
     def test_clean_network_has_no_warnings(self) -> None:
         """A clean network produces no warnings."""

@@ -1,7 +1,7 @@
 """Serve every deployed site through the service's single ingress, by hostname.
 
 A deployed site owns a whole port and every route it generates is root-absolute
-(`/runtime/*`, `/agent-manifest.json`, `/v1`, `/byok/v1`, `/_mcp/<i>/mcp`, `/mcp`),
+(`/runtime/*`, `/agent-manifest.json`, `/v1`, `/byok/v1`, `/ext-mcp/<i>/mcp`, `/mcp`),
 so sites cannot share an origin on a path prefix. What they *can* share is a port:
 a browser origin is scheme + host + port, so one TLS listener plus a hostname per
 deployment gives each site its own origin and the root-absolute paths resolve.

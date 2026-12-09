@@ -5,11 +5,10 @@ Why a child process rather than calling nsdeploy.launcher.serve() in-process:
 
 * serve() blocks in httpd.serve_forever() and exposes no shutdown handle
   (nsdeploy/launcher.py), so an in-process call could never be torn down.
-* A build imports the HOCON's coded-tool classes and may pip-install their deps
-  (nsdeploy/resolve.py::_import_with_autoinstall). Keeping that out of the API
-  process means a bad upload cannot crash or mutate the service.
-* Each site already owns a tree of subprocesses (one FastMCP host per hostable
-  tool + the public facade), so process-tree teardown is required regardless.
+* A build resolves and generates files for an uploaded HOCON. Keeping that out of
+  the API process means a bad upload cannot crash or mutate the service.
+* Each site already owns a subprocess (the public MCP facade), so process-tree
+  teardown is required regardless.
 
 This mirrors cailville/launch_all.sh, which supervises the 13-site demo the same way.
 """
@@ -219,8 +218,8 @@ class Deployment:  # pylint: disable=too-many-instance-attributes; one field per
 def _terminate_tree(proc: subprocess.Popen, timeout: float = 10.0) -> None:
     """Kill a deployment's whole process tree.
 
-    Each site spawns one FastMCP host per hostable tool plus the public MCP facade,
-    so signalling only the parent would orphan them holding their private ports.
+    Each site spawns the public MCP facade, so signalling only the parent would
+    orphan it holding its private port.
     """
     if proc.poll() is not None:
         return
@@ -446,7 +445,7 @@ def _tail(path: Path, limit: int) -> Tuple[List[str], bool]:
 # full log stays available via GET /deployments/{id}/logs.
 _BULLET_RE: re.Pattern[str] = re.compile(r"^\s*[•\-\*]\s*(.+?)\s*$")
 _SECTIONS: Dict[str, str] = {
-    "hostable_tools": "Hostable tools",
+    "ignored_python_tools": "Ignored Python coded tools",
     "demo_mode_agents": "DEMO-MODE agents",
     "missing_tools": "Missing tools",
 }
@@ -464,7 +463,7 @@ def _parse_report(log_text: str) -> Dict[str, List[str]]:
             continue
         bullet: Optional[re.Match[str]] = _BULLET_RE.match(line)
         if bullet and current:
-            # "ddgs_search  →  module.Class  (MCP /_mcp/0/mcp)" → "ddgs_search"
+            # "booked: linked → https://…" → "booked"
             item: str = re.split(r"\s+→\s+|\s*:\s", bullet.group(1), maxsplit=1)[0].strip()
             if item:
                 found[current].append(item)
@@ -475,9 +474,9 @@ def _parse_report(log_text: str) -> Dict[str, List[str]]:
 
 
 # A tool URL that is an MCP endpoint rather than a peer agent network. nsdeploy
-# classifies by path (resolve.py::_looks_like_mcp) and rewrites hostable tools and
-# external MCP servers to same-origin proxy paths, so all three shapes appear in the
-# generated config and none of them is a peer network.
+# classifies by path (resolve.py::_looks_like_mcp) and rewrites external MCP servers
+# to same-origin /ext-mcp/ paths. /_mcp/ is the hosted-tool path in configs that
+# earlier nsdeploy versions generated. None of these shapes is a peer network.
 _MCP_SHAPED: re.Pattern[str] = re.compile(r"(/mcp/?$|/mcp/|/sse/?$|/_mcp/|/ext-mcp/)", re.I)
 
 
@@ -569,7 +568,7 @@ def summarize_build(out_dir: Path, name: str, log_text: str) -> NetworkSummary:
     )
 
     parsed: Dict[str, List[str]] = _parse_report(log_text)
-    summary.hostable_tools = parsed["hostable_tools"]
+    summary.ignored_python_tools = parsed["ignored_python_tools"]
     summary.demo_mode_agents = parsed["demo_mode_agents"]
     summary.missing_tools = parsed["missing_tools"]
     summary.external_mcps = parsed["external_mcps"]
@@ -660,6 +659,11 @@ def build_warnings(summary: NetworkSummary) -> List[str]:
     :return: The warning messages.
     """
     warnings: List[str] = []
+    if summary.ignored_python_tools:
+        warnings.append(
+            f"{len(summary.ignored_python_tools)} Python coded tool(s) are not supported and were "
+            f"dropped from the deployed network: {', '.join(summary.ignored_python_tools)}"
+        )
     if summary.missing_tools:
         warnings.append(
             f"{len(summary.missing_tools)} tool reference(s) could not be resolved and were "
