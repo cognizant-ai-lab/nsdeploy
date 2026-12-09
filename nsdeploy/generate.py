@@ -1,13 +1,12 @@
 """
 Generate a runnable, serverless site for the neuro-san-web runtime from a
-DeploymentPlan: rewrite the resolved network so every hostable tool becomes an MCP
-URL (while public agent-network URLs are preserved), then emit the network JSON, an
-agent-manifest.json, and a themed index.html.
+DeploymentPlan: rewrite the resolved network so it keeps only agents (Python coded
+tools are dropped, external MCP URLs are proxied and public agent-network URLs are
+preserved), then emit the network JSON, an agent-manifest.json, and a themed index.html.
 
 The normal output directory contains site data consumed by nsDeploy's launcher.
 Static-bundle mode also copies the browser runtime and emits hosting-header files,
-so the directory can be published without Python. (The HOCON's `class`/`toolbox`
-assumptions about a local neuro-san server are removed in that mode.)
+so the directory can be published without Python.
 """
 from __future__ import annotations
 
@@ -132,25 +131,19 @@ def _seed_default_model(config: Dict[str, Any]) -> None:
             return
 
 
-# pylint: disable-next=too-many-branches,unused-argument  # mcp_host kept for caller compatibility
-def rewrite_config(plan: DeploymentPlan, site_base: str, mcp_host: str = "127.0.0.1",
-                   cruse: bool = True, static_bundle: bool = False) -> Dict[str, Any]:
-    """Produce the deployed network config: agents only, with tool references mapped
-    to local MCP URLs (hostable tools) or same-origin MCP-proxy URLs (external MCP
-    servers), with public agent-network URLs preserved and missing refs dropped."""
-    hostable_url: Dict[str, str] = {} if static_bundle else {
-        t.name: f"{site_base.rstrip('/')}/_mcp/{i}/mcp"
-        for i, t in enumerate(plan.hostable_tools)
-    }
+# pylint: disable-next=too-many-branches
+def rewrite_config(plan: DeploymentPlan, site_base: str, cruse: bool = True,
+                   static_bundle: bool = False) -> Dict[str, Any]:
+    """Produce the deployed network config: agents only, with external MCP server
+    references mapped to same-origin MCP-proxy URLs, public agent-network URLs preserved,
+    and missing, omitted and ignored Python tool refs dropped."""
     # External MCP servers are reached through a same-origin proxy (avoids CORS) and
     # given a clean /mcp URL so the runtime classifies them as MCP.
     ext_url: Dict[str, str] = {
         url: (url if static_bundle else f"{site_base}/ext-mcp/{i}/mcp")
         for i, url in enumerate(plan.external_mcps)
     }
-    drop: Set[str] = set(plan.missing_tools) | set(plan.omitted_tools)
-    if static_bundle:
-        drop.update(tool.name for tool in plan.hostable_tools)
+    drop: Set[str] = set(plan.missing_tools) | set(plan.omitted_tools) | set(plan.ignored_python_tools)
 
     config: Dict[str, Any] = copy.deepcopy(plan.config)
     _seed_default_model(config)
@@ -159,8 +152,7 @@ def rewrite_config(plan: DeploymentPlan, site_base: str, mcp_host: str = "127.0.
     new_tools: List[Dict[str, Any]] = []
     entry: Dict[str, Any]
     for entry in config.get("tools", []) or []:
-        # Keep only LLM agents; the leaf coded/toolbox entries are replaced by inline
-        # MCP URLs inside the agents that reference them.
+        # Keep only LLM agents; the leaf coded/toolbox entries are not deployed.
         if not ("instructions" in entry and "class" not in entry and "toolbox" not in entry):
             continue
         if entry.get("name") in plan.replaced_agents:
@@ -169,14 +161,12 @@ def rewrite_config(plan: DeploymentPlan, site_base: str, mcp_host: str = "127.0.
         mapped: List[str] = []
         ref: str
         for ref in agent.get("tools", []) or []:
-            if ref in hostable_url:
-                mapped.append(hostable_url[ref])
-            elif ref in ext_url:
+            if ref in ext_url:
                 mapped.append(ext_url[ref])
             elif ref in plan.links:
                 mapped.append(plan.links[ref])
             elif ref in drop:
-                continue  # missing or intentionally omitted tool
+                continue  # missing, omitted or ignored Python tool
             else:
                 mapped.append(ref)  # sub-agent or unresolved link-slot reference
         if "tools" in agent:
@@ -428,8 +418,7 @@ def write_private_steward_manifest(
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments,unused-argument  # stable caller signature
 def build_manifest(plan: DeploymentPlan, network_config: Dict[str, Any],
                    mock_router: str, byok_router: str, site_base: str, theme: ThemeSpec,
-                   mcp_host: str = "127.0.0.1", static_bundle: bool = False,  # pylint: disable=unused-argument
-                   mock_llm: bool = False) -> Dict[str, Any]:
+                   static_bundle: bool = False, mock_llm: bool = False) -> Dict[str, Any]:
     """
     Build the agent-manifest.json document that the browser runtime and peer sites read.
 
@@ -439,7 +428,6 @@ def build_manifest(plan: DeploymentPlan, network_config: Dict[str, Any],
     :param byok_router: URL of the BYOK LLM proxy.
     :param site_base: Public base URL of the site.
     :param theme: The site theme.
-    :param mcp_host: Host for local MCP servers (unused; kept for caller compatibility).
     :param static_bundle: Whether the output is a static bundle without Python services.
     :param mock_llm: Whether the site defaults to the mock LLM router.
     :return: The manifest document.
@@ -449,7 +437,7 @@ def build_manifest(plan: DeploymentPlan, network_config: Dict[str, Any],
     description: str
     description = theme.tagline or (front_fn.get("description") or meta.get("description") or plan.network_name).strip()
     allowed_peers: List[str] = []
-    if site_base and (plan.hostable_tools or plan.external_mcps):  # legacy compatibility for older runtimes
+    if site_base and plan.external_mcps:  # legacy compatibility for older runtimes
         allowed_peers.append(site_base)
     allowed_peers.extend(origin for origin in (_origin(url) for url in plan.links.values()) if origin)
     # Modern runtimes use peer_policy.mode=open, but publish direct URL-tool origins
@@ -600,7 +588,7 @@ def _theme_css(theme: ThemeSpec) -> str:
 # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
 # pylint: disable=too-many-statements
 def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_router: str,
-                  site_base: str, mcp_host: str = "127.0.0.1", cruse: bool = True,
+                  site_base: str, cruse: bool = True,
                   theme: Optional[ThemeSpec] = None,
                   site_source_dir: Optional[Path] = None,
                   private_steward_sites: Optional[Dict[str, str]] = None,
@@ -619,11 +607,11 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
         if assets.is_dir():
             shutil.copytree(assets, out_dir / "assets", dirs_exist_ok=True)
     network_config: Dict[str, Any] = rewrite_config(
-        plan, site_base, mcp_host=mcp_host, cruse=cruse, static_bundle=static_bundle,
+        plan, site_base, cruse=cruse, static_bundle=static_bundle,
     )
     manifest: Dict[str, Any] = build_manifest(
         plan, network_config, mock_router, byok_router, site_base, theme,
-        mcp_host=mcp_host, static_bundle=static_bundle, mock_llm=mock_llm,
+        static_bundle=static_bundle, mock_llm=mock_llm,
     )
     # Site-owned JavaScript is loaded only on its own origin. Peer callers learn
     # schemas through the bridge, never by importing foreign executable code.

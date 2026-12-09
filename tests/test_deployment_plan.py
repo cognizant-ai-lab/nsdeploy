@@ -3,7 +3,6 @@ from typing import Any
 from typing import Dict
 
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.hostable_tool import HostableTool
 
 
 class TestDeploymentPlan(unittest.TestCase):
@@ -38,13 +37,12 @@ class TestDeploymentPlan(unittest.TestCase):
                        {"name": "front", "function": {"description": "f"}}]
         self.assertEqual(plan.front_man_function(), {"description": "f"})
 
-    def test_python_tool_names_join_hostable_and_omitted_tools(self) -> None:
+    def test_python_tool_names_join_ignored_and_omitted_tools(self) -> None:
         """
         Check that the names are sorted and appear once.
         """
         plan: DeploymentPlan = self._plan({})
-        plan.hostable_tools = [HostableTool(name="search", class_path="a.B", module="coded_tools.a", class_name="B",
-                                            description="", parameters={})]
+        plan.ignored_python_tools = ["search"]
         plan.omitted_tools = ["call_agent", "search"]
         self.assertEqual(plan.python_tool_names(), ["call_agent", "search"])
 

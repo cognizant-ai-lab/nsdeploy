@@ -8,8 +8,8 @@ This is the first stage of `nsdeploy`. It:
     `${aaosa_call}` resolve exactly as they would when neuro-san loads it;
   * classifies every entry in `tools` (LLM agent / coded tool / toolbox tool /
     MCP-URL / sub-agent reference);
-  * resolves toolbox tools against the studio's toolbox_info.hocon + coded_tools/,
-    deciding which can be HOSTED as MCP servers and which are MISSING;
+  * ignores Python coded tools (`class` and `toolbox` entries) with a warning, because
+    nsdeploy does not run them;
   * flags `demo_mode` agents (fabricate responses — not grounded);
   * classifies URL tools as external MCP servers or public agent networks;
   * flags missing includes.
@@ -20,17 +20,12 @@ only, and the produced plan/config is plain data the browser runtime consumes.
 from __future__ import annotations
 
 import copy
-import importlib
-import inspect
 import io
 import logging
 import posixpath
 import re
-import subprocess
-import sys
 from contextlib import redirect_stderr
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 from typing import Dict
 from typing import List
@@ -40,9 +35,7 @@ from urllib.parse import urlparse
 from pyhocon import ConfigFactory
 from pyhocon import ConfigTree
 
-from nsdeploy.coded_tool_module import CodedToolModule
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.hostable_tool import HostableTool
 from nsdeploy.interfaces.dependency_layout import DependencyLayout
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
@@ -53,13 +46,11 @@ DEMO_MODE_MARKER: str = "part of a demo system"
 # `include "path"` / `include required("path")` / `include url("path")`
 _INCLUDE_RE: re.Pattern[str] = re.compile(r'include\s+(?:required\s*\(\s*|url\s*\(\s*)?["\']([^"\']+)["\']')
 
-# Auto-install a coded tool's missing pip dependency on demand (so the end user
-# needs no studio install). Toggle off by setting this to False.
-AUTO_INSTALL_TOOL_DEPS: bool = True
-
 # Server-side Neuro-SAN adapters that are intentionally unnecessary in the
 # browser runtime. Peer agents are exposed directly as tools by name.
 BROWSER_OMITTED_TOOLS: set[str] = {"call_agent"}
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 
 def _prefetch_includes(text: str, workspace: DependencyWorkspace, missing: List[str], seen: set,
@@ -244,15 +235,6 @@ def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWo
     return aliases
 
 
-def load_toolbox_info(workspace: DependencyWorkspace) -> Dict[str, Any]:
-    """Load toolbox_info.hocon from the workspace (name -> {class, description, parameters})."""
-    path: Optional[Path] = workspace.materialize(DependencyLayout.TOOLBOX_INFO)
-    if not path:
-        return {}
-    cfg: ConfigTree = ConfigFactory.parse_file(str(path))
-    return cfg.as_plain_ordered_dict() if hasattr(cfg, "as_plain_ordered_dict") else dict(cfg)
-
-
 def _is_demo_mode(agent: Dict[str, Any]) -> bool:
     return DEMO_MODE_MARKER in (agent.get("instructions") or "")
 
@@ -284,82 +266,9 @@ def _configured_links(config: Dict[str, Any]) -> Dict[str, str]:
     return links
 
 
-def _import_with_autoinstall(module: str) -> Optional[ModuleType]:
-    """Import `module`, pip-installing missing third-party dependencies (chained —
-    a tool may need several) and retrying, so the user needs no studio install.
-    Returns the module or None."""
-    tried: set[str] = set()
-    for _ in range(8):
-        try:
-            importlib.invalidate_caches()  # see packages installed during this loop
-            return importlib.import_module(module)
-        except ModuleNotFoundError as e:
-            missing: Optional[str] = e.name
-            # Only install the tool's deps, and only once each; never the tool itself.
-            if (not AUTO_INSTALL_TOOL_DEPS or not missing
-                    # pylint: disable-next=no-member  # false positive: ModuleNotFoundError.name is a str here
-                    or missing.startswith((DependencyLayout.CODED_TOOLS,
-                                           DependencyLayout.STUDIO_PACKAGE)) or missing in tried):
-                return None
-            tried.add(missing)
-            print(f"   …installing dependency '{missing}' for a coded tool", flush=True)
-            try:
-                subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", missing],
-                               check=True)
-            except subprocess.CalledProcessError:
-                return None
-        except Exception:  # pylint: disable=broad-exception-caught; any tool import failure means not hostable
-            return None
-    return None
-
-
-def _can_construct_with_no_args(cls: Any) -> bool:
-    """Standalone MCP hosts can only wrap plain coded tools with zero-arg constructors."""
-    try:
-        sig: inspect.Signature = inspect.signature(cls)
-    except (TypeError, ValueError):
-        return True
-    return all(
-        param.default is not inspect.Parameter.empty
-        or param.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
-        for param in sig.parameters.values()
-    )
-
-
-def _resolve_class(class_path: str, workspace: DependencyWorkspace) -> Optional[tuple[str, str]]:
-    """Resolve a toolbox `class` ("[pkg.]module.Class") to an importable
-    (module, Class), fetching the coded-tool source through `workspace` if needed.
-
-    The module's file name (its last dotted segment) is mirrored into the workspace's
-    `coded_tools` package and imported from its import root — so the repo's own package layout
-    doesn't matter.
-    """
-    if "." not in class_path:
-        return None
-    module_part: str
-    class_name: str
-    module_part, class_name = class_path.rsplit(".", 1)
-    module_leaf: str = module_part.split(".")[-1]
-    if not module_leaf.isidentifier() or not class_name.isidentifier():
-        return None
-    if not workspace.ensure_coded_tool(f"{module_leaf}.py"):
-        return None
-    import_root: Path = workspace.import_root()
-    if str(import_root) not in sys.path:
-        sys.path.insert(0, str(import_root))
-    module: Optional[str] = CodedToolModule.find(import_root, module_leaf)
-    if module is None:
-        return None
-    mod: Optional[ModuleType] = _import_with_autoinstall(module)
-    if mod and hasattr(mod, class_name) and _can_construct_with_no_args(getattr(mod, class_name)):
-        return module, class_name
-    return None
-
-
-# pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
-def build_plan(config: Dict[str, Any], toolbox_info: Dict[str, Any],  # pylint: disable=too-many-statements
-               network_name: str, missing_includes: List[str], workspace: DependencyWorkspace,
-               include_python_tools: bool = True) -> DeploymentPlan:
+# pylint: disable-next=too-many-locals,too-many-branches,too-many-statements
+def build_plan(config: Dict[str, Any], network_name: str, missing_includes: List[str],
+               workspace: DependencyWorkspace) -> DeploymentPlan:
     """Classify the resolved config into a DeploymentPlan."""
     config = copy.deepcopy(config)
     all_missing_includes: List[str] = list(missing_includes)
@@ -381,7 +290,7 @@ def build_plan(config: Dict[str, Any], toolbox_info: Dict[str, Any],  # pylint: 
             plan.front_man = t.get("name", "")
             break
 
-    seen_hostable: Dict[str, HostableTool] = {}
+    ignored_python: set[str] = set()
     referenced_missing: set[str] = set()
     referenced_omitted: set[str] = set()
     referenced_links: Dict[str, set[str]] = {}
@@ -404,39 +313,19 @@ def build_plan(config: Dict[str, Any], toolbox_info: Dict[str, Any],  # pylint: 
     replaced_demo_leaves: set[str] = set(configured_links) & set(referenced_demo_leaves)
 
     def resolve_leaf(name: str, spec: Dict[str, Any]) -> None:
-        """Classify a non-agent tool entry (toolbox/class) as hostable or missing."""
-        if name in seen_hostable or name in referenced_missing or name in referenced_omitted:
+        """Classify a non-agent tool entry as omitted, an ignored Python coded tool, or missing."""
+        if name in ignored_python or name in referenced_missing or name in referenced_omitted:
             return
-        if name in BROWSER_OMITTED_TOOLS or not include_python_tools:
+        if name in BROWSER_OMITTED_TOOLS:
             referenced_omitted.add(name)
             return
-        class_path: Optional[str] = None
-        description: str = (spec.get("function") or {}).get("description") or spec.get("description") or name
-        parameters: Dict[str, Any] = (spec.get("function") or {}).get("parameters") or {}
-        if "toolbox" in spec:
-            info: Optional[Dict[str, Any]] = toolbox_info.get(spec["toolbox"])
-            if not info:
-                referenced_missing.add(name)
-                return
-            class_path = info.get("class")
-            description = info.get("description", description)
-            parameters = info.get("parameters", parameters) or {}
-        elif "class" in spec:
-            class_path = spec["class"]
-        if not class_path:
-            referenced_missing.add(name)
+        if "class" in spec or "toolbox" in spec:
+            # nsdeploy does not run Python, so the tool is dropped and its callers run without it.
+            ignored_python.add(name)
+            source: str = f"class {spec.get('class')}" if "class" in spec else f"toolbox {spec.get('toolbox')}"
+            logger.warning("Ignoring Python coded tool %s (%s): Python coded tools are not supported", name, source)
             return
-        resolved: Optional[tuple[str, str]] = _resolve_class(class_path, workspace)
-        if not resolved:
-            referenced_missing.add(name)
-            return
-        module: str
-        class_name: str
-        module, class_name = resolved
-        seen_hostable[name] = HostableTool(
-            name=name, class_path=class_path, module=module, class_name=class_name,
-            description=description, parameters=parameters,
-        )
+        referenced_missing.add(name)
 
     specs_by_name: Dict[str, Dict[str, Any]] = {t["name"]: t for t in tools if "name" in t}
 
@@ -465,16 +354,12 @@ def build_plan(config: Dict[str, Any], toolbox_info: Dict[str, Any],  # pylint: 
                 resolve_leaf(ref, specs_by_name[ref])
             else:
                 # Undefined names are intentional, linkable agent-network slots.
-                # Broken declared coded/toolbox entries remain missing tools above.
                 if isinstance(ref, str):
                     referenced_links.setdefault(ref, set()).add(agent.get("name", ""))
                 else:
                     referenced_missing.add(str(ref))
 
-    # Runtime ports are deliberately not part of the deployment plan. The launcher
-    # assigns an available private port and exposes each tool at a stable same-origin
-    # /_mcp/<index>/mcp URL, so independently launched sites cannot collide.
-    plan.hostable_tools.extend(seen_hostable.values())
+    plan.ignored_python_tools = sorted(ignored_python)
     plan.missing_tools = sorted(referenced_missing)
     plan.omitted_tools = sorted(referenced_omitted)
     plan.external_mcps = sorted(external_mcp)

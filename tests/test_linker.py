@@ -17,7 +17,6 @@ from nsdeploy.linker import describe_config
 from nsdeploy.linker import load_link_file
 from nsdeploy.linker import write_link_file
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.hostable_tool import HostableTool
 from nsdeploy.resolve import DEMO_MODE_MARKER
 from nsdeploy.resolve import build_plan
 from nsdeploy.theme import ThemeSpec
@@ -44,7 +43,7 @@ class LinkerTests(unittest.TestCase):
                 "tools": ["airline_reservations"],
             }]
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
         self.assertEqual(plan.missing_tools, [])
         self.assertEqual(plan.link_slots, {"airline_reservations": ["travel_concierge"]})
 
@@ -62,7 +61,7 @@ class LinkerTests(unittest.TestCase):
                 "tools": ["airline_reservations"],
             }],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
         deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
         self.assertEqual(
             deployed["tools"][0]["tools"],
@@ -80,7 +79,7 @@ class LinkerTests(unittest.TestCase):
                 "tools": [remote],
             }],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "greenbank_farm", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "greenbank_farm", [], self.source)
 
         self.assertEqual(plan.external_networks, [remote])
         self.assertEqual(plan.external_mcps, [])
@@ -129,23 +128,32 @@ class LinkerTests(unittest.TestCase):
                 "tools": [remote],
             }],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "demo", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "demo", [], self.source)
 
         self.assertEqual(plan.external_mcps, [remote])
         self.assertEqual(plan.external_networks, [])
 
-    def test_static_plan_skips_python_tool_resolution(self) -> None:
-        """Check static plan skips python tool resolution."""
+    def test_python_coded_tools_are_ignored_with_a_warning(self) -> None:
+        """Check that class and toolbox entries are ignored with a warning and dropped from the deployed network."""
         config: Dict[str, Any] = {"tools": [
-            {"name": "front", "instructions": "Help.", "tools": ["private_search"]},
-            {"name": "private_search", "class": "missing.Search"},
+            {"name": "front", "instructions": "Help.", "tools": ["private_search", "web", "call_agent", "helper"]},
+            {"name": "private_search", "class": "search.Search"},
+            {"name": "web", "toolbox": "web_fetch"},
+            {"name": "call_agent", "toolbox": "call_agent"},
+            {"name": "helper", "instructions": "Assist."},
         ]}
-        plan: DeploymentPlan = build_plan(
-            config, {}, "portable", [], self.source, include_python_tools=False,
-        )
-        self.assertEqual(plan.hostable_tools, [])
+        logs: Any
+        with self.assertLogs("nsdeploy.resolve", level="WARNING") as logs:
+            plan: DeploymentPlan = build_plan(config, "portable", [], self.source)
+        self.assertEqual(plan.ignored_python_tools, ["private_search", "web"])
+        self.assertEqual(plan.omitted_tools, ["call_agent"])
         self.assertEqual(plan.missing_tools, [])
-        self.assertEqual(plan.omitted_tools, ["private_search"])
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("private_search (class search.Search)", logs.output[0])
+        self.assertIn("web (toolbox web_fetch)", logs.output[1])
+        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        self.assertEqual([item["name"] for item in deployed["tools"]], ["front", "helper"])
+        self.assertEqual(deployed["tools"][0]["tools"], ["helper"])
 
     def test_unlinked_demo_leaf_remains_as_local_fallback(self) -> None:
         """Check unlinked demo leaf remains as local fallback."""
@@ -163,7 +171,7 @@ class LinkerTests(unittest.TestCase):
                 },
             ],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
         deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
 
         self.assertEqual(plan.demo_link_fallbacks, ["link_demo_airline"])
@@ -189,7 +197,7 @@ class LinkerTests(unittest.TestCase):
                 },
             ],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
         deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
 
         self.assertEqual(plan.replaced_agents, ["link_demo_airline"])
@@ -234,22 +242,17 @@ class LinkerTests(unittest.TestCase):
         desc: NetworkDescription = describe_config(config, "travel_agency")
         self.assertEqual(desc.imports, {"link_demo_airline": ["travel_concierge"]})
 
-    def test_hosted_tool_uses_same_origin_proxy_and_manifest_allows_it(self) -> None:
-        """Check hosted tool uses same origin proxy and manifest allows it."""
-        tool: HostableTool = HostableTool(name="search", class_path="x.Search", module="coded_tools.x",
-                                          class_name="Search", description="Search", parameters={})
+    def test_an_ignored_python_tool_is_dropped_and_the_site_is_not_a_peer(self) -> None:
+        """Check that an ignored Python tool is dropped and the site does not list itself as a peer."""
         plan: DeploymentPlan = DeploymentPlan(
-            network_name="demo", config={"tools": []}, front_man="front",
-            hostable_tools=[tool],
+            network_name="demo", config={"tools": [{"name": "front", "instructions": "Help.", "tools": ["search"]}]},
+            front_man="front", ignored_python_tools=["search"],
         )
         site: str = "http://127.0.0.1:8091"
-        plan.config = {
-            "tools": [{"name": "front", "instructions": "Help.", "tools": ["search"]}]
-        }
         config: Dict[str, Any] = rewrite_config(plan, site, cruse=False)
-        self.assertEqual(config["tools"][0]["tools"], [f"{site}/_mcp/0/mcp"])
+        self.assertEqual(config["tools"][0]["tools"], [])
         manifest: Dict[str, Any] = build_manifest(plan, config, f"{site}/v1", f"{site}/byok/v1", site, ThemeSpec())
-        self.assertIn(site, manifest["allowed_peers"])
+        self.assertNotIn(site, manifest["allowed_peers"])
         self.assertEqual(manifest["peer_policy"]["mode"], "open")
         self.assertEqual(manifest["agent_mcp"]["endpoint"], f"{site}/mcp")
         self.assertEqual(manifest["agent_mcp"]["llm_credentials"]["mode"], "caller-byok")
@@ -297,10 +300,6 @@ class LinkerTests(unittest.TestCase):
 
     def test_static_bundle_is_self_contained_and_omits_server_features(self) -> None:
         """Check static bundle is self contained and omits server features."""
-        python_tool: HostableTool = HostableTool(
-            name="search", class_path="x.Search", module="coded_tools.x", class_name="Search", description="Search",
-            parameters={},
-        )
         direct_mcp: str = "https://tools.example/mcp"
         plan: DeploymentPlan = DeploymentPlan(
             network_name="portable",
@@ -309,7 +308,7 @@ class LinkerTests(unittest.TestCase):
                 "tools": ["search", direct_mcp],
             }]},
             front_man="front",
-            hostable_tools=[python_tool],
+            ignored_python_tools=["search"],
             external_mcps=[direct_mcp],
         )
         out: Path = self.root / "portable"

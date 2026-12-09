@@ -4,8 +4,6 @@ from typing import List
 from typing import Optional
 from typing import Set
 
-from nsdeploy.hostable_tool import HostableTool
-
 
 class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
     """
@@ -24,7 +22,7 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
     def __init__(self, network_name: str, config: Dict[str, Any], front_man: str, *,
                  agents: Optional[List[Dict[str, Any]]] = None,
                  demo_mode_agents: Optional[List[str]] = None,
-                 hostable_tools: Optional[List[HostableTool]] = None,
+                 ignored_python_tools: Optional[List[str]] = None,
                  missing_tools: Optional[List[str]] = None,
                  external_mcps: Optional[List[str]] = None,
                  external_networks: Optional[List[str]] = None,
@@ -43,12 +41,13 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
         :param front_man: The name of the agent that receives the user's requests.
         :param agents: The agent specs of the network.
         :param demo_mode_agents: The agents that fabricate answers because they have no real tools.
-        :param hostable_tools: The tools that run as local MCP servers.
+        :param ignored_python_tools: The Python coded tools (class and toolbox entries), which nsdeploy does
+            not run and drops from the deployed network.
         :param missing_tools: The tools that are referenced but cannot be resolved.
         :param external_mcps: The http(s) MCP server URLs, which are proxied and callable.
         :param external_networks: The URLs of public agent networks.
         :param missing_includes: The included files that could not be found.
-        :param omitted_tools: The tools that are recognized but not needed or not hostable here.
+        :param omitted_tools: The server-side adapters that the browser runtime does not need.
         :param link_slots: The callers of each dangling agent reference.
         :param links: The remote network URL bound to each dangling reference.
         :param demo_link_fallbacks: The local demo leaves that answer until their slot is linked.
@@ -60,7 +59,7 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
         self.front_man: str = front_man
         self.agents: List[Dict[str, Any]] = agents if agents is not None else []
         self.demo_mode_agents: List[str] = demo_mode_agents if demo_mode_agents is not None else []
-        self.hostable_tools: List[HostableTool] = hostable_tools if hostable_tools is not None else []
+        self.ignored_python_tools: List[str] = ignored_python_tools if ignored_python_tools is not None else []
         self.missing_tools: List[str] = missing_tools if missing_tools is not None else []
         self.external_mcps: List[str] = external_mcps if external_mcps is not None else []
         self.external_networks: List[str] = external_networks if external_networks is not None else []
@@ -95,17 +94,17 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
 
     def python_tool_names(self) -> List[str]:
         """
-        Return the names of the tools that need a Python process: the hostable and the omitted tools.
+        Return the names of the Python tools that the deployed network leaves out.
 
-        A static bundle has no Python process, so it leaves all of these out.
+        They are the ignored Python coded tools and the omitted server-side adapters.
 
         :return: The tool names, sorted.
         """
         names: Set[str] = set(self.omitted_tools)
-        tool: HostableTool
-        # Every hostable tool runs as a Python MCP server.
-        for tool in self.hostable_tools:
-            names.add(tool.name)
+        name: str
+        # Add each ignored coded tool to the omitted adapters.
+        for name in self.ignored_python_tools:
+            names.add(name)
         return sorted(names)
 
     def is_linked(self, ref: str) -> bool:

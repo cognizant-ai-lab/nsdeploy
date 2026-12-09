@@ -11,7 +11,6 @@ from typing import List
 from typing import Optional
 from unittest import mock
 
-from nsdeploy.coded_tool_module import CodedToolModule
 import nsdeploy.dependency_sources.github_dependency_source as github_module
 from nsdeploy.dependency_sources.github_dependency_source import GithubDependencySource
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
@@ -44,9 +43,9 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
         self.local_mirror: Path = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.local_mirror)
         self.write("neuro_san_studio/toolbox/toolbox_info.hocon", "{}")
-        self.write("neuro_san_studio/coded_tools/web_fetch.py", "VALUE = 1\n")
+        self.write("neuro_san_studio/registries/basic.hocon", "{}")
         self.write("registries/aaosa.hocon", "{}")
-        self.write("venv/lib/coded_tools/only_in_venv.py", "")
+        self.write("venv/lib/registries/only_in_venv.hocon", "")
         self.write("escape.txt", "")
         self.local: DependencyWorkspace = DependencyWorkspaceFactory.local(self.checkout, cache_dir=self.local_mirror)
         parent: Path = Path(tempfile.mkdtemp()).resolve()
@@ -81,28 +80,21 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
         self.assertEqual(path, self.local_mirror / "toolbox" / "toolbox_info.hocon")
         self.assertEqual(path.read_text(encoding="utf-8"), "{}")
 
-    def test_local_coded_tool_makes_nested_module_importable(self) -> None:
-        """
-        Tests that a coded tool under a package directory is found under `coded_tools`.
-        """
-        self.assertTrue(self.local.ensure_coded_tool("web_fetch.py"))
-        self.assertEqual(CodedToolModule.find(self.local.import_root(), "web_fetch"), "coded_tools.web_fetch")
-
     def test_local_copies_current_contents(self) -> None:
         """
         Tests that an edit to the checkout reaches the mirror on the next request.
         """
-        self.local.ensure_coded_tool("web_fetch.py")
-        self.write("neuro_san_studio/coded_tools/web_fetch.py", "VALUE = 2\n")
-        self.local.ensure_coded_tool("web_fetch.py")
-        mirrored: Path = self.local_mirror / "coded_tools" / "web_fetch.py"
-        self.assertEqual(mirrored.read_text(encoding="utf-8"), "VALUE = 2\n")
+        self.local.materialize("registries/basic.hocon")
+        self.write("neuro_san_studio/registries/basic.hocon", "{a: 2}")
+        self.local.materialize("registries/basic.hocon")
+        mirrored: Path = self.local_mirror / "registries" / "basic.hocon"
+        self.assertEqual(mirrored.read_text(encoding="utf-8"), "{a: 2}")
 
     def test_local_skips_virtualenv(self) -> None:
         """
         Tests that files in a virtualenv of the checkout are not dependencies.
         """
-        self.assertFalse(self.local.ensure_coded_tool("only_in_venv.py"))
+        self.assertIsNone(self.local.materialize("registries/only_in_venv.hocon"))
 
     def test_local_rejects_path_outside_root(self) -> None:
         """
@@ -252,19 +244,18 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
             self.assertEqual(self.github.materialize("registries/aaosa.hocon"), mirrored)
         self.assertEqual(urlopen.call_count, 1)
 
-    def test_github_an_offline_build_uses_a_mirrored_coded_tool(self) -> None:
+    def test_github_an_offline_build_uses_a_mirrored_file(self) -> None:
         """
-        Tests that a coded tool left in the mirror by an earlier build is importable
-        when the repository cannot be reached.
+        Tests that a file left in the mirror by an earlier build is served when the
+        repository cannot be reached, and that a file never mirrored is an error.
         """
-        tools: Path = self.github_mirror / "coded_tools"
-        tools.mkdir(parents=True)
-        (tools / "__init__.py").write_text("", encoding="utf-8")
-        (tools / "web_fetch.py").write_text("VALUE = 1\n", encoding="utf-8")
+        registries: Path = self.github_mirror / "registries"
+        registries.mkdir(parents=True)
+        (registries / "basic.hocon").write_text("{}", encoding="utf-8")
         with self.offline_repository():
-            self.assertTrue(self.github.ensure_coded_tool("web_fetch.py"))
+            self.assertEqual(self.github.materialize("registries/basic.hocon"), registries / "basic.hocon")
             with self.assertRaises(OSError):
-                self.github.ensure_coded_tool("absent.py")
+                self.github.materialize("registries/absent.hocon")
 
     def test_github_an_offline_build_answers_an_include_that_was_missing_online(self) -> None:
         """
