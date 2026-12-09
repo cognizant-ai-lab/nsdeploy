@@ -42,7 +42,7 @@ SELF_CONTAINED: list[tuple[str, str]] = [
 # --- stdout strings summarize_build() scrapes --------------------------------
 # Mirrors nsdeploy_service/supervisor.py::_SECTIONS and _EXT_MCP_RE.
 REPORT_MARKERS: list[tuple[str, str, str]] = [
-    ("nsdeploy/deployment_report.py", "Hostable tools", "hostable_tools names"),
+    ("nsdeploy/deployment_report.py", "Ignored Python coded tools", "ignored_python_tools names"),
     ("nsdeploy/deployment_report.py", "DEMO-MODE agents", "demo_mode_agents names"),
     ("nsdeploy/deployment_report.py", "Missing tools", "missing_tools names"),
     ("nsdeploy/launcher.py", "External MCP (proxied):", "external_mcps URLs"),
@@ -54,8 +54,8 @@ REPORT_MARKERS: list[tuple[str, str, str]] = [
 # restyles a built bundle without a rebuild, and bundler.py builds a static bundle,
 # which is a build product with no process to supervise. Each import is at module
 # level, so a rename upstream stops the service at start-up rather than mid-request.
-# The last two entries are keyword arguments rather than imports: both are passed by
-# name, so a rename upstream is a TypeError on the first build, not at start-up.
+# The last entry is a keyword argument rather than an import: it is passed by name,
+# so a rename upstream is a TypeError on the first build, not at start-up.
 IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/generate.py", "def generate_site", "bundler generates the static bundle"),
     ("nsdeploy/generate.py", "def _theme_css", "themespec writes a build's own stylesheet"),
@@ -81,8 +81,6 @@ IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/site_source.py", "def load_site_theme", "themespec reads the editable source"),
     ("nsdeploy/site_source.py", "def site_source_exists",
      "themespec tests for an editable source"),
-    ("nsdeploy/resolve.py", "include_python_tools",
-     "the switch that keeps tool autoinstall out of the API process"),
     ("nsdeploy/generate.py", "static_bundle", "generate_site's static-bundle mode"),
 ]
 

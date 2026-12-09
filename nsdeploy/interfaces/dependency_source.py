@@ -8,9 +8,8 @@ class DependencySource:
     This is the pluggable half of the dependency-source abstraction: a checkout, a GitHub repository, a
     released archive, an installed package or a dictionary in a test each implement
     these four methods and nothing else. Everything nsdeploy does with the files —
-    resolving a logical path, mirroring to disk, making `coded_tools` importable,
-    giving pyhocon an include base — belongs to `DependencyWorkspace`, which is written once
-    over any of them.
+    resolving a logical path, mirroring to disk, giving pyhocon an include base — belongs
+    to `DependencyWorkspace`, which is written once over any of them.
 
     Deliberately not in this interface:
 

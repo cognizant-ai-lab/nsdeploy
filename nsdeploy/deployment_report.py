@@ -1,7 +1,6 @@
 from typing import List
 
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.hostable_tool import HostableTool
 
 
 class DeploymentReport:
@@ -18,20 +17,19 @@ class DeploymentReport:
         Render the report.
 
         :param plan: The deployment plan.
-        :param static_bundle: Whether the build is a static bundle, which changes how omitted tools
-            and external MCP servers are explained.
+        :param static_bundle: Whether the build is a static bundle, which changes how external MCP
+            servers are explained.
         :return: The report text, one line per entry.
         """
         out: List[str] = []
         out.append(f"Network:   {plan.network_name}")
         out.append(f"Front-man: {plan.front_man}")
         out.append(f"Agents:    {len(plan.agents)}")
-        out.append("")
-        DeploymentReport._add_hostable_tools(out, plan)
+        DeploymentReport._add_ignored_python_tools(out, plan)
         DeploymentReport._add_demo_mode_agents(out, plan)
         DeploymentReport._add_missing_tools(out, plan)
         DeploymentReport._add_link_slots(out, plan)
-        DeploymentReport._add_omitted_tools(out, plan, static_bundle)
+        DeploymentReport._add_omitted_tools(out, plan)
         DeploymentReport._add_external_mcps(out, plan, static_bundle)
         DeploymentReport._add_external_networks(out, plan)
         DeploymentReport._add_missing_includes(out, plan)
@@ -51,19 +49,20 @@ class DeploymentReport:
             out.append(f"   • {item}")
 
     @staticmethod
-    def _add_hostable_tools(out: List[str], plan: DeploymentPlan) -> None:
+    def _add_ignored_python_tools(out: List[str], plan: DeploymentPlan) -> None:
         """
-        Add the hostable tools and the same-origin MCP path of each.
+        Add the Python coded tools that the deployment ignores, if any.
 
         :param out: The report lines. Changed in place.
         :param plan: The deployment plan.
         """
-        out.append(f"✅ Hostable tools (will run as local MCP servers): {len(plan.hostable_tools)}")
-        index: int
-        tool: HostableTool
-        # The launcher serves each tool under the path of its position in the plan.
-        for index, tool in enumerate(plan.hostable_tools):
-            out.append(f"   • {tool.name}  →  {tool.class_path}  (MCP /_mcp/{index}/mcp)")
+        if not plan.ignored_python_tools:
+            return
+        out.append("")
+        out.append(f"⚠️  Ignored Python coded tools — NOT supported ({len(plan.ignored_python_tools)}):")
+        out.append("    nsdeploy does not run Python coded tools (class or toolbox entries). They are dropped")
+        out.append("    from the deployed network; the agents using them will run without them.")
+        DeploymentReport._add_bullets(out, plan.ignored_python_tools)
 
     @staticmethod
     def _add_demo_mode_agents(out: List[str], plan: DeploymentPlan) -> None:
@@ -92,9 +91,9 @@ class DeploymentReport:
         if not plan.missing_tools:
             return
         out.append("")
-        out.append(f"⚠️  Missing tools — NOT available in this studio checkout ({len(plan.missing_tools)}):")
-        out.append("    these references are dropped from the deployed network; the agents using them")
-        out.append("    will run without them. Add them to neuro-san-studio to ground these paths.")
+        out.append(f"⚠️  Missing tools — NOT resolvable ({len(plan.missing_tools)}):")
+        out.append("    these references are neither agents nor tools; they are dropped from the deployed")
+        out.append("    network, and the agents using them will run without them.")
         DeploymentReport._add_bullets(out, plan.missing_tools)
 
     @staticmethod
@@ -124,24 +123,19 @@ class DeploymentReport:
             out.append(f"   • {ref}: {status}{owner}")
 
     @staticmethod
-    def _add_omitted_tools(out: List[str], plan: DeploymentPlan, static_bundle: bool) -> None:
+    def _add_omitted_tools(out: List[str], plan: DeploymentPlan) -> None:
         """
-        Add the tools the deployment leaves out on purpose, if any.
+        Add the server-side adapters the deployment leaves out on purpose, if any.
 
         :param out: The report lines. Changed in place.
         :param plan: The deployment plan.
-        :param static_bundle: Whether the build is a static bundle.
         """
         if not plan.omitted_tools:
             return
         out.append("")
-        if static_bundle:
-            out.append(f"ℹ️  Omitted Python/server tools ({len(plan.omitted_tools)}):")
-            out.append("    static bundles do not install or execute Python tools.")
-        else:
-            out.append(f"ℹ️  Omitted browser-native adapters ({len(plan.omitted_tools)}):")
-            out.append("    these server-side Neuro-SAN adapters are not hosted as MCP tools because")
-            out.append("    the browser runtime calls peer agents directly.")
+        out.append(f"ℹ️  Omitted browser-native adapters ({len(plan.omitted_tools)}):")
+        out.append("    these server-side Neuro-SAN adapters are not needed because the browser runtime")
+        out.append("    calls peer agents directly.")
         DeploymentReport._add_bullets(out, plan.omitted_tools)
 
     @staticmethod

@@ -12,7 +12,6 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
-from typing import Set
 from typing import Tuple
 
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
@@ -21,7 +20,6 @@ from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import generate_site
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.hostable_tool import HostableTool
 from nsdeploy.resolve import build_plan
 from nsdeploy.resolve import resolve_hocon
 from nsdeploy.theme import DEFAULT_THEME_MODEL
@@ -51,9 +49,9 @@ class Bundler:
 
       * `Launcher.serve()` never returns, so an in-process call could not be torn down. A
         static build returns.
-      * resolving a network may pip-install a coded tool's dependencies, which does
-        not belong in an API process. `build_plan` is called here with
-        `include_python_tools=False`, which is the switch that prevents it.
+      * an API process must not import a network's code or pip-install packages for
+        it. nsdeploy ignores Python coded tools, so `build_plan` imports and installs
+        nothing.
 
     So the build runs on a worker thread, bounded by a semaphore. A subprocess would
     pay a new interpreter and a fresh import of `nsdeploy.generate` for every
@@ -256,8 +254,7 @@ class Bundler:
             # are not a type this service can name. A HOCON the caller can fix must
             # answer 400, so the whole class is turned into one here.
             raise BundleError(f"the HOCON could not be resolved: {exception}") from exception
-        plan: DeploymentPlan = build_plan(config, {}, name, missing, workspace,
-                                          include_python_tools=False)
+        plan: DeploymentPlan = build_plan(config, name, missing, workspace)
         if not plan.front_man:
             raise BundleError(
                 "this network has no front-man agent (an agent with `instructions` "
@@ -288,8 +285,8 @@ class Bundler:
         if deployment_work is not None:
             warnings.append(
                 "this bundle is rebuilt from the deployment's HOCON, so anything "
-                "which needs the deployment's own server — the public MCP facade "
-                "and every hosted Python tool — works there and not here")
+                "which needs the deployment's own server — the public MCP facade — "
+                "works there and not here")
         return self.pack(name, out_dir, warnings)
 
     @staticmethod
@@ -402,15 +399,10 @@ class Bundler:
         :return: One line for each limit which applies.
         """
         limits: List[str] = []
-        omitted: Set[str] = set(plan.omitted_tools)
         names: str = ""
-        # Every hostable tool needs a Python process, and a static bundle has none.
-        tool: HostableTool
-        for tool in plan.hostable_tools:
-            omitted.add(tool.name)
-        if omitted:
-            names = ", ".join(sorted(omitted))
-            limits.append(f"static bundle: omitted Python tools: {names}")
+        if plan.ignored_python_tools:
+            names = ", ".join(plan.ignored_python_tools)
+            limits.append(f"Python coded tools are not supported and are dropped: {names}")
         if plan.missing_tools:
             names = ", ".join(sorted(plan.missing_tools))
             limits.append(f"these tools could not be resolved and are dropped: {names}")

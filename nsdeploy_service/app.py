@@ -781,7 +781,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 front_man=summary.get("front_man", ""),
                 agent_count=summary.get("agent_count", 0),
                 description=summary.get("description", ""),
-                hosted_tools=len(summary.get("hostable_tools") or []),
                 open_slots=len(summary.get("link_slots") or []),
                 external_links=external,
                 warnings=len(row.get("warnings") or []),

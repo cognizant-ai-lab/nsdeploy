@@ -18,15 +18,14 @@ DEFAULT_REF: str = "main"
 class DependencyWorkspaceFactory:
     """Builds the `DependencyWorkspace` through which a build reads dependency files.
 
-    A build needs HOCON includes such as `aaosa.hocon`, the toolbox catalogue
-    `toolbox/toolbox_info.hocon`, and coded-tool `.py` sources. The end user should not
-    have to clone a repository for them, so by default nsdeploy reads just those
-    files from the public GitHub repository and mirrors them into a local directory: a
-    pyhocon include base and a `coded_tools` import path. A checkout can still be used,
+    A build needs HOCON includes such as `aaosa.hocon`. The end user should not have to
+    clone a repository for them, so by default nsdeploy reads just those files from the
+    public GitHub repository and mirrors them into a local directory, which is the pyhocon
+    include base. A checkout can still be used,
     for offline work and for development, and is mirrored the same way.
 
     This class only chooses the dependency source and the directories. Resolving logical
-    paths, mirroring and coded-tool packaging belong to `DependencyWorkspace` implementation.
+    paths and mirroring belong to the `DependencyWorkspace` implementation.
     """
 
     @staticmethod

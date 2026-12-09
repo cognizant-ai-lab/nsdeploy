@@ -198,7 +198,7 @@ status is `queued`, `building`, or `ready`.
 - `queued`/`building` qualify so a pin exists from the moment a network is launched
   and fills in as the build completes — with `AUTOPUBLISH` on (the default) that is
   immediately. Such a node has `url: null` and an empty `network` summary, so
-  `agent_count` and `hosted_tools` read `0` until it is `ready`; a client should
+  `agent_count` and `open_slots` read `0` until it is `ready`; a client should
   render it as pending rather than as a network with no agents.
 - `failed` and `stopped` are excluded. A failed build has no site for a pin to lead
   to, and a stop is a deliberate withdrawal. The record keeps its `published_at`, so
@@ -210,7 +210,7 @@ status is `queued`, `building`, or `ready`.
                "status": "ready", "url": "http://127.0.0.1:8101",
                "x": 94, "y": 88,
                "front_man": "travel_concierge", "agent_count": 1,
-               "hosted_tools": 0, "open_slots": 0,
+               "open_slots": 0,
                "external_links": 0, "warnings": 2 } ],
   "edges": [ { "source": "<caller id>", "target": "<callee id>",
                "reference": "link_demo_airline",
@@ -467,8 +467,8 @@ curl -X POST http://127.0.0.1:9100/deployments/abc123/theme-spec \
 
 `200` → the `DeploymentView` in status `stopped`. `404` if unknown.
 
-Kills the **whole process tree** (the site, one FastMCP host per hostable tool, and the
-public MCP facade) and releases the port. **Idempotent**: deleting an already-terminal
+Kills the **whole process tree** (the site and the public MCP facade) and releases the
+port. **Idempotent**: deleting an already-terminal
 deployment is a no-op that returns its current state, still `200`.
 
 ### 4.9 `GET /health` — ops (unauthenticated)
@@ -508,9 +508,8 @@ place on the map, no record. Nothing a bundle request produces is kept, and noth
 about it appears in `GET /deployments`, `/directory` or `/graph`.
 
 So these endpoints are **synchronous**. There is no `202`, no id to poll and no
-lifecycle: one request in, the archive out. A build is typically a few seconds, because
-a static bundle loads no Python toolbox; the slow part is resolving `include` lines,
-which may reach GitHub on a cold cache.
+lifecycle: one request in, the archive out. A build is typically a few seconds; the slow
+part is resolving `include` lines, which may reach GitHub on a cold cache.
 
 ### 4a.1 `POST /bundles` — build and return (multipart)
 
@@ -598,8 +597,8 @@ the model is unreachable or returns a layout the sanitizer refuses.
 
 Reported per build in `X-Bundle-Warnings`:
 
-- **Python coded tools are omitted.** They need a host process, which a bundle has none
-  of. The agents that referenced them are generated without them.
+- **Python coded tools are dropped.** nsdeploy does not support them, in a bundle or in a
+  deployment. The agents that referenced them are generated without them.
 - **The public MCP facade is unavailable.** Private stewards fall back to fetch-and-run.
 - **External MCP servers are called straight from the browser** and must allow CORS.
 
@@ -722,7 +721,7 @@ The service never holds an LLM key; real completions always carry the caller's o
 | `brand`, `description`, `sample_queries` | string / string / string[] | generated bundle |
 | `link_slots` | string[] | generated bundle — unlinked agent-network references |
 | `links` | `{reference, target, callers}[]` | generated bundle — **resolved** outbound links; the map's edges |
-| `hostable_tools` | string[] | nsdeploy's report — tools now running as MCP servers |
+| `ignored_python_tools` | string[] | nsdeploy's report — Python coded tools, **dropped** as unsupported |
 | `missing_tools` | string[] | nsdeploy's report — **dropped** from the deployed network |
 | `demo_mode_agents` | string[] | nsdeploy's report — agents that fabricate answers |
 | `external_mcps` | string[] | nsdeploy's report — proxied remote MCP URLs |
@@ -737,9 +736,10 @@ The service never holds an LLM key; real completions always carry the caller's o
 
 Present on a **successful** deployment to flag silent degradation. Never a failure.
 
-1. "N tool reference(s) could not be resolved and were dropped…"
-2. "N agent(s) run in demo_mode and fabricate plausible answers…"
-3. "N unlinked agent-network reference(s)…"
+1. "N Python coded tool(s) are not supported and were dropped…"
+2. "N tool reference(s) could not be resolved and were dropped…"
+3. "N agent(s) run in demo_mode and fabricate plausible answers…"
+4. "N unlinked agent-network reference(s)…"
 
 ---
 
@@ -808,8 +808,8 @@ esac
 curl -sf -X DELETE "$BASE/deployments/$id" > /dev/null
 ```
 
-Expect **~20s** to `ready` on a warm cache; a cold build fetches includes from GitHub and
-may `pip install` a tool's dependencies, so allow minutes for the first deploy of a network.
+Expect **~20s** to `ready` on a warm cache; a cold build fetches includes from GitHub, so
+allow longer for the first deploy of a network.
 
 ---
 

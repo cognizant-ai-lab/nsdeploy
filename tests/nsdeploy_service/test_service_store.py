@@ -538,15 +538,13 @@ class LatestRunTest(unittest.TestCase):
 
     def test_summary_ignores_a_previous_run_s_tools(self) -> None:
         """The build summary ignores the tools of a previous run."""
-        old: str = ("✅ Hostable tools (will run as local MCP servers): 1\n"
-                    "   • stale_tool  →  x.Y  (MCP /_mcp/0/mcp)\n\n")
-        new: str = ("✅ Hostable tools (will run as local MCP servers): 1\n"
-                    "   • fresh_tool  →  x.Y  (MCP /_mcp/0/mcp)\n\n")
+        old: str = "⚠️  Ignored Python coded tools — NOT supported (1):\n   • stale_tool\n\n"
+        new: str = "⚠️  Ignored Python coded tools — NOT supported (1):\n   • fresh_tool\n\n"
         tmp: str
         with tempfile.TemporaryDirectory() as tmp:
             summary: NetworkSummary = summarize_build(
                 Path(tmp), "net", f"{old}{RUN_SEPARATOR}\n{new}")
-        self.assertEqual(summary.hostable_tools, ["fresh_tool"])
+        self.assertEqual(summary.ignored_python_tools, ["fresh_tool"])
 
 
 class BundleReadinessCase(unittest.TestCase):

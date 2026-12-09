@@ -268,14 +268,13 @@ class LauncherProxyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root: Path = Path(temp)
             handler: Type[BaseHTTPRequestHandler] = make_handler(
-                root, "http://unused", root, [],
-                [f"http://127.0.0.1:{upstream.server_port}/mcp"],
+                root, "http://unused", root, [f"http://127.0.0.1:{upstream.server_port}/mcp"],
             )
             proxy: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), handler)
             proxy_thread: threading.Thread = threading.Thread(target=proxy.serve_forever, daemon=True)
             proxy_thread.start()
             try:
-                url: str = f"http://127.0.0.1:{proxy.server_port}/_mcp/0/mcp"
+                url: str = f"http://127.0.0.1:{proxy.server_port}/ext-mcp/0/mcp"
                 init: http.client.HTTPResponse = self._post(url, {
                     "jsonrpc": "2.0", "id": 1, "method": "initialize",
                     "params": {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -323,7 +322,7 @@ class LauncherProxyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root: Path = Path(temp)
             handler: Type[BaseHTTPRequestHandler] = make_handler(
-                root, "http://unused", root, [], [],
+                root, "http://unused", root, [],
                 f"http://127.0.0.1:{upstream.server_port}/mcp",
             )
             proxy: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -570,7 +569,7 @@ class ByokOnlyTests(unittest.TestCase):
         runtime = Path(temp.name)
         (runtime / "index.js").write_text("// original\n")
         for ts_package, status, location in ((True, 302, "/runtime/ts-package/index.js"), (False, 200, None)):
-            port = self._serve(None, "http://unused", runtime, [], None, None, None, ts_package)
+            port = self._serve(None, "http://unused", runtime, [], None, None, ts_package)
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             conn.request("GET", "/runtime/index.js")
             response = conn.getresponse()
@@ -593,27 +592,24 @@ class ByokOnlyTests(unittest.TestCase):
 
     def test_tool_proxies_do_not_forward_any_credential(self) -> None:
         """
-        Check that the local and external MCP proxies strip every credential header.
+        Check that the external MCP proxy strips every credential header.
         """
-        # The same targets serve both the ext and local proxies.
-        port: int = self._serve(_SessionMcpHandler, "http://unused", Path("."), self._mcp_urls, self._mcp_urls)
+        port: int = self._serve(_SessionMcpHandler, "http://unused", Path("."), self._mcp_urls)
         init: Dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                 "params": {"protocolVersion": "2025-06-18", "capabilities": {},
                                            "clientInfo": {"name": "test", "version": "1"}}}
-        path: str
-        for path in ("/_mcp/0/mcp", "/ext-mcp/0/mcp"):
-            _SessionMcpHandler.authorization = "unset"
-            _SessionMcpHandler.byok_authorization = "unset"
-            _SessionMcpHandler.byok_model = "unset"
-            # pylint: disable-next=protected-access
-            LauncherProxyTests._post(f"http://127.0.0.1:{port}{path}", init, extra_headers={
-                "Authorization": "Bearer visitor-key",
-                BYOK_AUTH_HEADER: "Bearer caller-key",
-                BYOK_MODEL_HEADER: "caller-model",
-            })
-            self.assertEqual(_SessionMcpHandler.authorization, "", path)
-            self.assertEqual(_SessionMcpHandler.byok_authorization, "", path)
-            self.assertEqual(_SessionMcpHandler.byok_model, "", path)
+        _SessionMcpHandler.authorization = "unset"
+        _SessionMcpHandler.byok_authorization = "unset"
+        _SessionMcpHandler.byok_model = "unset"
+        # pylint: disable-next=protected-access
+        LauncherProxyTests._post(f"http://127.0.0.1:{port}/ext-mcp/0/mcp", init, extra_headers={
+            "Authorization": "Bearer visitor-key",
+            BYOK_AUTH_HEADER: "Bearer caller-key",
+            BYOK_MODEL_HEADER: "caller-model",
+        })
+        self.assertEqual(_SessionMcpHandler.authorization, "")
+        self.assertEqual(_SessionMcpHandler.byok_authorization, "")
+        self.assertEqual(_SessionMcpHandler.byok_model, "")
 
     def test_scrubbed_env_removes_provider_credentials_and_keeps_settings(self) -> None:
         """

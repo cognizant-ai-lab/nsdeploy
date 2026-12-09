@@ -7,12 +7,14 @@ as a website** — with **no neuro-san server** and no runtime dependency on neu
 This is a reference implementation for the [wwaw mvp spec](https://github.com/cognizant-ai-labs/agentic-web/tree/main/docs).
 
 This is a standalone project. **No neuro-san-studio checkout is required** — by
-default nsdeploy pulls just the files it needs (`aaosa.hocon`, `toolbox_info.hocon`,
-coded-tool `.py` sources, …) from the public
+default nsdeploy pulls just the files a network includes (`aaosa.hocon`, …) from the public
 [neuro-san-studio](https://github.com/cognizant-ai-lab/neuro-san-studio) GitHub repo
 on demand, caching them under `~/.cache/nsdeploy/`. Files are located by suffix-
-matching the repo's git tree, so the repo's internal layout doesn't matter. Any pip
-dependency a hosted tool imports (e.g. `ddgs`) is auto-installed on demand.
+matching the repo's git tree, so the repo's internal layout doesn't matter.
+
+**Python coded tools are not supported.** A `class` or `toolbox` entry in a network is
+ignored with a warning and dropped from the deployed network; the agents that call it
+run without it.
 
 The browser runs the agents on **neuro-san's own agent loop**, from
 [`@cognizant-ai-lab/neuro-san`](https://github.com/cognizant-ai-lab/neuro-san-ts-package)
@@ -21,9 +23,9 @@ The browser runs the agents on **neuro-san's own agent loop**, from
 runtime in [`nsdeploy/runtime/ts-package/`](nsdeploy/runtime/ts-package), which shares the rest of
 [`nsdeploy/runtime/`](nsdeploy/runtime) with the original runtime (`--use-ts-package false`). See
 [The agent loop](#the-agent-loop). A normal served deployment uses Python for the
-build-time HOCON resolver, the web launcher, and one small MCP server per hostable
-tool. A static bundle uses Python only while building; the resulting webroot has no
-Python or nsDeploy runtime dependency.
+build-time HOCON resolver, the web launcher and the public MCP facade. A static bundle
+uses Python only while building; the resulting webroot has no Python or nsDeploy runtime
+dependency.
 
 ## Install & run
 
@@ -166,7 +168,7 @@ https://agents.example.com/travel/link_demo_travel_agency
 
 The output includes the browser runtime, a browser-native deterministic mock,
 relative page assets, browser-local unresolved links, and optional `_headers` /
-`.htaccess` hosting configuration. Python coded tools are intentionally omitted.
+`.htaccess` hosting configuration.
 External MCP servers are contacted directly and therefore must permit browser CORS.
 Real BYOK calls go directly to the OpenAI-compatible router selected in settings;
 that router must likewise permit browser CORS. The public MCP facade is marked
@@ -480,29 +482,22 @@ additions from the private-steward manifest.
    exactly as neuro-san would resolve them.
 2. **Classify & dependency-check** every entry in `tools`:
    - LLM agents (run in the browser),
-   - `toolbox`/`class` tools resolved against the studio's `toolbox_info.hocon` +
-     `coded_tools/` → **hostable** (can run as MCP) or **missing**,
+   - `toolbox`/`class` tools (Python coded tools), which are **ignored** with a warning,
    - URL tools, classified as either **external MCP servers** or **public agent
      networks**,
    - and it flags **`demo_mode`** agents and **missing includes**.
-3. **Host** each hostable tool as a standalone **FastMCP** streamable-HTTP server
-   (with CORS), exposing its `CodedTool.invoke(args, sly_data)` as an MCP tool whose
-   input schema is built from the tool's JSON-Schema parameters. The launcher picks
-   an available private port for each process, avoiding collisions between sites.
-4. **Rewrite** the resolved network (a copy): each hostable tool reference becomes its
-   stable same-origin `/_mcp/<i>/mcp` URL; each **external MCP** URL becomes a proxy URL
-   (`/ext-mcp/<i>/mcp`) so the browser can call it without CORS; each non-MCP HTTP(S)
-   URL is preserved as a **public agent network**; and missing tools are dropped. This
-   removes any assumption of a local neuro-san server—tools are reached over MCP or
-   by loading a public agent network into the browser.
-5. **Generate** `index.html` + `theme.css` + `site.js` + `agent-manifest.json` +
+3. **Rewrite** the resolved network (a copy): each **external MCP** URL becomes a proxy
+   URL (`/ext-mcp/<i>/mcp`) so the browser can call it without CORS; each non-MCP
+   HTTP(S) URL is preserved as a **public agent network**; and ignored and missing tools
+   are dropped. This removes any assumption of a local neuro-san server—tools are
+   reached over MCP or by loading a public agent network into the browser.
+4. **Generate** `index.html` + `theme.css` + `site.js` + `agent-manifest.json` +
    `<network>.network.json` + `agent-mcp.json` + `theme.json` from the editable site
    source and network. Application-hosted deployments also generate
    `<network>_private_steward.hocon`; static bundles do not.
-6. **Serve** one static origin (site + the browser runtime, with the
+5. **Serve** one static origin (site + the browser runtime, with the
    sandbox-worker CSP), a mock LLM router at `/v1`, a BYOK proxy at `/byok/v1`, and an
-   local-MCP proxy at `/_mcp/<i>/mcp`, an external-MCP proxy at
-   `/ext-mcp/<i>/mcp`, plus the private local MCP server subprocesses. Every site
+   external-MCP proxy at `/ext-mcp/<i>/mcp`. Every site
    also publishes a server-side MCP facade at `/mcp` for legacy private stewards.
    The facade propagates a per-request visited-site trace and bounded public-call
    budget, preventing cyclic public-site links from expanding indefinitely.
@@ -1377,8 +1372,8 @@ The bundled example (`examples/travel_agent_system.hocon`) is a 10-agent AAOSA t
 concierge. Deploying it (tools pulled from `cognizant-ai-lab/neuro-san-studio@main`)
 reports:
 
-- ✅ 4 hostable tools → `ddgs_search`, `web_fetch`, `webpage_rag`,
-  `wikimedia_media_search` — each hosted as an MCP server and callable for real;
+- ⚠️ 4 ignored Python coded tools → `ddgs_search`, `web_fetch`, `webpage_rag`,
+  `wikimedia_media_search` — dropped from the deployed network;
 - 🔌 1 external MCP (`api.you.com`) — kept and reached through a same-origin proxy
   (no browser CORS issue); in testing the remote returned HTTP 403 — i.e. *it* blocks
   anonymous clients, but nsdeploy does attempt the call and surfaces the result;
@@ -1387,15 +1382,10 @@ reports:
 - ℹ️ 1 missing include (`config/llm_config.hocon` is fetched; the resolver still notes
   any include it can't find) — non-fatal (default model).
 
-(Exact counts depend on the repo `--ref`; against an older checkout fewer tools
-resolve. The point is the report tells you precisely what is grounded vs not.)
+(Exact counts depend on the repo `--ref`. The point is the report tells you precisely what is grounded vs not.)
 
 ## Notes / limits
 
 - The opt-in mock router is a deterministic, name-agnostic stand-in (it calls each
   advertised tool once, then summarizes); orchestration quality is only meaningful
   with a real LLM via BYOK. Use `--mock-llm` only for developer demos and tests.
-- Hosting a studio tool imports its `CodedTool` class (a lightweight neuro-san
-  interface) — that's a build/host-time library import, **not** a neuro-san server.
-- One MCP server per hostable tool preserves per-agent tool scoping. Private ports are
-  assigned dynamically and exposed through stable same-origin proxy paths.

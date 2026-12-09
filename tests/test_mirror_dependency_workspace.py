@@ -50,10 +50,6 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
         """It is what pyhocon parses a network against."""
         self.assertEqual(self.workspace.include_base(), self.mirror)
 
-    def test_the_import_root_is_the_mirror(self):
-        """It is what goes on sys.path, and a coded tool sits in a package under it."""
-        self.assertEqual(self.workspace.import_root(), self.mirror)
-
     # --- the listing -------------------------------------------------------
     def test_the_listing_is_asked_for_once_per_workspace(self):
         """Over a network source it is the expensive question."""
@@ -289,20 +285,6 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
         self.assertIsNone(self.workspace.materialize("../escaped.hocon"))
         self.assertFalse(escaped.exists())
 
-    # --- coded tools -------------------------------------------------------
-    def test_a_coded_tool_is_written_inside_an_importable_package(self):
-        """Python imports a module through its package, so the marker is part of the
-        job rather than someone else's."""
-        self.assertTrue(self.workspace.ensure_coded_tool("web_fetch.py"))
-        self.assertTrue((self.mirror / "coded_tools/__init__.py").is_file())
-        self.assertEqual((self.mirror / "coded_tools/web_fetch.py").read_bytes(), b"VALUE = 1\n")
-
-    def test_the_package_marker_is_written_even_when_the_tool_is_absent(self):
-        """An empty coded_tools package is harmless; a module without one is
-        unreachable, and the next tool found would then need the marker anyway."""
-        self.assertFalse(self.workspace.ensure_coded_tool("absent.py"))
-        self.assertTrue((self.mirror / "coded_tools/__init__.py").is_file())
-
     # --- over a real content source ----------------------------------------
     def test_the_workspace_reads_a_local_checkout_through_the_same_seam(self):
         """The workspace is written once over any DependencySource, so a checkout needs
@@ -324,7 +306,6 @@ class TestMirrorDependencyWorkspace(unittest.TestCase):
         self.assertIsNone(workspace.resolve("registries/aaosa.hocon"))
         self.assertIsNone(workspace.read_text("registries/aaosa.hocon"))
         self.assertIsNone(workspace.materialize("registries/aaosa.hocon"))
-        self.assertFalse(workspace.ensure_coded_tool("web_fetch.py"))
 
 
 if __name__ == "__main__":
