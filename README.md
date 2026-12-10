@@ -202,20 +202,20 @@ an interactive town map. Start the complete demo from the repository root:
 ./cailville/launch_all.sh
 ```
 
-For real private-steward execution, use the same OpenAI key already used by the
-private Neuro-SAN server, or set the steward-specific variables explicitly:
+The launcher starts the public sites only. It does not run the private stewards;
+run them in your own Neuro-SAN server, as described below. That server needs the
+steward variables in its environment:
 
 ```bash
 export NSDEPLOY_STEWARD_BYOK_API_KEY="your-key"
 export NSDEPLOY_STEWARD_BYOK_MODEL="gpt-4o"
 export NSDEPLOY_STEWARD_LLM_UPSTREAM="https://api.openai.com/v1"
-./cailville/launch_all.sh
 ```
 
-The launcher does not install that key in any public site. The private steward uses
-it locally while running downloaded, code-free public network definitions; the key
-is never sent to the sites that publish those definitions. MCP facades remain a
-compatibility fallback for older sites.
+No public site receives that key. The private steward uses it locally while running
+downloaded, code-free public network definitions; the key is never sent to the sites
+that publish those definitions. MCP facades remain a compatibility fallback for older
+sites.
 
 To verify the complete path, select
 `deneman_place/deneman_place_private_steward` in nsFlow and submit:
@@ -244,17 +244,10 @@ Public bundles are written under `.nsdeploy/cailville/`, and the generated priva
 steward manifest is `.nsdeploy/cailville/manifest.hocon`. Its entries are relative
 to the manifest directory, for example
 `harbor_guide/harbor_guide_private_steward.hocon`, so the manifest remains readable
-and portable with the bundle directory. To run those stewards in a standard
-Neuro-SAN server, set `AGENT_MANIFEST_FILE` to that manifest.
-`launch_all.sh` also starts the private Neuro-SAN studio from
-`../neuro-san-studio`, a neuro-san-studio project next to this checkout (using
-the `neuro-san-studio` package installed in its virtualenv), points its
-`AGENT_MANIFEST_FILE` at this generated manifest, and opens nsFlow on port `4174`.
-It waits for both the Neuro-SAN HTTP server and nsFlow to be ready before opening
-the demo, avoiding an initial concierge connection race.
-Override the private project or ports with `NSDEPLOY_PRIVATE_STUDIO_DIR`,
-`NSDEPLOY_PRIVATE_STUDIO_HTTP_PORT`, `NSDEPLOY_PRIVATE_STUDIO_GRPC_PORT`, and
-`NSDEPLOY_PRIVATE_STUDIO_NSFLOW_PORT`.
+and portable with the bundle directory. To run those stewards, start a standard
+Neuro-SAN server with `AGENT_MANIFEST_FILE` set to that manifest, this checkout on
+`PYTHONPATH` and in `AGENT_TOOL_PATH` (the stewards use `nsdeploy.steward`), and the
+steward variables above. The map's private steward badges open nsFlow on port `4174`.
 
 The existing Cailville port mode is also the default. To expose every public site
 through one local gateway port instead, enable subdomain routing explicitly:
@@ -337,15 +330,16 @@ integer USD cents. Offers expire 15 minutes after negotiation.
 
 #### Manual check before pushing
 
-1. Launch Cailville normally, with its existing private studio and model credentials:
+1. Launch Cailville, then start your Neuro-SAN server and nsFlow (port `4174`) on the
+   generated steward manifest with its model credentials:
 
    ```bash
    NSDEPLOY_THEME=0 ./cailville/launch_all.sh
    ```
 
-   The launcher opens the map and starts nsFlow. `NSDEPLOY_THEME=0` preserves the
-   editable themes and skips paid theme generation. The private studio uses its
-   configured model credentials; booking adapters do not use or forward LLM keys.
+   The launcher opens the map. `NSDEPLOY_THEME=0` preserves the editable themes and
+   skips paid theme generation. The Neuro-SAN server uses its configured model
+   credentials; booking adapters do not use or forward LLM keys.
 2. On [`cailville/cailville.html`](cailville/cailville.html), enable **Private
    stewards**. Click the private steward badge beside **Butterpink Family**. It
    opens nsFlow with `butterpink_family/butterpink_family_private_steward` selected.
@@ -398,10 +392,10 @@ resolver, theme, launcher and browser-runtime regressions remain in the full sui
 The scripted model lives only in tests. Normal nsFlow uses the configured private LLM.
 The chat integration was also exercised in nsFlow 0.6.17 with Neuro-SAN 0.6.92,
 using a temporary scripted-model setting and the real private tool, arbiter and Inn.
-A live-model manual check still requires the private studio's model credentials.
+A live-model manual check still requires the steward server's model credentials.
 
 The launcher provisions an owner-only local credential file at
-`.nsdeploy/cailville/.commerce/steward.key`, shared by the arbiter and private studio.
+`.nsdeploy/cailville/.commerce/steward.key`, shared by the arbiter and the steward server.
 It also stores the ledger at `.nsdeploy/cailville/.commerce/commerce_arbiter.sqlite`.
 Both are outside public site directories. Runtime credentials and per-chat session
 capabilities are never model arguments, tool responses or seller messages. The

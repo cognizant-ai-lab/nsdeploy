@@ -64,7 +64,7 @@ def credential_path() -> Path:
 
 
 def provision_key(path: str | Path) -> str:
-    """Shared only by the trusted local arbiter and private studio processes."""
+    """Shared only by the trusted local arbiter and private steward server processes."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
