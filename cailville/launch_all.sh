@@ -50,7 +50,7 @@ else
 fi
 
 cd "$PROJECT_DIR"
-# Shared only by the local arbiter and the private steward host; never a model credential.
+# Authorizes the local arbiter's private actions; never a model credential.
 export NSDEPLOY_COMMERCE_KEY_FILE="${NSDEPLOY_COMMERCE_KEY_FILE:-$PROJECT_DIR/.nsdeploy/cailville/.commerce/steward.key}"
 sites=()
 ports=()

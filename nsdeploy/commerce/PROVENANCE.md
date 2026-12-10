@@ -7,8 +7,6 @@ The upstream license and notice are included as `LICENSE.txt` and `UPSTREAM_NOTI
 nsdeploy supplies its own `catalog.py`: a single Cailville / Seabreeze Inn fixture,
 with stricter one-night, two-adult scope validation. `service.py` provides the
 authenticated private-runtime HTTP boundary and a remote seller adapter.
-`steward.py` and `middleware.py` integrate the generated Butterpink private network
-with nsFlow chat, including a fresh-human-confirmation boundary. The upstream Neuro-SAN
-graphs, web server, middleware, and replay model are not copied or executed.
+The upstream Neuro-SAN graphs, web server, middleware, and replay model are not copied or executed.
 The same upstream capability checks, sealed-bid mechanism, immutable mandates,
 offer records, hold expiry, and atomic simulated settlement execute here.
