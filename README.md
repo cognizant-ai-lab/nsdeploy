@@ -202,20 +202,20 @@ an interactive town map. Start the complete demo from the repository root:
 ./cailville/launch_all.sh
 ```
 
-For real private-steward execution, use the same OpenAI key already used by the
-private Neuro-SAN server, or set the steward-specific variables explicitly:
+The launcher starts the public sites only. It does not run the private stewards;
+run them in your own Neuro-SAN server, as described below. That server needs the
+steward variables in its environment:
 
 ```bash
 export NSDEPLOY_STEWARD_BYOK_API_KEY="your-key"
 export NSDEPLOY_STEWARD_BYOK_MODEL="gpt-4o"
 export NSDEPLOY_STEWARD_LLM_UPSTREAM="https://api.openai.com/v1"
-./cailville/launch_all.sh
 ```
 
-The launcher does not install that key in any public site. The private steward uses
-it locally while running downloaded, code-free public network definitions; the key
-is never sent to the sites that publish those definitions. MCP facades remain a
-compatibility fallback for older sites.
+No public site receives that key. The private steward uses it locally while running
+downloaded, code-free public network definitions; the key is never sent to the sites
+that publish those definitions. MCP facades remain a compatibility fallback for older
+sites.
 
 To verify the complete path, select
 `deneman_place/deneman_place_private_steward` in nsFlow and submit:
@@ -244,17 +244,10 @@ Public bundles are written under `.nsdeploy/cailville/`, and the generated priva
 steward manifest is `.nsdeploy/cailville/manifest.hocon`. Its entries are relative
 to the manifest directory, for example
 `harbor_guide/harbor_guide_private_steward.hocon`, so the manifest remains readable
-and portable with the bundle directory. To run those stewards in a standard
-Neuro-SAN server, set `AGENT_MANIFEST_FILE` to that manifest.
-`launch_all.sh` also starts the private Neuro-SAN studio from
-`../neuro-san-studio`, a neuro-san-studio project next to this checkout (using
-the `neuro-san-studio` package installed in its virtualenv), points its
-`AGENT_MANIFEST_FILE` at this generated manifest, and opens nsFlow on port `4174`.
-It waits for both the Neuro-SAN HTTP server and nsFlow to be ready before opening
-the demo, avoiding an initial concierge connection race.
-Override the private project or ports with `NSDEPLOY_PRIVATE_STUDIO_DIR`,
-`NSDEPLOY_PRIVATE_STUDIO_HTTP_PORT`, `NSDEPLOY_PRIVATE_STUDIO_GRPC_PORT`, and
-`NSDEPLOY_PRIVATE_STUDIO_NSFLOW_PORT`.
+and portable with the bundle directory. To run those stewards, start a standard
+Neuro-SAN server with `AGENT_MANIFEST_FILE` set to that manifest, this checkout on
+`PYTHONPATH` and in `AGENT_TOOL_PATH` (the stewards use `nsdeploy.steward`), and the
+steward variables above. The map's private steward badges open nsFlow on port `4174`.
 
 The existing Cailville port mode is also the default. To expose every public site
 through one local gateway port instead, enable subdomain routing explicitly:
@@ -303,84 +296,31 @@ Stop the complete demo from another terminal:
 ./cailville/stop_all.sh
 ```
 
-### Book through Butterpink's private steward in nsFlow
+### Cailville Commerce Arbiter
 
 The Cailville map includes **Cailville Commerce Arbiter**, connected to **Seabreeze
-Inn** and **Butterpink Family**. Booking takes place in the existing private
-steward conversation in **nsFlow**, reached through the map's **Private stewards**
-toggle. There is no separate commerce page, form, pairing code or checkout.
-
-Ask Butterpink's private steward to book a night at the Inn for a stated USD maximum.
-It collects any missing date or budget, creates a fixed mandate at the public
-arbiter, and engages the Inn's coded seller adapter over HTTP. The Inn receives
-stay details and a scoped seller capability, never the raw private ceiling. The
-arbiter receives the sealed policy bid and computes the binding offer. The steward
-presents that offer in chat; a subsequent **Confirm booking** reply approves the
-exact offer and returns a simulated receipt in the same conversation.
+Inn** and **Butterpink Family**. The arbiter runs a server-only commerce API: a
+client creates a fixed mandate with a stated USD maximum, the arbiter engages the
+Inn's coded seller adapter over HTTP and computes the binding offer, and an
+approval of that exact offer returns a simulated receipt. The Inn receives stay
+details and a scoped seller capability, never the raw private ceiling. There is no
+commerce page, form, pairing code or checkout. nsdeploy does not include a private
+client for this API.
 
 The implementation uses the actual SQLite arbiter from
 [babakatwork/agent-commerce-demo](https://github.com/babakatwork/agent-commerce-demo),
 pinned to commit `47fe668ff19c23cf1294685ef122d8ca9fad63e1`. Its engine is vendored
 unchanged with the Apache license and notice; see
 [`PROVENANCE.md`](nsdeploy/commerce/PROVENANCE.md). nsdeploy supplies the fixture
-catalogue, HTTP adapters, private coded tool and chat middleware. The negotiation
-and ledger are coded execution; the private LLM interprets the request and calls
-tools. Public sites retain their usual chat, discovery and MCP functionality.
+catalogue and HTTP adapters. The negotiation and ledger are coded execution. Public
+sites retain their usual chat, discovery and MCP functionality.
 
 The fixture is **one night for two adults** with parking, Wi-Fi, one local activity,
 taxes and fees. It excludes meals and travel to Cailville. Catalogue price:
 **$525**. A **$500** ceiling produces **$477.50** under equal-weight Nash bargaining;
 **$450** produces **NO_AGREEMENT**. Other dates must be today or later. Other stay
-lengths or party sizes require a different catalogue fixture; the steward should
-explain that scope instead of silently changing the request. All amounts are
+lengths or party sizes require a different catalogue fixture. All amounts are
 integer USD cents. Offers expire 15 minutes after negotiation.
-
-#### Manual check before pushing
-
-1. Launch Cailville normally, with its existing private studio and model credentials:
-
-   ```bash
-   NSDEPLOY_THEME=0 ./cailville/launch_all.sh
-   ```
-
-   The launcher opens the map and starts nsFlow. `NSDEPLOY_THEME=0` preserves the
-   editable themes and skips paid theme generation. The private studio uses its
-   configured model credentials; booking adapters do not use or forward LLM keys.
-2. On [`cailville/cailville.html`](cailville/cailville.html), enable **Private
-   stewards**. Click the private steward badge beside **Butterpink Family**. It
-   opens nsFlow with `butterpink_family/butterpink_family_private_steward` selected.
-   The equivalent direct link is
-   [Butterpink private steward](http://127.0.0.1:4174/?network=butterpink_family%2Fbutterpink_family_private_steward).
-3. Start a new chat and ask:
-
-   ```text
-   Book a night at Seabreeze Inn for two adults on 2026-12-15 for no more than $500.
-   ```
-
-   Use a future date if this example date has passed. You can instead start with
-   “Book a night at the Inn for under $500”; the steward should ask for the date.
-   Expect an arbiter-issued **$477.50** offer, the correct dates and inclusions,
-   cancellation terms, and an invitation to confirm. Nothing is held or spent yet.
-4. Reply **Confirm booking** in that chat. Expect a **SIM-...** receipt, **$477.50**
-   paid in the simulation and the same dates. Ask “What is my booking status?”:
-   the same receipt should return. Repeating confirmation must not charge twice.
-5. In a new chat, repeat with **$450**. Expect no agreement and no booking. Try a
-   **$500** offer followed by **Cancel the offer**. Ask for status: it should be
-   cancelled with zero spent. Changing the budget or date on an active offer
-   requires cancelling it first. An offer older than 15 minutes cannot be approved.
-6. Verify other private-steward requests, public-site chat, map filters and links
-   still behave normally. The arbiter and Inn public pages explain the mechanism;
-   they have no commerce banner or checkout. `/commerce` returns 404.
-
-The private graph keeps its booking context between nsFlow turns through a single
-opaque SlyData handle. The private middleware reads the new human message, records
-the user's dollar ceiling, and only permits approval of an offer already presented
-in an earlier turn. A model-supplied approval flag or a request to settle during the
-initial negotiation cannot bypass this. Canonical offers, status and receipts are
-rendered from coded results, rather than model-invented prices or confirmations.
-For predictable confirmation use **Confirm booking**; ambiguous replies do not
-approve a purchase. Ordinary public MCP gateway calls remain available to this
-steward, and other generated stewards are unchanged.
 
 #### Verification and deployment state
 
@@ -389,41 +329,30 @@ python -m unittest discover -s tests -v
 npm test
 ```
 
-The commerce tests execute real private Neuro-SAN graphs with a scripted test
-model and real local HTTP calls through the arbiter and Inn. They test natural
-booking requests, follow-up confirmation and status, missing details, no agreement,
-cancellation, premature or negated approval, a lowered budget, credential/session
-isolation, forged offers, expiry, inventory failure, retries and persistence. Existing BYOK, MCP, linking,
-resolver, theme, launcher and browser-runtime regressions remain in the full suites.
-The scripted model lives only in tests. Normal nsFlow uses the configured private LLM.
-The chat integration was also exercised in nsFlow 0.6.17 with Neuro-SAN 0.6.92,
-using a temporary scripted-model setting and the real private tool, arbiter and Inn.
-A live-model manual check still requires the private studio's model credentials.
+The commerce tests make real local HTTP calls through the arbiter and Inn. They test
+negotiation, approval and receipts, no agreement, cancellation, credential/session
+isolation, forged offers, expiry, inventory failure, retries and persistence.
+Existing BYOK, MCP, linking, resolver, theme, launcher and browser-runtime
+regressions remain in the full suites.
 
 The launcher provisions an owner-only local credential file at
-`.nsdeploy/cailville/.commerce/steward.key`, shared by the arbiter and private studio.
+`.nsdeploy/cailville/.commerce/steward.key` for the arbiter's private actions.
 It also stores the ledger at `.nsdeploy/cailville/.commerce/commerce_arbiter.sqlite`.
-Both are outside public site directories. Runtime credentials and per-chat session
-capabilities are never model arguments, tool responses or seller messages. The
-arbiter API rejects browser-origin writes and unauthenticated private actions.
-Public seller callbacks require separate scoped engine capabilities.
+Both are outside public site directories. The arbiter API rejects browser-origin
+writes and private actions without that credential. Public seller callbacks require
+separate scoped engine capabilities.
 
-`NSDEPLOY_COMMERCE_KEY_FILE` overrides the shared credential file; set the same
-protected file for the arbiter and private runtime. `NSDEPLOY_COMMERCE_ARBITER_URL`
-sets the private runtime's arbiter origin (default `http://127.0.0.1:8105`). The tool
-honors `NSDEPLOY_STEWARD_DENY_ORIGINS`. Models cannot choose these settings. Existing
-subdomain routing works through the same internal backend; update the HOCON
+`NSDEPLOY_COMMERCE_KEY_FILE` overrides the credential file. Existing subdomain
+routing works through the same internal backend; update the HOCON
 `commerce.seller_backend` and `commerce.arbiter_backend` if backend ports move.
 
 This is a trusted-host simulation: no real room reservation or money transfer,
-refund API, production identity provider, or distributed private-session store.
-Keep nsFlow and its SlyData private. The private runtime holds booking bindings in
-memory for 24 hours; restarting it requires a new chat. The arbiter ledger persists,
-but this example does not recover old chat bindings after a private-runtime restart.
-The audit is an application event log, not tamper-proof evidence. Raw ceilings and
-floors are withheld from the opposing party, although prices can reveal information
-by inference. The old standalone checkout has been retired; its historical ledger
-rows, if any, are preserved but its browser sessions no longer authorize actions.
+refund API, production identity provider, or distributed session store. The
+arbiter ledger persists. The audit is an application event log, not tamper-proof
+evidence. Raw ceilings and floors are withheld from the opposing party, although
+prices can reveal information by inference. The old standalone checkout has been
+retired; its historical ledger rows, if any, are preserved but its browser sessions
+no longer authorize actions.
 
 ### Add a public site to Cailville
 

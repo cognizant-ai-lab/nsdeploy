@@ -1,5 +1,4 @@
 {
-    private_commerce { steward = "butterpink_family" }
 # Importing content from other HOCON files
 # The include keyword must be unquoted and followed by a quoted URL or file path.
 # File paths should be absolute or relative to the script's working directory, not the HOCON file location.

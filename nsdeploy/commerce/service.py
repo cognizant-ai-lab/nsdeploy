@@ -1,4 +1,4 @@
-"""Server-to-server commerce for private stewards and the public Seabreeze site.
+"""Server-to-server commerce for the arbiter and the public Seabreeze site.
 
 The upstream arbiter remains the sole authority. There is no checkout UI or
 browser session API. Private-runtime credentials never enter model arguments.
@@ -53,18 +53,8 @@ def origin(url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
-def credential_path() -> Path:
-    """
-    Return the path of the private steward credential file.
-
-    :return: The credential path, from NSDEPLOY_COMMERCE_KEY_FILE or the default location.
-    """
-    return Path(os.environ.get("NSDEPLOY_COMMERCE_KEY_FILE", str(
-        Path(__file__).resolve().parents[2] / ".nsdeploy/cailville/.commerce/steward.key")))
-
-
 def provision_key(path: str | Path) -> str:
-    """Shared only by the trusted local arbiter and private studio processes."""
+    """Shared only by the trusted local arbiter and the clients of its private actions."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
@@ -276,8 +266,7 @@ class CommerceSite:  # pylint: disable=too-many-instance-attributes; site config
                                                  "catalog": public_catalog(PROVIDER, default_trip())})
             allowed: Set[str] = {"negotiate", "status", "approve", "cancel", "seller-bid", "provider-bid"}
             if not operation or operation not in allowed:
-                return self._json(handler, 404,
-                                  {"error": "No commerce web interface. Use your private steward in nsFlow."})
+                return self._json(handler, 404, {"error": "No commerce web interface."})
             if handler.command != "POST":
                 return self._json(handler, 405, {"error": "Method not allowed."})
             if handler.headers.get("Origin") is not None:

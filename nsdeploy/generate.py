@@ -29,7 +29,6 @@ from urllib.parse import urlsplit
 
 from nsdeploy.byok import BYOK_AUTH_HEADER
 from nsdeploy.byok import BYOK_MODEL_HEADER
-from nsdeploy.commerce.steward import add_to_private_network
 from nsdeploy.form_actions import action_discovery_config
 from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.site_source import DEFAULT_SITE_JS
@@ -366,8 +365,6 @@ The site URL is checked against the local deny policy; MCP is a legacy fallback.
         ),
         json.dumps(gateway_parameters, indent=8),
     )
-    if (plan.config.get("private_commerce") or {}).get("steward") == "butterpink_family":
-        result = json.dumps(add_to_private_network(json.loads(result)), indent=2) + "\n"
     return result
 
 
