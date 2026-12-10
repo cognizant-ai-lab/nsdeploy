@@ -10,8 +10,19 @@ import type { Answers, Run, TraceEvent } from "./types";
 /** A Run while it is being filled in. */
 type RunBuilder = { -readonly [K in keyof Run]: Run[K] extends readonly (infer T)[] ? T[] : Run[K] };
 
-/** Whether an error is the MCP client's optional stream GET, which the sites don't offer. */
-const expected = (error: string): boolean => /405 GET .*\/(ext-)?mcp/.test(error) || error.includes("status of 405");
+/**
+ * Whether a URL is the page asking a router on another host whether it's a published
+ * nsdeploy mock. Real providers answer 404, which is expected.
+ */
+const isMockProbe = (url: string): boolean =>
+  url.endsWith("/agent-manifest.json") && URL.canParse(url) && new URL(url).hostname !== "127.0.0.1";
+
+/**
+ * Whether an error is expected: the MCP client's optional stream GET, which the sites
+ * don't offer, or a mock probe of another host.
+ */
+const expected = (error: string): boolean =>
+  /405 GET .*\/(ext-)?mcp/.test(error) || error.includes("status of 405") || isMockProbe(error.split(" ").pop() || "");
 
 /** The page's execution trace. */
 const readTrace = (page: Page): Promise<TraceEvent[]> =>
@@ -68,6 +79,7 @@ export const runPage = async (browser: Browser, port: string, answers: Answers, 
   if (answers.agentLimit != null) {
     await page.addInitScript((limit) => { (window as any).__nsdeployMaxAgentCalls = limit; }, answers.agentLimit);
   }
+  if (answers.prepare) await answers.prepare(page);
   const run: RunBuilder = {
     seconds: 0, events: [], errors: [], links: [], approvals: 0, declines: 0, finished: false, routerRequests: 0, mcpRequests: 0,
     outsideMcpRequests: 0, statusTexts: [], statusLeft: false, steered: false, steeringMessages: 0, steeredRequests: 0,
@@ -106,7 +118,8 @@ export const runPage = async (browser: Browser, port: string, answers: Answers, 
   page.on("pageerror", (error) => run.errors.push(String(error)));
   page.on("console", (message) => {
     // A visible browser also asks for /favicon.ico, which the sites don't have.
-    if (message.type() === "error" && !message.location().url.endsWith("/favicon.ico")) {
+    const from = message.location().url;
+    if (message.type() === "error" && !from.endsWith("/favicon.ico") && !isMockProbe(from)) {
       run.errors.push("console: " + message.text());
     }
   });
