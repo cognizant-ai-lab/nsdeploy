@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "id": "book_room",
+      "enabled": true,
+      "method": "POST",
+      "url": "https://agents.example.test/api/book"
+    },
+    {
+      "id": "cancel_room",
+      "enabled": false,
+      "method": "POST",
+      "url": "https://agents.example.test/api/cancel"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+/golden/agent-manifest.json
+  Access-Control-Allow-Origin: *
+/golden/golden_full.network.json
+  Access-Control-Allow-Origin: *
+/golden/links.json
+  Access-Control-Allow-Origin: *
+/golden/agent-mcp.json
+  Access-Control-Allow-Origin: *
+/golden/.well-known/nsdeploy.json
+  Access-Control-Allow-Origin: *
+/golden/.well-known/nsdeploy-agent.json
+  Access-Control-Allow-Origin: *
+/golden/runtime/sandbox-worker.js
+  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'

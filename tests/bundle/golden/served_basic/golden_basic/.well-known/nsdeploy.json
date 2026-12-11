@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "golden_basic",
+      "front_man": "front",
+      "aliases": [
+        "golden_basic",
+        "front"
+      ],
+      "url": "http://127.0.0.1:8080/golden_basic"
+    }
+  ],
+  "imports": [],
+  "site": "http://127.0.0.1:8080",
+  "links_endpoint": "/_nsdeploy/links"
+}

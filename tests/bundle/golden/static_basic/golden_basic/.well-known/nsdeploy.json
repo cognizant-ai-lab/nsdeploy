@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "golden_basic",
+      "front_man": "front",
+      "aliases": [
+        "golden_basic",
+        "front"
+      ],
+      "url": "golden_basic"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
