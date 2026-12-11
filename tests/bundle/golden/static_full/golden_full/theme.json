@@ -1,0 +1,40 @@
+{
+  "brand": "Golden Travel",
+  "icon": "\ud83e\udded",
+  "tagline": "Trips planned by agents.",
+  "hero": "Tell us where you want to go.",
+  "font": "Georgia, serif",
+  "radius": 12,
+  "colors": {
+    "primary": "#7c3aed",
+    "accent": "#db2777",
+    "bg": "#eef7ff",
+    "bg_tint": "#d8f1ff",
+    "fg": "#0f2a43",
+    "muted": "#5b7a97",
+    "border": "#cfe6fb",
+    "msgbg": "#e0f2fe",
+    "panelbg": "#f7fcff"
+  },
+  "welcome": {
+    "widget": {
+      "title": "Trip",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "title": "City"
+          }
+        },
+        "required": [
+          "city"
+        ]
+      },
+      "submitLabel": "Plan"
+    },
+    "message": "Where to?"
+  },
+  "style": ".golden-hero{font-weight:700}",
+  "body": "<div class=\"golden-hero\">Golden Travel</div><div id=\"app\" data-ns-layout=\"composed\"><div data-ns-slot=\"header\"></div><main data-ns-slot=\"chat\"></main><aside data-ns-slot=\"agents\"></aside><div data-ns-slot=\"settings\"></div></div>"
+}

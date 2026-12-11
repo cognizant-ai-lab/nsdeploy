@@ -1,0 +1,35 @@
+{
+  "metadata": {
+    "description": "Basic golden network.",
+    "sample_queries": [
+      "What is open today?"
+    ]
+  },
+  "tools": [
+    {
+      "name": "front",
+      "function": {
+        "description": "Answers questions about the golden town."
+      },
+      "instructions": "Answer questions about the golden town.",
+      "tools": [
+        "helper"
+      ]
+    },
+    {
+      "name": "helper",
+      "function": {
+        "description": "Looks up town facts."
+      },
+      "instructions": "Look up town facts."
+    }
+  ],
+  "link_slots": {},
+  "link_labels": {},
+  "deployment": {
+    "mode": "static",
+    "omitted_python_tools": [],
+    "external_mcp_transport": "direct-cors",
+    "link_persistence": "browser-local"
+  }
+}
