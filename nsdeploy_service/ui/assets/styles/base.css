@@ -13,7 +13,7 @@ html {
 /* One restrained glow over a fine dot grid, anchored to the viewport so it never
    appears to slide out from behind the panels above it — the same restrained
    "engineered, not tinted" texture the deployed agent-network sites use (see
-   nsdeploy/generate.py::_theme_css), so the console and the sites it produces read
+   nsdeploy/bundle/theme_css.py), so the console and the sites it produces read
    as one family instead of two unrelated products. ~6% ink and a single soft accent
    wash: enough to feel considered, never enough to compete with content sitting on
    top of it. The map view supplies its own full-bleed artwork over this, so it is

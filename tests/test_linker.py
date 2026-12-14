@@ -5,11 +5,11 @@ from pathlib import Path
 from typing import Any
 from typing import Dict
 
+from nsdeploy.bundle.manifest_builder import ManifestBuilder
+from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.generate import build_manifest
 from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.generate import generate_site
-from nsdeploy.generate import rewrite_config
 from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import NetworkDescription
@@ -47,7 +47,7 @@ class LinkerTests(unittest.TestCase):
         self.assertEqual(plan.missing_tools, [])
         self.assertEqual(plan.link_slots, {"airline_reservations": ["travel_concierge"]})
 
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://127.0.0.1:8091", cruse=False)
         self.assertEqual(deployed["tools"][0]["tools"], ["airline_reservations"])
         self.assertIn("airline_reservations", deployed["link_slots"])
 
@@ -62,7 +62,7 @@ class LinkerTests(unittest.TestCase):
             }],
         }
         plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://127.0.0.1:8091", cruse=False)
         self.assertEqual(
             deployed["tools"][0]["tools"],
             ["http://127.0.0.1:8092/link_demo_airline"],
@@ -83,11 +83,11 @@ class LinkerTests(unittest.TestCase):
 
         self.assertEqual(plan.external_networks, [remote])
         self.assertEqual(plan.external_mcps, [])
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8094", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://127.0.0.1:8094", cruse=False)
         self.assertEqual(deployed["tools"][0]["tools"], [remote])
 
-        manifest: Dict[str, Any] = build_manifest(
-            plan, deployed,
+        manifest: Dict[str, Any] = ManifestBuilder.build(
+            plan,
             "http://127.0.0.1:8094/v1",
             "http://127.0.0.1:8094/byok/v1",
             "http://127.0.0.1:8094",
@@ -105,9 +105,8 @@ class LinkerTests(unittest.TestCase):
             config={"tools": [{"name": "front", "instructions": "Help."}]},
             front_man="front",
         )
-        config: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
-        manifest: Dict[str, Any] = build_manifest(
-            plan, config,
+        manifest: Dict[str, Any] = ManifestBuilder.build(
+            plan,
             "http://127.0.0.1:8091/v1",
             "http://127.0.0.1:8091/byok/v1",
             "http://127.0.0.1:8091",
@@ -151,7 +150,7 @@ class LinkerTests(unittest.TestCase):
         self.assertEqual(len(logs.output), 2)
         self.assertIn("private_search (class search.Search)", logs.output[0])
         self.assertIn("web (toolbox web_fetch)", logs.output[1])
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://127.0.0.1:8091", cruse=False)
         self.assertEqual([item["name"] for item in deployed["tools"]], ["front", "helper"])
         self.assertEqual(deployed["tools"][0]["tools"], ["helper"])
 
@@ -172,7 +171,7 @@ class LinkerTests(unittest.TestCase):
             ],
         }
         plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://127.0.0.1:8091", cruse=False)
 
         self.assertEqual(plan.demo_link_fallbacks, ["link_demo_airline"])
         self.assertEqual(plan.replaced_agents, [])
@@ -198,7 +197,7 @@ class LinkerTests(unittest.TestCase):
             ],
         }
         plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://127.0.0.1:8091", cruse=False)
 
         self.assertEqual(plan.replaced_agents, ["link_demo_airline"])
         self.assertEqual([item["name"] for item in deployed["tools"]], ["travel_concierge"])
@@ -249,9 +248,9 @@ class LinkerTests(unittest.TestCase):
             front_man="front", ignored_python_tools=["search"],
         )
         site: str = "http://127.0.0.1:8091"
-        config: Dict[str, Any] = rewrite_config(plan, site, cruse=False)
+        config: Dict[str, Any] = NetworkConfigBuilder.build(plan, site, cruse=False)
         self.assertEqual(config["tools"][0]["tools"], [])
-        manifest: Dict[str, Any] = build_manifest(plan, config, f"{site}/v1", f"{site}/byok/v1", site, ThemeSpec())
+        manifest: Dict[str, Any] = ManifestBuilder.build(plan, f"{site}/v1", f"{site}/byok/v1", site, ThemeSpec())
         self.assertNotIn(site, manifest["allowed_peers"])
         self.assertEqual(manifest["peer_policy"]["mode"], "open")
         self.assertEqual(manifest["agent_mcp"]["endpoint"], f"{site}/mcp")

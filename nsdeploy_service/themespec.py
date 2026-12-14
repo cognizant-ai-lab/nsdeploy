@@ -41,11 +41,11 @@ from nsdeploy.theme import DEFAULT_COLORS
 from nsdeploy.theme import DEFAULT_FONT
 from nsdeploy.theme import ThemeSpec
 
-# --- the two nsdeploy internals this module depends on ------------------------
-# Private names, imported deliberately and only here, so that editing a theme
-# never means keeping a second copy of nsdeploy's own rules:
+# --- the nsdeploy code this module depends on --------------------------------
+# Imported deliberately, so that editing a theme never means keeping a second
+# copy of nsdeploy's own rules:
 #
-#   _theme_css   assembles the root custom properties AND the layout guards. A
+#   ThemeCss     assembles the root custom properties AND the layout guards. A
 #                restyle has to write byte-identical output to a build, and the
 #                guards are ~30 lines that would silently drift in a copy.
 #   _COLOR_RE    is the colour syntax ThemeSpec.coerce accepts. Re-declaring it
@@ -55,7 +55,7 @@ from nsdeploy.theme import ThemeSpec
 # nsdeploy is a vendored library and is left unmodified, so this is the seam
 # instead. If either name is renamed upstream the failure is an ImportError at
 # start-up — loud, immediate, and cheaper than a merge conflict every upgrade.
-from nsdeploy.generate import _theme_css as theme_css  # noqa: PLC2701
+from nsdeploy.bundle.theme_css import ThemeCss
 from nsdeploy.theme import _COLOR_RE  # noqa: PLC2701
 
 
@@ -165,7 +165,7 @@ def apply_tokens(work_dir: Path, tokens: Dict[str, Any]) -> Tuple[ThemeSpec, boo
     # Regenerated from what the bundle is actually serving, so the stylesheet
     # keeps matching the markup in its index.html — only the tokens move.
     serving: ThemeSpec = _merge(built, tokens)
-    (out_dir / "theme.css").write_text(theme_css(serving), encoding="utf-8")
+    (out_dir / "theme.css").write_text(ThemeCss.build(serving), encoding="utf-8")
     _write_json(out_dir / "theme.json", serving.to_dict())
     _patch_manifest(out_dir / "agent-manifest.json", serving)
     return spec, True
@@ -207,8 +207,8 @@ def _patch_manifest(path: Path, spec: ThemeSpec) -> None:
 
     The deployed UI takes its header from `brand`, its subtitle from the
     network's `description`, its user-bubble hue from `theme.primary`, and a
-    welcome form's greeting from `welcome.message` — see generate.py's manifest
-    builder. Empty text is "unset", not "blank it": the build derives a brand
+    welcome form's greeting from `welcome.message` — see
+    nsdeploy/bundle/manifest_builder.py. Empty text is "unset", not "blank it": the build derives a brand
     from the network name and a description from the agent's own when the theme
     has none, and neither of those is knowable from here, so leaving the
     existing value alone is the only non-destructive reading.
