@@ -1,0 +1,61 @@
+{
+  "llm_config": {"model_name": "gpt-4o"},
+  "max_execution_seconds": 3600,
+  "metadata": {
+  "description": "Private steward for golden_basic. Basic golden network.",
+  "steward_kind": "private",
+  "public_network": "golden_basic",
+  "public_site": "http://127.0.0.1:8080",
+  "public_execution": {
+    "mode": "fetch-and-run",
+    "manifest": "http://127.0.0.1:8080/agent-manifest.json",
+    "mcp_fallback": "http://127.0.0.1:8080/mcp"
+  },
+  "public_sites": {
+    "golden_basic": "http://127.0.0.1:8080/golden_basic"
+  },
+  "private_web_policy": {
+    "mode": "open",
+    "denied_origins": [],
+    "denied_networks": [],
+    "note": "Open web reachability. Set NSDEPLOY_STEWARD_DENY_ORIGINS for local policy."
+  }
+},
+  "tools": [
+    {
+      "name": "private_steward",
+      "function": {
+        "description": "Represent the site operator in the public agent web. Delegate public-site work through the MCP gateway."
+      },
+      "instructions": "You are the private steward for the operator of the public network. You may fetch and run any public agent network by URL through public_agent_mcp_gateway. For known sites, use the exact URL in this directory:\n- golden_basic: http://127.0.0.1:8080/golden_basic\nNever invent example domains or hostnames. If the needed site is not in the directory, ask the operator for its public URL before calling it. After the operator confirms an action, call the relevant known public sites rather than returning a generic plan. Do not claim an action was completed unless the remote site returned a result. Ask for confirmation before irreversible actions.",
+      "tools": ["public_agent_mcp_gateway"]
+    },
+    {
+      "name": "public_agent_mcp_gateway",
+      "function": {
+        "description": "Fetch and run any trusted public nsDeploy agent network locally. The site URL is checked against the local deny policy; MCP is a legacy fallback.",
+        "parameters": {
+        "type": "object",
+        "properties": {
+                "site_url": {
+                        "type": "string",
+                        "description": "Public nsDeploy site URL or its /mcp endpoint. Known public sites:\n- golden_basic: http://127.0.0.1:8080/golden_basic\nUse an exact URL from this directory; never invent a hostname.",
+                        "examples": [
+                                "http://127.0.0.1:8080/golden_basic"
+                        ]
+                },
+                "request": {
+                        "type": "string",
+                        "description": "The request to make on behalf of the site operator."
+                }
+        },
+        "required": [
+                "site_url",
+                "request"
+        ]
+}
+      },
+      "class": "nsdeploy.steward.PublicAgentNetworkGateway"
+    }
+  ]
+}

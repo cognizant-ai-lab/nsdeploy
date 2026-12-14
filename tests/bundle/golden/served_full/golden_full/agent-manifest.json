@@ -1,0 +1,126 @@
+{
+  "brand": "\ud83e\udded Golden Travel",
+  "networks": [
+    {
+      "name": "golden_full",
+      "front_man": "front",
+      "hocon": "/golden_full.network.json",
+      "description": "Trips planned by agents.",
+      "tags": [
+        "deployed",
+        "nsdeploy"
+      ],
+      "sample_queries": [
+        "Plan a weekend trip.",
+        "Book a room for two."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "http://127.0.0.1:8080/byok/v1",
+    "mock": false,
+    "byok_router": "http://127.0.0.1:8080/byok/v1"
+  },
+  "allowed_peers": [
+    "http://127.0.0.1:8080",
+    "https://partner.example.test",
+    "https://peer.example.test"
+  ],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Public agent sites are reachable like web pages; credentials and capabilities do not transfer."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "golden_full",
+    "front_man": "front",
+    "transport": "streamable-http",
+    "endpoint": "http://127.0.0.1:8080/mcp",
+    "tool": "invoke_network",
+    "reachability": "open-web",
+    "trust": "caller-controlled",
+    "llm_credentials": {
+      "mode": "caller-byok",
+      "required": true,
+      "transport": "http-headers",
+      "authorization_header": "X-Nsdeploy-BYOK-Authorization",
+      "model_header": "X-Nsdeploy-BYOK-Model",
+      "propagation": "public-mcp-hops"
+    },
+    "deny_list": []
+  },
+  "theme": {
+    "primary": "#7c3aed"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "golden_full",
+        "front_man": "front",
+        "aliases": [
+          "golden_full",
+          "front"
+        ],
+        "url": "http://127.0.0.1:8080/golden_full"
+      }
+    ],
+    "imports": [
+      {
+        "network": "golden_full",
+        "reference": "partner",
+        "callers": [
+          "front"
+        ],
+        "status": "linked",
+        "target": "https://partner.example.test/partner_net"
+      },
+      {
+        "network": "golden_full",
+        "reference": "pending_peer",
+        "callers": [
+          "planner"
+        ],
+        "status": "pending"
+      }
+    ],
+    "site": "http://127.0.0.1:8080",
+    "links_endpoint": "/_nsdeploy/links"
+  },
+  "welcome": {
+    "widget": {
+      "title": "Trip",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "title": "City"
+          }
+        },
+        "required": [
+          "city"
+        ]
+      },
+      "submitLabel": "Plan"
+    },
+    "message": "Where to?"
+  },
+  "actions": {
+    "version": 1,
+    "bridge": "./action-bridge.html",
+    "pages": [
+      "/booking"
+    ],
+    "hostPage": false,
+    "modules": [
+      "/js/cart.js"
+    ],
+    "callerOrigins": [
+      "https://caller.example.test"
+    ],
+    "catalog": "./discovered-actions.json",
+    "module": "./actions.js"
+  }
+}
