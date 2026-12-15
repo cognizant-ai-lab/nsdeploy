@@ -83,6 +83,7 @@ class OpenApiActionBuilder:
         ref: Any = schema.get("$ref")
         if ref is None:
             return schema
+        # Only a local JSON pointer, e.g. "#/components/schemas/Order", can be resolved.
         if not isinstance(ref, str) or not ref.startswith("#/"):
             raise ValueError("Only local OpenAPI references are supported.")
         value: Any = spec
@@ -90,6 +91,7 @@ class OpenApiActionBuilder:
         # Follow the JSON pointer one segment at a time; "~1" is "/" and "~0" is "~".
         for part in ref[2:].split("/"):
             key: str = part.replace("~1", "/").replace("~0", "~")
+            # Each pointer segment must name a key of an object.
             if not isinstance(value, dict) or key not in value:
                 raise ValueError(f"Unresolvable OpenAPI reference: {ref}")
             value = value.get(key)
@@ -107,6 +109,7 @@ class OpenApiActionBuilder:
         """
         resolved: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(schema, spec)
         unknown_keys: Set[str] = set(resolved) - OpenApiActionBuilder.SCALAR_KEYS
+        # The schema must have a scalar type and use only the supported keys.
         if resolved.get("type") not in ("string", "number", "integer", "boolean") or unknown_keys:
             raise ValueError("Only scalar API parameters and explicit free-form JSON body fields are supported.")
         schema_format: Any = resolved.get("format")
@@ -140,6 +143,7 @@ class OpenApiActionBuilder:
         :raises ValueError: If the operation is not supported.
         """
         security: Any = operation.get("security", spec.get("security"))
+        # Exclude an operation that needs credentials or has a sensitive or excluded path.
         if security or SensitiveNames.is_sensitive(path) or OpenApiActionBuilder.EXCLUDED_PATH_RE.search(path):
             raise ValueError("Authenticated or sensitive operation excluded.")
         endpoint: str = OpenApiActionBuilder._endpoint(spec, path, item, operation)
@@ -198,6 +202,7 @@ class OpenApiActionBuilder:
         # The operation's servers override the path item's, which override the specification's.
         servers: List[Dict[str, Any]] = operation.get("servers", item.get("servers", spec.get("servers", [])))
         server_url: Any = servers[0].get("url") if servers else None
+        # The endpoint needs a fixed server URL and a plain path, without a host or a query.
         if (not isinstance(server_url, str) or "{" in server_url or not path.startswith("/")
                 or path.startswith("//") or "?" in path):
             raise ValueError("API requires a fixed server URL and path.")
@@ -227,13 +232,16 @@ class OpenApiActionBuilder:
             if not isinstance(name, str):
                 raise ValueError("API parameter has no name.")
             location: Any = resolved.get("in")
+            # Only path and query parameters become inputs; headers, cookies and credentials do not.
             if location not in ("path", "query") or SensitiveNames.is_sensitive(name):
                 raise ValueError("Header/cookie/credential parameters excluded.")
             style: str = resolved.get("style", "simple" if location == "path" else "form")
+            # Refuse a repeated name or an encoding the runtime does not reproduce.
             if name in props or style not in ("simple", "form") or resolved.get("allowReserved"):
                 raise ValueError("Ambiguous or unsupported parameter encoding.")
             props[name] = OpenApiActionBuilder.scalar_schema(resolved.get("schema"), spec)
             bindings.append({"name": name, "in": location})
+            # A path parameter is always required, because the URL cannot be built without it.
             if resolved.get("required") or location == "path":
                 required.append(name)
 
@@ -255,11 +263,13 @@ class OpenApiActionBuilder:
             with a parameter or is a credential.
         """
         content: Dict[str, Any] = body.get("content", {})
+        # Only a non-GET operation whose body is JSON alone is supported.
         if method == "get" or set(content) != {"application/json"}:
             raise ValueError("Only JSON API request bodies are supported.")
         media: Dict[str, Any] = content.get("application/json")
         schema: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(media.get("schema"), spec)
         properties: Dict[str, Any] = schema.get("properties")
+        # The body must be an object with explicit properties and only the supported keys.
         if schema.get("type") != "object" or not properties or set(schema) - OpenApiActionBuilder.BODY_KEYS:
             raise ValueError("API body needs explicit object properties.")
         json_fields: List[str] = []
@@ -267,6 +277,7 @@ class OpenApiActionBuilder:
         field: Dict[str, Any]
         # Each body field becomes one input property bound to the body.
         for name, field in properties.items():
+            # A body field must not reuse a parameter name or be a credential.
             if name in props or SensitiveNames.is_sensitive(name):
                 raise ValueError("Conflicting or credential body field.")
             resolved: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(field, spec)

@@ -93,8 +93,15 @@ class ActionDiscovery:
         for action in actions:
             action["cors"] = CorsProbe.probe(action, site_url, self._fetcher)
         site_origin: Optional[str] = PublicUrl.origin(site_url) if site_url else None
-        return {"version": 1, "source": self._start_url, "spec": str(spec_path) if spec_path else None,
-                "siteOrigin": site_origin, "visited": self._visited, "actions": actions, "issues": self._issues}
+        return {
+            "version": 1,
+            "source": self._start_url,
+            "spec": str(spec_path) if spec_path else None,
+            "siteOrigin": site_origin,
+            "visited": self._visited,
+            "actions": actions,
+            "issues": self._issues,
+        }
 
     def _read_spec(self, spec_path: str) -> None:
         """
@@ -119,6 +126,7 @@ class ActionDiscovery:
         :param max_pages: The maximum number of pages to visit.
         """
         # A page that fails adds an issue and does not stop the crawl.
+        # Stop when no page is waiting or the page limit is reached.
         while self._queue and len(self._visited) < max_pages:
             url: str = self._queue.pop(0)
             if url in self._visited:
@@ -151,7 +159,11 @@ class ActionDiscovery:
             try:
                 self._actions.append(FormActionBuilder.build(url, form, index))
             except (ValueError, KeyError) as exc:
-                self._issues.append({"source": url, "form": index + 1, "reason": str(exc)})
+                self._issues.append({
+                    "source": url,
+                    "form": index + 1,
+                    "reason": str(exc),
+                })
         if page.get_script_count():
             self._issues.append({"source": url, "reason": self.SCRIPT_NOTE})
         href: str
@@ -171,6 +183,7 @@ class ActionDiscovery:
         :raises ValueError: If the link target is not a public HTTP(S) URL.
         """
         parts: SplitResult = urlsplit(urljoin(url, href))
+        # Skip a link that is not HTTP(S) or that carries credentials.
         if parts.scheme not in ("http", "https") or parts.username or parts.password:
             return
         # Drop the query and fragment of the link target.
@@ -183,6 +196,7 @@ class ActionDiscovery:
             return
         if self.DESTRUCTIVE_LINK_RE.search(target):
             return
+        # Queue each page once, whether it is already visited or still waiting.
         if target not in self._visited and target not in self._queue:
             self._queue.append(target)
 

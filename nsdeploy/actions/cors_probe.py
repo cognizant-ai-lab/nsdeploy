@@ -43,7 +43,11 @@ class CorsProbe:
         # The first URL is called with the action's method; the page is read with GET.
         for index, url in enumerate(urls):
             if not site_url:
-                checks.append({"url": url, "status": "unverified", "reason": "No --site-url provided."})
+                checks.append({
+                    "url": url,
+                    "status": "unverified",
+                    "reason": "No --site-url provided.",
+                })
                 continue
             site_origin: str = PublicUrl.origin(site_url)
             if PublicUrl.origin(url) == site_origin:
@@ -51,12 +55,17 @@ class CorsProbe:
                 continue
             method: str = request.get("method") if index == 0 else "GET"
             headers: Dict[str, str] = {"Origin": site_origin, "Access-Control-Request-Method": method}
+            # Only the action URL sends the JSON body, so only its preflight asks for the content-type header.
             if request.get("body") and index == 0:
                 headers["Access-Control-Request-Headers"] = "content-type"
             try:
                 checks.append(CorsProbe._preflight(url, method, headers, site_origin, fetcher))
             except (ValueError, OSError) as exc:
-                checks.append({"url": url, "status": "unverified", "reason": str(exc)})
+                checks.append({
+                    "url": url,
+                    "status": "unverified",
+                    "reason": str(exc),
+                })
         return {"checks": checks, "note": CorsProbe.NOTE}
 
     @staticmethod
@@ -88,7 +97,11 @@ class CorsProbe:
         needs_headers: bool = "Access-Control-Request-Headers" in headers
         permitted: bool = 200 <= status < 300 and CorsProbe._permits(answer, site_origin, method, needs_headers)
         result: str = "preflight-permitted" if permitted else "unverified"
-        return {"url": url, "status": result, "httpStatus": status}
+        return {
+            "url": url,
+            "status": result,
+            "httpStatus": status,
+        }
 
     @staticmethod
     def _permits(answer: Dict[str, str], site_origin: str, method: str, needs_headers: bool) -> bool:

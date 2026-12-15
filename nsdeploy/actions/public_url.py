@@ -20,6 +20,7 @@ class PublicUrl:
         :raises ValueError: If the URL is not an acceptable public HTTP(S) URL.
         """
         parts: SplitResult = urlsplit(value)
+        # Refuse a URL that is not HTTP(S), has no host, or has credentials, a fragment or a backslash.
         # pylint: disable-next=too-many-boolean-expressions  # flat validation list
         if (parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password
                 or parts.fragment or "\\" in value):

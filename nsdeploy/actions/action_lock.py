@@ -44,6 +44,7 @@ class ActionLock:
         """
         path: Path = Path(lock_path)
         doc: Dict[str, Any] = {}
+        # Reuse an existing lock unless the publisher asked to rediscover.
         if path.exists() and not refresh:
             doc = ActionLock._load(path, site, spec)
         else:
@@ -81,8 +82,10 @@ class ActionLock:
         :raises ValueError: If the lock is invalid or a given source differs from the recorded one.
         """
         doc: Dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        # A valid lock has the current version and a list of actions.
         if doc.get("version") != ActionLock.VERSION or not isinstance(doc.get("actions"), list):
             raise ValueError("Invalid discovered-actions lock file.")
+        # Each source given for this build must match the source the lock was made from.
         if (site and site != doc.get("source")) or (spec and str(spec) != doc.get("spec")):
             raise ValueError("Action source changed; use --action-refresh to rediscover and review.")
         return doc
@@ -107,6 +110,7 @@ class ActionLock:
             raise ValueError("Unknown --action-allow names: " + ", ".join(sorted(unknown)))
         # Enabling only adds: an action enabled in the lock stays enabled.
         for action in actions:
+            # Enable every action with --action-include-all; otherwise enable only the --action-allow names.
             if include_all or action.get("name") in allow:
                 action["enabled"] = True
 

@@ -116,6 +116,7 @@ class FormActionBuilder:
             name: Optional[str] = control_attrs.get("name")
             kind: str = control_attrs.get("type", "text").lower()
             if tag == "option":
+                # Record an option only inside a select, and skip a disabled option.
                 if current_select and "disabled" not in control_attrs:
                     # An option without a value submits its text.
                     choices: List[str] = options.setdefault(current_select, [])
@@ -124,10 +125,13 @@ class FormActionBuilder:
             if tag != "select":
                 current_select = None
             FormActionBuilder._check_control(control_attrs, name, kind)
+            # An unnamed or disabled control is not submitted, so it is not an input.
             if not name or "disabled" in control_attrs:
                 continue
+            # A named button or a readonly field submits a value the agent cannot choose.
             if tag == "button" or kind in FormActionBuilder.BUTTON_KINDS or "readonly" in control_attrs:
                 raise ValueError("Named buttons or readonly fields need runtime same-origin discovery.")
+            # Only radio buttons and checkboxes may share a name.
             if name in props and kind not in FormActionBuilder.CHOICE_KINDS:
                 raise ValueError("Repeated non-choice fields are unsupported.")
             if kind in FormActionBuilder.CHOICE_KINDS:
@@ -168,6 +172,7 @@ class FormActionBuilder:
             origin, or is not a GET or URL-encoded POST.
         """
         action: str = attrs.get("action", "")
+        # The form must submit natively, without an inline event handler.
         if not action or FormActionBuilder._has_attribute_prefix(attrs, ["on"]):
             raise ValueError("Form has no native action or uses inline JavaScript.")
         endpoint: str = PublicUrl.check(urljoin(page_url, action))
@@ -175,6 +180,7 @@ class FormActionBuilder:
             raise ValueError("Form submits to a different origin; explicit API description needed.")
         method: str = attrs.get("method", "get").upper()
         encoding: str = attrs.get("enctype", FormActionBuilder.URL_ENCODED).lower()
+        # Only a GET or a URL-encoded POST can be submitted without JavaScript.
         if method not in ("GET", "POST") or encoding != FormActionBuilder.URL_ENCODED:
             raise ValueError("Build-time forms support native GET/POST URL-encoded submissions.")
         return endpoint, method
@@ -192,6 +198,7 @@ class FormActionBuilder:
         # Attributes "on*" are event handlers; attributes "form*" override the form's submission.
         scripted: bool = FormActionBuilder._has_attribute_prefix(attrs, ["on", "form"])
         sensitive: bool = bool(name) and SensitiveNames.is_sensitive(name)
+        # Refuse a scripted control, a refused input type, or a credential field.
         if scripted or kind in FormActionBuilder.REFUSED_KINDS or sensitive:
             raise ValueError("Form needs JavaScript, credentials, hidden state, or unsupported controls.")
 
