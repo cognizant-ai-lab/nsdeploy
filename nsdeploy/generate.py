@@ -310,7 +310,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
     bindings.update(plan.links)
     links_doc: Dict[str, Any] = {"version": 1, "networks": {plan.network_name: bindings}}
     links_path.write_text(json.dumps(links_doc, indent=2), encoding="utf-8")
-    index_html: str = PageBuilder.index_html(theme, Branding.display(plan, theme), static_bundle=static_bundle)
+    index_html: str = PageBuilder.build(theme, Branding.display(plan, theme), static_bundle=static_bundle)
     if action_pages:
         generated_path: str = urlsplit(site_base).path.rstrip("/")
         page: str

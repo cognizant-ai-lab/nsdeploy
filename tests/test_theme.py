@@ -191,7 +191,7 @@ class ThemeLayoutTests(unittest.TestCase):
                 </div>
             """,
         })
-        page: str = PageBuilder.index_html(spec, "Test network")
+        page: str = PageBuilder.build(spec, "Test network")
         css: str = ThemeCss.build(spec)
 
         self.assertIn('<link rel="stylesheet" href="/theme.css"', page)
@@ -255,7 +255,7 @@ class ThemeLayoutTests(unittest.TestCase):
     def test_legacy_empty_mount_remains_supported(self) -> None:
         """Check legacy empty mount remains supported."""
         spec: ThemeSpec = ThemeSpec.coerce({"body": '<div class="frame"><div id="app"></div></div>'})
-        page: str = PageBuilder.index_html(spec, "Legacy network")
+        page: str = PageBuilder.build(spec, "Legacy network")
 
         self.assertIn('<div id="app"></div>', page)
         self.assertIn('#app:not([data-ns-layout="composed"])', ThemeCss.build(spec))

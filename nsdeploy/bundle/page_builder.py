@@ -47,7 +47,7 @@ class PageBuilder:
                  '  <meta name="viewport" content="width=device-width, initial-scale=1" />')
 
     @staticmethod
-    def index_html(theme: ThemeSpec, brand_display: str, static_bundle: bool = False) -> str:
+    def build(theme: ThemeSpec, brand_display: str, static_bundle: bool = False) -> str:
         """
         Build the page of a site.
 
