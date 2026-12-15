@@ -26,7 +26,7 @@ class TestActionLock(unittest.TestCase):
         """
         form: Dict[str, Any] = Page(DiscoverySamples.FORM).get_forms()[0]
         doc: Dict[str, Any] = {"version": 1, "source": "https://forms.test/form", "spec": None, "siteOrigin": None,
-                               "actions": [FormActionBuilder.build("https://forms.test/form", form, 0)],
+                               "actions": [FormActionBuilder("https://forms.test/form", form, 0).build()],
                                "issues": []}
         name: str = doc.get("actions")[0].get("name")
         directory: str

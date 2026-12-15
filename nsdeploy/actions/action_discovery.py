@@ -158,7 +158,7 @@ class ActionDiscovery:
         # Each form that cannot be converted adds an issue that says why.
         for index, form in enumerate(page.get_forms()):
             try:
-                self._actions.append(FormActionBuilder.build(url, form, index))
+                self._actions.append(FormActionBuilder(url, form, index).build())
             except (ValueError, KeyError) as exc:
                 self._issues.append({
                     "source": url,
