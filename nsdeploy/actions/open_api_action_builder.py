@@ -57,7 +57,11 @@ class OpenApiActionBuilder:
                     result.append(OpenApiActionBuilder._operation_action(spec, source, path, item, method, operation))
                 except (ValueError, KeyError, TypeError, AttributeError) as exc:
                     # A malformed specification excludes the operation, not the whole build.
-                    issues.append({"source": source, "operation": label, "reason": str(exc)})
+                    issues.append({
+                        "source": source,
+                        "operation": label,
+                        "reason": str(exc),
+                    })
         return result
 
     @staticmethod
@@ -154,14 +158,30 @@ class OpenApiActionBuilder:
         elif method == "delete":
             effect = "irreversible"
         label: str = f"{method.upper()} {path}"
-        return {"name": ActionNames.make(method, endpoint),
-                "description": operation.get("summary", label) + f" ({method.upper()} {endpoint})",
-                "effect": effect,
-                "inputSchema": {"type": "object", "properties": props, "required": required,
-                                "additionalProperties": False},
-                "request": {"kind": "http", "url": endpoint, "method": method.upper(),
-                            "bindings": bindings, "jsonFields": json_fields, "body": bool(body)},
-                "evidence": {"source": source, "kind": "openapi"}, "enabled": False}
+        return {
+            "name": ActionNames.build_names(method, endpoint),
+            "description": operation.get("summary", label) + f" ({method.upper()} {endpoint})",
+            "effect": effect,
+            "inputSchema": {
+                "type": "object",
+                "properties": props,
+                "required": required,
+                "additionalProperties": False,
+            },
+            "request": {
+                "kind": "http",
+                "url": endpoint,
+                "method": method.upper(),
+                "bindings": bindings,
+                "jsonFields": json_fields,
+                "body": bool(body),
+            },
+            "evidence": {
+                "source": source,
+                "kind": "openapi",
+            },
+            "enabled": False,
+        }
 
     @staticmethod
     def _endpoint(spec: Dict[str, Any], path: str, item: Dict[str, Any], operation: Dict[str, Any]) -> str:
@@ -252,9 +272,12 @@ class OpenApiActionBuilder:
             resolved: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(field, spec)
             if OpenApiActionBuilder._is_free_form(resolved):
                 # The agent sends a free-form object as JSON text; the runtime parses it.
-                props[name] = {"type": "string", "maxLength": 16000,
-                               "description": "JSON object text. " + resolved.get("description", ""),
-                               "x-json": True}
+                props[name] = {
+                    "type": "string",
+                    "maxLength": 16000,
+                    "description": "JSON object text. " + resolved.get("description", ""),
+                    "x-json": True,
+                }
                 json_fields.append(name)
             else:
                 props[name] = OpenApiActionBuilder.scalar_schema(resolved, spec)
