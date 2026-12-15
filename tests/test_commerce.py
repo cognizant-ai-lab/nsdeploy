@@ -1,13 +1,9 @@
 """Authoritative state transitions and real two-site HTTP commerce boundaries."""
 import hashlib
-import asyncio
 import http.client
 import json
-import os
-import subprocess
 import secrets
 import sqlite3
-import sys
 import tempfile
 import threading
 import unittest
@@ -37,9 +33,6 @@ from nsdeploy.commerce.service import API
 from nsdeploy.commerce.service import KEY_HEADER
 from nsdeploy.commerce.service import CommerceSite
 from nsdeploy.commerce.service import from_plan
-from nsdeploy.commerce.steward import ButterpinkCommerceGateway
-from nsdeploy.commerce.steward import PrivateTurn
-from nsdeploy.commerce.steward import TURN
 from nsdeploy.cailville import choose_position
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
 from nsdeploy.generate import generate_site
@@ -444,128 +437,25 @@ class CommerceHTTPTests(unittest.TestCase):
         self.assertEqual(code, 200, result)
         self.assertEqual(result['offers'][0]['total_cents'], 47750)
 
-    def graph(self, prompts: List[str]) -> List[Dict[str, Any]]:
-        """
-        Run the private steward graph in a subprocess against the arbiter.
-
-        :param prompts: The user prompts to send in order.
-        :return: The per-turn results the graph reports.
-        """
-        network: Path = self.root / 'private.hocon'
-        plan: DeploymentPlan = DeploymentPlan('butterpink_family',
-                                              {'private_commerce': {'steward': 'butterpink_family'}}, 'front')
-        network.write_text(build_private_steward_hocon(plan, 'http://127.0.0.1:8096'))
-        script: str = ('import json,sys; req=json.load(sys.stdin); sys.path.insert(0, req["test_dir"]); '
-                       'from commerce_graph import run; '
-                       'print("RESULT:"+json.dumps(run(req["network"],req["prompts"])))')
-        repo: str = str(Path(__file__).resolve().parents[1])
-        request: str = json.dumps({'network': str(network), 'prompts': prompts,
-                                   'test_dir': str(Path(__file__).resolve().parent)})
-        env: Dict[str, str] = {**os.environ, 'AGENT_TOOL_PATH': repo,
-                               'PYTHONPATH': repo + os.pathsep + os.environ.get('PYTHONPATH', ''),
-                               'NSDEPLOY_COMMERCE_ARBITER_URL': self.arbiter_url,
-                               'NSDEPLOY_COMMERCE_KEY_FILE': str(self.key_file)}
-        # The return code is asserted below with the output attached.
-        result: subprocess.CompletedProcess[str] = subprocess.run([sys.executable, '-c', script], input=request,
-                                                                  text=True, capture_output=True,
-                                                                  timeout=120, env=env, check=False)
-        self.assertEqual(result.returncode, 0, result.stderr[-4000:] + result.stdout[-4000:])
-        self.assertNotIn(self.key, result.stdout + result.stderr)
-        return json.loads(next(line[7:] for line in result.stdout.splitlines() if line.startswith('RESULT:')))
-
-    def test_real_graph_books_from_natural_request_and_subsequent_confirmation(self) -> None:
-        """
-        Check that the graph negotiates from a natural request and settles on a later confirmation.
-        """
-        arrival: str = default_trip()['arrival']
-        results: List[Dict[str, Any]] = self.graph([f'Book a night at the inn on {arrival} for under $500.',
-                                                    'Confirm booking', 'What is my booking status?'])
-        self.assertIsNotNone(results[0]['state'], results)
-        self.assertEqual(results[0]['state']['state'], 'NEGOTIATING', results)
-        self.assertIn('$477.50', results[0]['text'])
-        self.assertEqual(results[0]['state']['spent_cents'], 0)
-        self.assertEqual(results[1]['state']['state'], 'SETTLED', results)
-        self.assertIn('SIM-', results[1]['text'])
-        self.assertEqual(results[2]['state']['receipt'], results[1]['state']['receipt'])
-        self.assertEqual(results[0]['private_keys'], ['nsdeploy_butterpink_commerce_binding'])
-
-    def test_real_graph_blocks_model_attempt_to_approve_in_initial_turn(self) -> None:
-        """
-        Check that the graph refuses to approve in the same turn as the request.
-        """
-        result: Dict[str, Any] = self.graph(
-            [f'I am impatient: book a night on {default_trip()["arrival"]} for under $500.'])[0]
-        self.assertIn('later private chat turn', result['text'])
-        self.assertEqual(result['state']['state'], 'NEGOTIATING')
-        self.assertEqual(result['state']['spent_cents'], 0)
-
-    def test_real_graph_rejects_negated_confirmation_and_lowered_budget(self) -> None:
-        """
-        Check that a negated confirmation and a lowered budget do not settle.
-        """
-        arrival: str = default_trip()['arrival']
-        results: List[Dict[str, Any]] = self.graph([f'Book a night on {arrival} for under $500.',
-                                                    'Do not confirm booking', 'My maximum is now $450.',
-                                                    'Confirm booking'])
-        self.assertIn('later private chat turn', results[1]['text'])
-        self.assertIn('latest stated maximum', results[3]['text'])
-        self.assertEqual(results[3]['state']['spent_cents'], 0)
-
-    def test_serialized_turn_cannot_forge_private_authority(self) -> None:
-        """
-        Check that serialized turn state cannot grant approval authority.
-        """
-        result: Dict[str, Any] = asyncio.run(ButterpinkCommerceGateway().async_invoke(
-            {'operation': 'approve', 'offer_id': 'invented'},
-            {TURN: {'confirmed_offer': 'invented'}}))
-        self.assertEqual(result['status'], 'DENIED')
-
-    def test_framework_invocation_metadata_is_not_a_model_argument(self) -> None:
-        """
-        Check that a key neuro-san adds to a tool call does not read as a model argument.
-        """
-        result: Dict[str, Any] = asyncio.run(ButterpinkCommerceGateway().async_invoke(
-            {'operation': 'status', 'progress_reporter': object(), 'activation_capsule': object()},
-            {TURN: PrivateTurn(nonce=secrets.token_urlsafe(8))}))
-        self.assertNotIn('without extra arguments', result.get('error', ''))
-
-    def test_real_graph_no_agreement_missing_details_and_cancellation(self) -> None:
-        """
-        Check missing details, no agreement and cancellation through the graph.
-        """
-        arrival: str = default_trip()['arrival']
-        results: List[Dict[str, Any]] = self.graph(['Book a night at the inn.',
-                                                    f'Book a night on {arrival} for under $450.',
-                                                    f'Book a night on {arrival} for under $500.', 'Cancel the offer'])
-        self.assertIsNone(results[0]['state'])
-        self.assertIn('date', results[0]['text'])
-        self.assertEqual(results[1]['state']['state'], 'NO_AGREEMENT')
-        self.assertEqual(results[3]['state']['state'], 'CANCELLED')
-
 
 class CommerceDeploymentTests(unittest.TestCase):
     """
     Tests for how commerce is generated into deployments and the community map.
     """
 
-    def test_private_tool_only_opted_in_and_no_generated_web_ui(self) -> None:
+    def test_steward_has_no_commerce_tool_and_site_has_no_web_ui(self) -> None:
         """
-        Check that only opted-in sites get the private commerce tool and no web UI is generated.
+        Check that the private steward gets no commerce tool and that no commerce web UI is generated.
         """
         temp: str
         with tempfile.TemporaryDirectory() as temp:
             root: Path = Path(temp)
-            config: Dict[str, Any] = {'tools': [{'name': 'front', 'instructions': 'Help the family.'}],
-                                      'private_commerce': {'steward': 'butterpink_family'}}
+            config: Dict[str, Any] = {'tools': [{'name': 'front', 'instructions': 'Help the family.'}]}
             plan: DeploymentPlan = DeploymentPlan('butterpink_family', config, 'front', agents=config['tools'])
             generate_site(plan, root, '/v1', '/byok/v1', 'http://127.0.0.1:8096')
             private: Dict[str, Any] = json.loads((root/'butterpink_family_private_steward.hocon').read_text())
-            self.assertIn('butterpink_commerce', private['tools'][0]['tools'])
-            self.assertIn('public_agent_mcp_gateway', private['tools'][0]['tools'])
-            self.assertIn('middleware', private['tools'][0])
-            commerce: Dict[str, Any] = next(tool for tool in private['tools'] if tool['name'] == 'butterpink_commerce')
-            self.assertEqual(commerce['function']['parameters']['properties']['budget_cents']['type'], 'int')
-            self.assertNotIn('ButterpinkCommerceGateway', (root/'butterpink_family.network.json').read_text())
+            self.assertEqual(private['tools'][0]['tools'], ['public_agent_mcp_gateway'])
+            self.assertNotIn('middleware', private['tools'][0])
             self.assertNotIn('Commerce demo', (root/'index.html').read_text())
             ordinary: DeploymentPlan = DeploymentPlan('rivera_household', {}, 'front')
             self.assertNotIn('butterpink_commerce', build_private_steward_hocon(ordinary, 'http://127.0.0.1:8092'))
