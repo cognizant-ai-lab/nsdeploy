@@ -3,7 +3,6 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Set
-from typing import Tuple
 
 from nsdeploy.actions.action_names import ActionNames
 from nsdeploy.actions.public_url import PublicUrl
@@ -19,7 +18,7 @@ class OpenApiActionBuilder:
     added to the issues list, so the publisher can see what was excluded and why.
     """
 
-    METHODS: Tuple[str, ...] = ("get", "post", "put", "patch", "delete")
+    METHODS: List[str] = ["get", "post", "put", "patch", "delete"]
     MAX_REF_DEPTH: int = 8
     SCALAR_KEYS: Set[str] = {"type", "title", "description", "enum", "minimum", "maximum", "minLength", "maxLength",
                              "format", "default", "example", "deprecated"}

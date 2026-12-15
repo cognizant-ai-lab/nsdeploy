@@ -17,7 +17,7 @@ class Page(HTMLParser):
     on the page is executed.
     """
 
-    CONTROL_TAGS: Tuple[str, ...] = ("input", "select", "textarea", "button", "option")
+    CONTROL_TAGS: List[str] = ["input", "select", "textarea", "button", "option"]
 
     def __init__(self, text: str) -> None:
         """
