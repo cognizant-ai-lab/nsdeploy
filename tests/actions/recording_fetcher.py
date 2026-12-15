@@ -1,12 +1,17 @@
+from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Tuple
 
+from typing_extensions import override
 
-class RecordingFetcher:
+from nsdeploy.actions.fetcher import Fetcher
+
+
+class RecordingFetcher(Fetcher):
     """
-    Test stand-in for `DiscoveryFetcher.fetch` that answers from fixed data and records each call.
+    Test stand-in for `DiscoveryFetcher` that answers from fixed data and records each call.
 
     A GET returns the body given for its exact URL, or the default body. An OPTIONS request returns
     the fixed preflight headers and status.
@@ -28,21 +33,25 @@ class RecordingFetcher:
         self._options_status: int = options_status
         self._calls: List[Tuple[str, str]] = []
 
+    @override
     def fetch(self, url: str, method: str = "GET",
-              headers: Optional[Dict[str, str]] = None) -> Tuple[str, Dict[str, str], int]:
+              headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         """
         Answer a request and record it.
 
         :param url: The requested URL.
         :param method: The HTTP method.
         :param headers: The request headers, which this fetcher ignores.
-        :return: A tuple of (body text, response headers, HTTP status).
+        :return: A dictionary describing the response, with the keys:
+            "body" (str): The body given for the URL or the default body for a GET, or "" for OPTIONS.
+            "headers" (Dict[str, str]): The fixed preflight headers for OPTIONS, or an empty dictionary for a GET.
+            "status" (int): The fixed preflight status for OPTIONS, or 200 for a GET.
         """
-        del headers  # Part of the fetcher signature; the answer does not depend on it.
+        del headers  # Part of the Fetcher signature; the answer does not depend on it.
         self._calls.append((url, method))
         if method == "OPTIONS":
-            return "", dict(self._options_headers), self._options_status
-        return self._bodies.get(url, self._default_body), {}, 200
+            return {"body": "", "headers": dict(self._options_headers), "status": self._options_status}
+        return {"body": self._bodies.get(url, self._default_body), "headers": {}, "status": 200}
 
     def get_calls(self) -> List[Tuple[str, str]]:
         """
