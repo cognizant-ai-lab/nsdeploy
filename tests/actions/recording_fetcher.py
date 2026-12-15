@@ -50,8 +50,16 @@ class RecordingFetcher(Fetcher):
         del headers  # Part of the Fetcher signature; the answer does not depend on it.
         self._calls.append((url, method))
         if method == "OPTIONS":
-            return {"body": "", "headers": dict(self._options_headers), "status": self._options_status}
-        return {"body": self._bodies.get(url, self._default_body), "headers": {}, "status": 200}
+            return {
+                "body": "",
+                "headers": dict(self._options_headers),
+                "status": self._options_status,
+            }
+        return {
+            "body": self._bodies.get(url, self._default_body),
+            "headers": {},
+            "status": 200,
+        }
 
     def get_calls(self) -> List[Tuple[str, str]]:
         """
