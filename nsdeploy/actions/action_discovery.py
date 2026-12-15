@@ -88,10 +88,11 @@ class ActionDiscovery:
         actions: List[Dict[str, Any]] = ActionDiscovery._unique_by_name(self._actions)
         if len(actions) > ActionDiscovery.MAX_ACTIONS:
             raise ValueError("Discovery found more than 100 operations; narrow the source specification.")
+        cors_probe: CorsProbe = CorsProbe(site_url, self._fetcher)
         action: Dict[str, Any]
         # Record for each action whether the publishing site may call it.
         for action in actions:
-            action["cors"] = CorsProbe.probe(action, site_url, self._fetcher)
+            action["cors"] = cors_probe.probe(action)
         site_origin: Optional[str] = PublicUrl.origin(site_url) if site_url else None
         return {
             "version": 1,
