@@ -5,8 +5,8 @@ from typing import Any
 from typing import Dict
 from typing import List
 
+from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.generate import _seed_default_model
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.resolve import _parse_hocon_content
 
@@ -57,20 +57,20 @@ class SeedDefaultModelTests(unittest.TestCase):
         """Check seeds model name from first fallback with a model."""
         config: Dict[str, Any] = {"llm_config": {"fallbacks": [{"class": "openai"}, {"model_name": "gpt-a"},
                                                                {"model_name": "gpt-b"}]}}
-        _seed_default_model(config)
+        NetworkConfigBuilder.seed_default_model(config)
         self.assertEqual(config["llm_config"]["model_name"], "gpt-a")
 
     def test_keeps_explicit_model_name(self) -> None:
         """Check keeps explicit model name."""
         config: Dict[str, Any] = {"llm_config": {"model_name": "keep-me", "fallbacks": [{"model_name": "gpt-a"}]}}
-        _seed_default_model(config)
+        NetworkConfigBuilder.seed_default_model(config)
         self.assertEqual(config["llm_config"]["model_name"], "keep-me")
 
     def test_noop_without_llm_config_or_fallbacks(self) -> None:
         """Check noop without llm config or fallbacks."""
         config: Dict[str, Any]
         for config in ({}, {"llm_config": None}, {"llm_config": {}}, {"llm_config": {"fallbacks": []}}):
-            _seed_default_model(config)
+            NetworkConfigBuilder.seed_default_model(config)
             self.assertNotIn("model_name", config.get("llm_config") or {})
 
 

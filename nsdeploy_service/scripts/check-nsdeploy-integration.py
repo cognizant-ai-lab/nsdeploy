@@ -58,7 +58,7 @@ REPORT_MARKERS: list[tuple[str, str, str]] = [
 # so a rename upstream is a TypeError on the first build, not at start-up.
 IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/generate.py", "def generate_site", "bundler generates the static bundle"),
-    ("nsdeploy/generate.py", "def _theme_css", "themespec writes a build's own stylesheet"),
+    ("nsdeploy/bundle/theme_css.py", "class ThemeCss", "themespec writes a build's own stylesheet"),
     ("nsdeploy/resolve.py", "def resolve_hocon", "bundler resolves the uploaded HOCON"),
     ("nsdeploy/resolve.py", "def build_plan", "bundler classifies the resolved config"),
     ("nsdeploy/deployment_plan.py", "class DeploymentPlan", "the plan bundler reads front_man from"),
@@ -88,9 +88,9 @@ IN_PROCESS: list[tuple[str, str, str]] = [
 BUNDLE: list[tuple[str, str, str]] = [
     ("nsdeploy/generate.py", "agent-manifest.json", "manifest filename"),
     ("nsdeploy/generate.py", ".network.json", "network JSON filename"),
-    ("nsdeploy/generate.py", "agent_mcp", "front_man lives under manifest.agent_mcp"),
-    ("nsdeploy/generate.py", "nsdeploy-link/v1", "linking protocol version"),
-    ("nsdeploy/generate.py", "nsdeploy-agent-mcp/v1", "agent-mcp protocol version"),
+    ("nsdeploy/bundle/manifest_builder.py", "agent_mcp", "front_man lives under manifest.agent_mcp"),
+    ("nsdeploy/bundle/linking_metadata.py", "nsdeploy-link/v1", "linking protocol version"),
+    ("nsdeploy/bundle/agent_mcp_metadata.py", "nsdeploy-agent-mcp/v1", "agent-mcp protocol version"),
     ("nsdeploy/steward.py", "class PublicAgentMcpGateway",
      "class path baked into every generated steward HOCON"),
 ]

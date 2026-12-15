@@ -9,9 +9,9 @@ import urllib.request
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
+from nsdeploy.bundle.page_builder import PageBuilder
+from nsdeploy.bundle.theme_css import ThemeCss
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.generate import _index_html
-from nsdeploy.generate import _theme_css
 from nsdeploy.theme import DEFAULT_THEME_MODEL
 from nsdeploy.theme import PROMPT_VERSION
 from nsdeploy.theme import ThemeSpec
@@ -191,8 +191,8 @@ class ThemeLayoutTests(unittest.TestCase):
                 </div>
             """,
         })
-        page: str = _index_html(spec, "Test network")
-        css: str = _theme_css(spec)
+        page: str = PageBuilder.build(spec, "Test network")
+        css: str = ThemeCss.build(spec)
 
         self.assertIn('<link rel="stylesheet" href="/theme.css"', page)
         self.assertIn('import("/site.js")', page)
@@ -255,10 +255,10 @@ class ThemeLayoutTests(unittest.TestCase):
     def test_legacy_empty_mount_remains_supported(self) -> None:
         """Check legacy empty mount remains supported."""
         spec: ThemeSpec = ThemeSpec.coerce({"body": '<div class="frame"><div id="app"></div></div>'})
-        page: str = _index_html(spec, "Legacy network")
+        page: str = PageBuilder.build(spec, "Legacy network")
 
         self.assertIn('<div id="app"></div>', page)
-        self.assertIn('#app:not([data-ns-layout="composed"])', _theme_css(spec))
+        self.assertIn('#app:not([data-ns-layout="composed"])', ThemeCss.build(spec))
 
     def test_fixed_editable_layout_keeps_default_full_viewport_shell(self) -> None:
         """Check fixed editable layout keeps default full viewport shell."""
@@ -267,7 +267,7 @@ class ThemeLayoutTests(unittest.TestCase):
             "style": ".site-note { color: green; }",
         })
 
-        css: str = _theme_css(spec)
+        css: str = ThemeCss.build(spec)
         self.assertIn(".site-note { color: green; }", css)
         self.assertIn("#app{height:100vh;overflow:hidden}", css)
         self.assertNotIn('#app:not([data-ns-layout="composed"])', css)
