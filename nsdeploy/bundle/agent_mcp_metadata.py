@@ -1,6 +1,7 @@
 from typing import Any
 from typing import Dict
 
+from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.byok import BYOK_AUTH_HEADER
 from nsdeploy.byok import BYOK_MODEL_HEADER
 from nsdeploy.deployment_plan import DeploymentPlan
@@ -16,16 +17,16 @@ class AgentMcpMetadata:
     """
 
     @staticmethod
-    def build(plan: DeploymentPlan, site_base: str, available: bool = True) -> Dict[str, Any]:
+    def build(plan: DeploymentPlan, site_base: str, profile: HostingProfile) -> Dict[str, Any]:
         """
         Build the MCP facade description of a deployed network.
 
         :param plan: The deployment plan.
         :param site_base: The public base URL of the site.
-        :param available: Whether the site has a public MCP facade.
+        :param profile: The hosting profile, which says whether the site has a public MCP facade.
         :return: The facade description.
         """
-        if not available:
+        if not profile.public_mcp_facade():
             return {
                 "protocol": "nsdeploy-agent-mcp/v1",
                 "network": plan.network_name,

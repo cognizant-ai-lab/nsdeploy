@@ -4,6 +4,8 @@ from typing import Dict
 from typing import List
 
 from nsdeploy.bundle.linking_metadata import LinkingMetadata
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
 
 
@@ -26,7 +28,8 @@ class TestLinkingMetadata(unittest.TestCase):
         """
         Check that a linked slot names its target and a pending slot does not.
         """
-        result: Dict[str, Any] = LinkingMetadata.build(self.plan(), "https://site.example.test/")
+        profile: ServedHostingProfile = ServedHostingProfile()
+        result: Dict[str, Any] = LinkingMetadata.build(self.plan(), "https://site.example.test/", profile)
         imports: List[Dict[str, Any]] = result.get("imports")
         self.assertEqual(imports[0].get("status"), "linked")
         self.assertEqual(imports[0].get("target"), "https://partner.example.test/partner_net")
@@ -39,7 +42,7 @@ class TestLinkingMetadata(unittest.TestCase):
         """
         Check that a static bundle without a site URL has no links endpoint and no site.
         """
-        result: Dict[str, Any] = LinkingMetadata.build(self.plan(), "", static_bundle=True)
+        result: Dict[str, Any] = LinkingMetadata.build(self.plan(), "", StaticHostingProfile())
         self.assertEqual(result.get("link_updates"), {"mode": "browser-local"})
         self.assertNotIn("links_endpoint", result)
         self.assertNotIn("site", result)
@@ -49,5 +52,5 @@ class TestLinkingMetadata(unittest.TestCase):
         """
         Check that a served site sends link updates to its links endpoint.
         """
-        result: Dict[str, Any] = LinkingMetadata.build(self.plan(), "http://127.0.0.1:8080")
+        result: Dict[str, Any] = LinkingMetadata.build(self.plan(), "http://127.0.0.1:8080", ServedHostingProfile())
         self.assertEqual(result.get("links_endpoint"), "/_nsdeploy/links")

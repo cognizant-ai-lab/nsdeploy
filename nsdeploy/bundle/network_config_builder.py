@@ -2,10 +2,13 @@ import copy
 from typing import Any
 from typing import Dict
 from typing import List
+from typing import Optional
 from typing import Set
 
 from nsdeploy.bundle.branding import Branding
+from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.cruse_directive import CruseDirective
+from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
 
 
@@ -20,32 +23,29 @@ class NetworkConfigBuilder:
 
     @staticmethod
     # pylint: disable-next=too-many-branches,too-many-locals
-    def build(plan: DeploymentPlan, site_base: str, cruse: bool = True,
-              static_bundle: bool = False) -> Dict[str, Any]:
+    def build(plan: DeploymentPlan, options: BundleOptions, profile: HostingProfile) -> Dict[str, Any]:
         """
         Build the deployed network config from a deployment plan.
 
         :param plan: The deployment plan.
-        :param site_base: The public base URL of the site.
-        :param cruse: Whether to append the CRUSE directive to every agent's instructions.
-        :param static_bundle: Whether the output is a static bundle without Python services.
+        :param options: The build options. Its `cruse` option appends the CRUSE directive to every agent's
+            instructions.
+        :param profile: The hosting profile, which maps external MCP URLs and gives the `deployment` block.
         :return: The deployed network config.
         """
-        # A served site reaches external MCP servers through a same-origin proxy, which avoids CORS, under a
-        # clean /mcp URL so that the runtime classifies them as MCP.
         ext_url: Dict[str, str] = {}
         index: int
         url: str
         # Map each external MCP URL to its deployed URL.
         for index, url in enumerate(plan.external_mcps):
-            ext_url[url] = url if static_bundle else f"{site_base}/ext-mcp/{index}/mcp"
+            ext_url[url] = profile.external_mcp_url(url, index, options.site_base)
         drop: Set[str] = set(plan.missing_tools)
         drop.update(plan.omitted_tools)
         drop.update(plan.ignored_python_tools)
 
         config: Dict[str, Any] = copy.deepcopy(plan.config)
         NetworkConfigBuilder.seed_default_model(config)
-        if cruse:
+        if options.cruse:
             config["cruse"] = {"version": 1}
         new_tools: List[Dict[str, Any]] = []
         entry: Dict[str, Any]
@@ -70,7 +70,7 @@ class NetworkConfigBuilder:
                     mapped.append(ref)  # sub-agent or unresolved link-slot reference
             if "tools" in agent:
                 agent["tools"] = mapped
-            if cruse:  # augment instructions so the agent emits generative-UI widgets
+            if options.cruse:  # augment instructions so the agent emits generative-UI widgets
                 instructions: str = (agent.get("instructions", "") or "").rstrip()
                 agent["instructions"] = instructions + "\n\n" + CruseDirective.build()
             new_tools.append(agent)
@@ -88,14 +88,9 @@ class NetworkConfigBuilder:
         for ref, target in plan.links.items():
             link_labels[target] = Branding.brandize(ref)
         config["link_labels"] = link_labels
-        if static_bundle:
-            omitted_tools: List[str] = plan.python_tool_names()
-            config["deployment"] = {
-                "mode": "static",
-                "omitted_python_tools": omitted_tools,
-                "external_mcp_transport": "direct-cors",
-                "link_persistence": "browser-local",
-            }
+        deployment: Optional[Dict[str, Any]] = profile.network_deployment(plan)
+        if deployment is not None:
+            config["deployment"] = deployment
         return config
 
     @staticmethod

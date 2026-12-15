@@ -2,6 +2,7 @@ from typing import Any
 from typing import Dict
 from typing import List
 
+from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
 
 
@@ -13,13 +14,13 @@ class LinkingMetadata:
     """
 
     @staticmethod
-    def build(plan: DeploymentPlan, site_base: str, static_bundle: bool = False) -> Dict[str, Any]:
+    def build(plan: DeploymentPlan, site_base: str, profile: HostingProfile) -> Dict[str, Any]:
         """
         Build the linking metadata of a deployed network.
 
         :param plan: The deployment plan.
         :param site_base: The public base URL of the site, or an empty string.
-        :param static_bundle: Whether link updates stay in the browser instead of going to the links endpoint.
+        :param profile: The hosting profile, which says where link updates are kept.
         :return: The linking metadata.
         """
         base: str = site_base.rstrip("/")
@@ -49,8 +50,5 @@ class LinkingMetadata:
         }
         if base:
             result["site"] = base
-        if static_bundle:
-            result["link_updates"] = {"mode": "browser-local"}
-        else:
-            result["links_endpoint"] = "/_nsdeploy/links"
+        result.update(profile.link_update_fields())
         return result

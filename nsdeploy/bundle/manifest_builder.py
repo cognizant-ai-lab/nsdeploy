@@ -1,11 +1,14 @@
 from typing import Any
 from typing import Dict
 from typing import List
+from typing import Optional
 from urllib.parse import ParseResult
 from urllib.parse import urlparse
 
 from nsdeploy.bundle.agent_mcp_metadata import AgentMcpMetadata
 from nsdeploy.bundle.branding import Branding
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.bundle.linking_metadata import LinkingMetadata
 from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.theme import ThemeSpec
@@ -17,40 +20,35 @@ class ManifestBuilder:
     """
 
     @staticmethod
-    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
-    def build(plan: DeploymentPlan, mock_router: str, byok_router: str, site_base: str, theme: ThemeSpec,
-              static_bundle: bool = False, mock_llm: bool = False) -> Dict[str, Any]:
+    def build(plan: DeploymentPlan, options: BundleOptions, profile: HostingProfile) -> Dict[str, Any]:
         """
         Build the manifest of a deployed network.
 
         :param plan: The deployment plan.
-        :param mock_router: The URL of the mock LLM router.
-        :param byok_router: The URL of the BYOK LLM proxy.
-        :param site_base: The public base URL of the site.
-        :param theme: The site theme.
-        :param static_bundle: Whether the output is a static bundle without Python services.
-        :param mock_llm: Whether the site defaults to the mock LLM router.
+        :param options: The build options: the LLM routers, the site URL, the theme and the mock LLM default.
+        :param profile: The hosting profile.
         :return: The manifest document.
         """
+        theme: ThemeSpec = options.theme
+        mock_llm: bool = options.mock_llm
         meta: Dict[str, Any] = plan.metadata()
         front_fn: Dict[str, Any] = plan.front_man_function()
         description: str = (front_fn.get("description") or meta.get("description") or plan.network_name).strip()
         description = theme.tagline or description
         llm_router: Dict[str, Any] = {
-            "base_url": mock_router if mock_llm else byok_router,
+            "base_url": options.mock_router if mock_llm else options.byok_router,
             "mock": mock_llm,
-            "byok_router": byok_router,
+            "byok_router": options.byok_router,
         }
         if mock_llm:
-            llm_router["mock_router"] = mock_router
+            llm_router["mock_router"] = options.mock_router
         manifest: Dict[str, Any] = {
             "brand": Branding.display(plan, theme),
             "networks": [
                 {
                     "name": plan.network_name,
                     "front_man": plan.front_man,
-                    "hocon": (f"./{plan.network_name}.network.json" if static_bundle
-                              else f"/{plan.network_name}.network.json"),
+                    "hocon": profile.site_path(f"{plan.network_name}.network.json"),
                     "description": description,
                     "tags": ["deployed", "nsdeploy"],
                     "sample_queries": meta.get("sample_queries", []) or [],
@@ -59,26 +57,20 @@ class ManifestBuilder:
             # Real BYOK is the safe production default. The deterministic mock is available only when the
             # developer enables it for this build.
             "llm_router": llm_router,
-            "allowed_peers": ManifestBuilder.allowed_peers(plan, site_base),
+            "allowed_peers": ManifestBuilder.allowed_peers(plan, options.site_base),
             "peer_policy": {
                 "mode": "open",
                 "deny_origins": [],
                 "note": ("Public agent sites are reachable like web pages; "
                          "credentials and capabilities do not transfer."),
             },
-            "agent_mcp": AgentMcpMetadata.build(plan, site_base, available=not static_bundle),
+            "agent_mcp": AgentMcpMetadata.build(plan, options.site_base, profile),
             "theme": {"primary": theme.colors.get("primary")},
-            "linking": LinkingMetadata.build(plan, site_base, static_bundle=static_bundle),
+            "linking": LinkingMetadata.build(plan, options.site_base, profile),
         }
-        if static_bundle:
-            manifest["deployment"] = {
-                "mode": "static",
-                "self_contained_runtime": True,
-                "browser_mock": mock_llm,
-                "direct_byok": True,
-                "direct_mcp_requires_cors": True,
-                "public_mcp_facade": False,
-            }
+        deployment: Optional[Dict[str, Any]] = profile.manifest_deployment(mock_llm)
+        if deployment is not None:
+            manifest["deployment"] = deployment
         if theme.welcome:  # LLM-proposed branded landing form (greeting + intake widget)
             welcome: Dict[str, Any] = dict(theme.welcome)
             welcome.setdefault("message", theme.hero or "")

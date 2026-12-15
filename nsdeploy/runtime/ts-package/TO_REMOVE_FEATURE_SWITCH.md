@@ -36,5 +36,5 @@ Once the original runtime is no longer needed:
 
    Only the original runtime has a sandbox worker, so also remove `WORKER_CSP` from
    `launcher.py` and `bundle/static_hosting_files.py`, the `sandbox-worker.js` headers for
-   static hosts, `sandboxWorkerUrl` in `PageBuilder.STATIC_BOOT` (`bundle/page_builder.py`),
+   static hosts, `sandboxWorkerUrl` in `StaticHostingProfile.boot_script` (`bundle/static_hosting_profile.py`),
    and the `agent-runner.bundle.js` line in `.gitattributes`.
