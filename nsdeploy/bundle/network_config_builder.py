@@ -71,7 +71,8 @@ class NetworkConfigBuilder:
             if "tools" in agent:
                 agent["tools"] = mapped
             if cruse:  # augment instructions so the agent emits generative-UI widgets
-                agent["instructions"] = (agent.get("instructions", "") or "").rstrip() + "\n\n" + CruseDirective.TEXT
+                instructions: str = (agent.get("instructions", "") or "").rstrip()
+                agent["instructions"] = instructions + "\n\n" + CruseDirective.build()
             new_tools.append(agent)
         config["tools"] = new_tools
         link_slots: Dict[str, Any] = {}

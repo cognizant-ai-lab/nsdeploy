@@ -12,6 +12,7 @@ class TestCruseDirective(unittest.TestCase):
         """
         Check that the directive names the generative-UI protocol and its fenced block.
         """
-        self.assertTrue(CruseDirective.TEXT.startswith("GENERATIVE UI (CRUSE):"))
-        self.assertIn("```cruse-ui", CruseDirective.TEXT)
-        self.assertTrue(CruseDirective.TEXT.endswith("\n"))
+        text: str = CruseDirective.build()
+        self.assertTrue(text.startswith("GENERATIVE UI (CRUSE):"))
+        self.assertIn("```cruse-ui", text)
+        self.assertTrue(text.endswith("\n"))

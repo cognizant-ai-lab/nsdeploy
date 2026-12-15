@@ -6,7 +6,14 @@ class CruseDirective:
     protocol aligned with runtime/cruse.js.
     """
 
-    TEXT: str = """\
+    @staticmethod
+    def build() -> str:
+        """
+        Give the directive text.
+
+        :return: The directive, ending with a newline.
+        """
+        return """\
 GENERATIVE UI (CRUSE): intelligently choose how to communicate the answer: readable
 chat, a visual/report, an interactive input, or a useful combination. CRUSE is NOT
 limited to forms. For an informational request, answer it before collecting details

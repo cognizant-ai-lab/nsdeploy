@@ -35,11 +35,12 @@ class CruseDeploymentTests(unittest.TestCase):
 
     def test_every_prompt_example_is_valid_json_and_covers_rich_outputs(self) -> None:
         """Check every prompt example is valid json and covers rich outputs."""
-        examples: List[Dict[str, Any]] = [json.loads(line) for line in CruseDirective.TEXT.splitlines()
+        directive: str = CruseDirective.build()
+        examples: List[Dict[str, Any]] = [json.loads(line) for line in directive.splitlines()
                                           if line.startswith("{")]
         kinds: Set[Optional[str]] = {example.get("kind") for example in examples}
         self.assertTrue({"form", "choice", "confirm", "info", "report", "table", "chart", "html"} <= kinds)
-        block: Optional[re.Match[str]] = re.search(r"```cruse-ui\n(.*?)\n```", CruseDirective.TEXT, re.S)
+        block: Optional[re.Match[str]] = re.search(r"```cruse-ui\n(.*?)\n```", directive, re.S)
         self.assertEqual(json.loads(block[1])["version"], 1)
 
 
