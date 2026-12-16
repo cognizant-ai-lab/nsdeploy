@@ -60,7 +60,6 @@ class ActionDiscovery:
         self._actions: List[Dict[str, Any]] = []
         self._issues: List[Dict[str, Any]] = []
         self._visited: List[str] = []
-        self._queue: List[str] = []
 
     def prepare(self, refresh: bool = False, include_all: bool = False, allow: Sequence[str] = ()) -> Dict[str, Any]:
         """
@@ -103,8 +102,7 @@ class ActionDiscovery:
         spec_path: Optional[str] = self._lock.get_spec()
         if spec_path:
             self._read_spec(spec_path)
-        self._queue.append(start_url)
-        self._crawl()
+        self._crawl(start_url)
         actions: List[Dict[str, Any]] = ActionDiscovery._unique_by_name(self._actions)
         if len(actions) > ActionDiscovery.MAX_ACTIONS:
             raise ValueError("Discovery found more than 100 operations; narrow the source specification.")
@@ -138,27 +136,32 @@ class ActionDiscovery:
         spec: Dict[str, Any] = json.loads(raw)
         self._actions.extend(OpenApiActionBuilder.build_all(spec, str(spec_path), self._issues))
 
-    def _crawl(self) -> None:
+    def _crawl(self, start_url: str) -> None:
         """
         Visit pages breadth-first from the start URL until the queue is empty or the page limit is reached.
+
+        :param start_url: The first page to visit.
         """
+        # The queue lives only for one crawl, so it is local rather than instance state.
+        queue: List[str] = [start_url]
         # A page that fails adds an issue and does not stop the crawl.
         # Stop when no page is waiting or the page limit is reached.
-        while self._queue and len(self._visited) < self._max_pages:
-            url: str = self._queue.pop(0)
+        while queue and len(self._visited) < self._max_pages:
+            url: str = queue.pop(0)
             if url in self._visited:
                 continue
             self._visited.append(url)
             try:
-                self._visit(url)
+                self._visit(url, queue)
             except (ValueError, OSError) as exc:
                 self._issues.append({"source": url, "reason": str(exc)})
 
-    def _visit(self, url: str) -> None:
+    def _visit(self, url: str, queue: List[str]) -> None:
         """
         Read one page and add its actions, issues and documentation links.
 
         :param url: The page URL.
+        :param queue: The crawl queue that receives the page's documentation links.
         :raises ValueError: If the page cannot be read, or is JSON that is not an OpenAPI 3 specification.
         :raises OSError: If the connection fails.
         """
@@ -186,9 +189,9 @@ class ActionDiscovery:
         href: str
         # Queue the links that lead to more forms or API documentation.
         for href in page.get_links():
-            self._follow(url, href)
+            self._follow(url, href, queue)
 
-    def _follow(self, url: str, href: str) -> None:
+    def _follow(self, url: str, href: str, queue: List[str]) -> None:
         """
         Queue a link if it is explicit documentation or form navigation on the start origin.
 
@@ -197,6 +200,7 @@ class ActionDiscovery:
 
         :param url: The URL of the page that holds the link.
         :param href: The link target, as written in the page.
+        :param queue: The crawl queue that receives the link target.
         :raises ValueError: If the link target is not a public HTTP(S) URL.
         """
         parts: SplitResult = urlsplit(urljoin(url, href))
@@ -214,8 +218,8 @@ class ActionDiscovery:
         if self.DESTRUCTIVE_LINK_RE.search(target):
             return
         # Queue each page once, whether it is already visited or still waiting.
-        if target not in self._visited and target not in self._queue:
-            self._queue.append(target)
+        if target not in self._visited and target not in queue:
+            queue.append(target)
 
     @staticmethod
     def _unique_by_name(actions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
