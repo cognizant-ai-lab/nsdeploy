@@ -1,5 +1,6 @@
 import html
 
+from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.theme import ThemeSpec
 
 
@@ -7,79 +8,42 @@ class PageBuilder:
     """
     Builds `index.html`, the page that boots the browser runtime.
 
-    A served site loads the runtime and the site files from the site root. A static bundle loads them relative to
-    the page, so the bundle can be published under any path.
+    The hosting profile gives the boot script and the paths of the files that the page loads.
     """
 
-    BOOT: str = """\
-<script type="module">
-    import { boot } from "/runtime/index.js";
-    boot("#app").then(async (runtime) => {
-      try {
-        const site = await import("/site.js");
-        await site.customize?.({ root: document.querySelector("#app"), runtime });
-      } catch (e) {
-        console.error("Site customization error", e);
-      }
-    }).catch((e) => {
-      const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
-      console.error(e);
-    });
-  </script>\
-"""
-    STATIC_BOOT: str = """\
-<script type="module">
-    import { boot } from "./runtime/index.js";
-    const siteBase = new URL("./", window.location.href).href;
-    boot("#app", {
-      originUrl: siteBase,
-      sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
-    }).then(async (runtime) => {
-      try {
-        const site = await import("./site.js");
-        await site.customize?.({ root: document.querySelector("#app"), runtime });
-      } catch (e) {
-        console.error("Site customization error", e);
-      }
-    }).catch((e) => {
-      const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
-      console.error(e);
-    });
-  </script>\
-"""
     META: str = """\
 <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />\
 """
 
     @staticmethod
-    def build(theme: ThemeSpec, brand_display: str, static_bundle: bool = False) -> str:
+    def build(theme: ThemeSpec, brand_display: str, profile: HostingProfile) -> str:
         """
         Build the page of a site.
 
         :param theme: The site theme. Its body, when set, replaces the default app mount.
         :param brand_display: The brand shown in the page title.
-        :param static_bundle: Whether the page loads its files relative to itself.
+        :param profile: The hosting profile, which gives the boot script and the file paths.
         :return: The HTML text.
         """
         title: str = html.escape(brand_display)
         if theme.body:
-            return PageBuilder.document(title, theme.body, static_bundle=static_bundle)
+            return PageBuilder.document(title, theme.body, profile)
         # The default fixed template, for a site without a creative layout.
-        return PageBuilder.document(title, f'<div id="app">Loading {title}...</div>', static_bundle=static_bundle)
+        return PageBuilder.document(title, f'<div id="app">Loading {title}...</div>', profile)
 
     @staticmethod
-    def document(title: str, body: str, static_bundle: bool = False) -> str:
+    def document(title: str, body: str, profile: HostingProfile) -> str:
         """
         Wrap a page body in the HTML shell with the theme stylesheet and the boot script.
 
         :param title: The HTML-escaped page title.
         :param body: The HTML of the page body.
-        :param static_bundle: Whether the page loads its files relative to itself.
+        :param profile: The hosting profile, which gives the boot script and the file paths.
         :return: The HTML text.
         """
-        boot: str = PageBuilder.STATIC_BOOT if static_bundle else PageBuilder.BOOT
-        theme_href: str = "./theme.css" if static_bundle else "/theme.css"
+        boot: str = profile.boot_script()
+        theme_href: str = profile.site_path("theme.css")
         return f"""\
 <!DOCTYPE html>
 <html lang="en">

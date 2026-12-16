@@ -3,7 +3,10 @@ from typing import Any
 from typing import Dict
 from typing import List
 
+from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
 
 
@@ -31,7 +34,8 @@ class TestNetworkConfigBuilder(unittest.TestCase):
         """
         Check the tool mapping of a served site and that only LLM agents are deployed.
         """
-        config: Dict[str, Any] = NetworkConfigBuilder.build(self.plan(), "http://127.0.0.1:8080", cruse=False)
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8080", cruse=False)
+        config: Dict[str, Any] = NetworkConfigBuilder.build(self.plan(), options, ServedHostingProfile())
         tools: List[Dict[str, Any]] = config.get("tools")
         self.assertEqual(len(tools), 2)
         self.assertEqual(tools[0].get("tools"),
@@ -45,7 +49,7 @@ class TestNetworkConfigBuilder(unittest.TestCase):
         """
         Check that a static bundle calls external MCP servers directly and describes its deployment.
         """
-        config: Dict[str, Any] = NetworkConfigBuilder.build(self.plan(), "", static_bundle=True)
+        config: Dict[str, Any] = NetworkConfigBuilder.build(self.plan(), BundleOptions(), StaticHostingProfile())
         self.assertEqual(config.get("tools")[0].get("tools")[0], self.MCP)
         self.assertEqual(config.get("deployment", {}).get("mode"), "static")
         self.assertEqual(config.get("cruse"), {"version": 1})

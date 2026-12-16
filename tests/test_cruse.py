@@ -7,8 +7,10 @@ from typing import Optional
 from typing import Set
 import unittest
 
+from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.cruse_directive import CruseDirective
 from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
 
 
@@ -22,14 +24,16 @@ class CruseDeploymentTests(unittest.TestCase):
             {"name": "child", "instructions": "Child"},
         ]}
         plan: DeploymentPlan = DeploymentPlan("test", config, "root")
-        result: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://localhost:8080")
+        options: BundleOptions = BundleOptions(site_base="http://localhost:8080")
+        result: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(result["cruse"], {"version": 1})
         agent: Dict[str, Any]
         for agent in result["tools"]:
             self.assertIn("At EVERY level of the hierarchy", agent["instructions"])
             self.assertIn("supplement", agent["instructions"])
         self.assertEqual(config["tools"][0]["instructions"], "Root")
-        disabled: Dict[str, Any] = NetworkConfigBuilder.build(plan, "http://localhost:8080", cruse=False)
+        disabled_options: BundleOptions = BundleOptions(site_base="http://localhost:8080", cruse=False)
+        disabled: Dict[str, Any] = NetworkConfigBuilder.build(plan, disabled_options, ServedHostingProfile())
         self.assertNotIn("cruse", disabled)
         self.assertEqual(disabled["tools"][1]["instructions"], "Child")
 

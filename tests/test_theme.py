@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 from nsdeploy.bundle.page_builder import PageBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.theme_css import ThemeCss
 from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.theme import DEFAULT_THEME_MODEL
@@ -203,7 +204,7 @@ class ThemeLayoutTests(unittest.TestCase):
                 </div>
             """,
         })
-        page: str = PageBuilder.build(spec, "Test network")
+        page: str = PageBuilder.build(spec, "Test network", ServedHostingProfile())
         css: str = ThemeCss.build(spec)
 
         self.assertIn('<link rel="stylesheet" href="/theme.css"', page)
@@ -267,7 +268,7 @@ class ThemeLayoutTests(unittest.TestCase):
     def test_legacy_empty_mount_remains_supported(self) -> None:
         """Check legacy empty mount remains supported."""
         spec: ThemeSpec = ThemeSpec.coerce({"body": '<div class="frame"><div id="app"></div></div>'})
-        page: str = PageBuilder.build(spec, "Legacy network")
+        page: str = PageBuilder.build(spec, "Legacy network", ServedHostingProfile())
 
         self.assertIn('<div id="app"></div>', page)
         self.assertIn('#app:not([data-ns-layout="composed"])', ThemeCss.build(spec))

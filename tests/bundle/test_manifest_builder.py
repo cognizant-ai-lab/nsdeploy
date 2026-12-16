@@ -2,9 +2,11 @@ import unittest
 from typing import Any
 from typing import Dict
 
+from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.manifest_builder import ManifestBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.theme import ThemeSpec
 
 
 class TestManifestBuilder(unittest.TestCase):
@@ -19,8 +21,9 @@ class TestManifestBuilder(unittest.TestCase):
         Check that a served manifest uses the BYOK router and the root network path.
         """
         plan: DeploymentPlan = DeploymentPlan("demo", {}, "front")
-        manifest: Dict[str, Any] = ManifestBuilder.build(plan, f"{self.SITE}/v1", f"{self.SITE}/byok/v1",
-                                                         self.SITE, ThemeSpec())
+        options: BundleOptions = BundleOptions(mock_router=f"{self.SITE}/v1", byok_router=f"{self.SITE}/byok/v1",
+                                               site_base=self.SITE)
+        manifest: Dict[str, Any] = ManifestBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(manifest.get("llm_router"),
                          {"base_url": f"{self.SITE}/byok/v1", "mock": False, "byok_router": f"{self.SITE}/byok/v1"})
         self.assertEqual(manifest.get("networks")[0].get("hocon"), "/demo.network.json")
@@ -31,8 +34,9 @@ class TestManifestBuilder(unittest.TestCase):
         Check that a static manifest uses a relative network path, the mock router and a deployment block.
         """
         plan: DeploymentPlan = DeploymentPlan("demo", {}, "front")
-        manifest: Dict[str, Any] = ManifestBuilder.build(plan, "browser://mock", "https://api.example.test/v1", "",
-                                                         ThemeSpec(), static_bundle=True, mock_llm=True)
+        options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="https://api.example.test/v1",
+                                               mock_llm=True)
+        manifest: Dict[str, Any] = ManifestBuilder.build(plan, options, StaticHostingProfile())
         self.assertEqual(manifest.get("llm_router").get("base_url"), "browser://mock")
         self.assertEqual(manifest.get("llm_router").get("mock_router"), "browser://mock")
         self.assertEqual(manifest.get("networks")[0].get("hocon"), "./demo.network.json")

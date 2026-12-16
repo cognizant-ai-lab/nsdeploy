@@ -24,10 +24,13 @@ from urllib.parse import urlsplit
 
 from nsdeploy.bundle.agent_mcp_metadata import AgentMcpMetadata
 from nsdeploy.bundle.branding import Branding
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.bundle.manifest_builder import ManifestBuilder
 from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
 from nsdeploy.bundle.page_builder import PageBuilder
-from nsdeploy.bundle.static_hosting_files import StaticHostingFiles
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.bundle.theme_css import ThemeCss
 from nsdeploy.commerce.steward import add_to_private_network
 from nsdeploy.form_actions import action_discovery_config
@@ -213,15 +216,21 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
                   mock_llm: bool = False, ts_package: bool = True) -> Dict[str, Any]:
     """Build the disposable static output from network data and editable site source."""
     theme = theme or ThemeSpec()
+    options: BundleOptions = BundleOptions(
+        mock_router=mock_router, byok_router=byok_router, site_base=site_base, cruse=cruse, theme=theme,
+        site_source_dir=site_source_dir, private_steward_sites=private_steward_sites, runtime_dir=runtime_dir,
+        actions_file=actions_file, action_pages=action_pages, action_modules=action_modules,
+        action_caller_origins=action_caller_origins, action_host_page=action_host_page,
+        discovered_actions=discovered_actions, mock_llm=mock_llm, ts_package=ts_package)
+    # The only test of static_bundle: every difference between the two kinds of site is a profile call.
+    profile: HostingProfile = StaticHostingProfile() if static_bundle else ServedHostingProfile()
     out_dir.mkdir(parents=True, exist_ok=True)
     if site_source_dir:
         assets: Path = site_source_dir / "assets"
         if assets.is_dir():
             shutil.copytree(assets, out_dir / "assets", dirs_exist_ok=True)
-    network_config: Dict[str, Any] = NetworkConfigBuilder.build(plan, site_base, cruse=cruse,
-                                                                static_bundle=static_bundle)
-    manifest: Dict[str, Any] = ManifestBuilder.build(plan, mock_router, byok_router, site_base, theme,
-                                                     static_bundle=static_bundle, mock_llm=mock_llm)
+    network_config: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, profile)
+    manifest: Dict[str, Any] = ManifestBuilder.build(plan, options, profile)
     # Site-owned JavaScript is loaded only on its own origin. Peer callers learn
     # schemas through the bridge, never by importing foreign executable code.
     action_source: Optional[Path] = actions_file or (site_source_dir / "actions.js" if site_source_dir else None)
@@ -270,7 +279,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
         json.dumps(network_config, indent=2), encoding="utf-8")
     (out_dir / "agent-manifest.json").write_text(
         json.dumps(manifest, indent=2), encoding="utf-8")
-    agent_mcp: Dict[str, Any] = AgentMcpMetadata.build(plan, site_base, available=not static_bundle)
+    agent_mcp: Dict[str, Any] = AgentMcpMetadata.build(plan, site_base, profile)
     (out_dir / "agent-mcp.json").write_text(json.dumps(agent_mcp, indent=2), encoding="utf-8")
     well_known: Path = out_dir / ".well-known"
     well_known.mkdir(parents=True, exist_ok=True)
@@ -279,7 +288,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
     (well_known / "nsdeploy-agent.json").write_text(json.dumps(agent_mcp, indent=2), encoding="utf-8")
     steward_path: Path = out_dir / f"{plan.network_name}_private_steward.hocon"
     legacy_steward_path: Path = out_dir / "private-steward.hocon"
-    if static_bundle:
+    if not profile.writes_private_steward():
         # A private steward is an operator-side Neuro-SAN configuration, not a
         # browser asset. Keep static webroots limited to files the browser or
         # static host actually consumes, and clean up outputs regenerated from
@@ -315,7 +324,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
     bindings.update(plan.links)
     links_doc: Dict[str, Any] = {"version": 1, "networks": {plan.network_name: bindings}}
     links_path.write_text(json.dumps(links_doc, indent=2), encoding="utf-8")
-    index_html: str = PageBuilder.build(theme, Branding.display(plan, theme), static_bundle=static_bundle)
+    index_html: str = PageBuilder.build(theme, Branding.display(plan, theme), profile)
     if action_pages:
         generated_path: str = urlsplit(site_base).path.rstrip("/")
         page: str
@@ -331,7 +340,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
         site_js = (site_source_dir / "site.js").read_text(encoding="utf-8")
     (out_dir / "site.js").write_text(site_js, encoding="utf-8")
     (out_dir / "theme.json").write_text(json.dumps(theme.to_dict(), indent=2), encoding="utf-8")
-    if static_bundle:
+    if profile.copies_runtime():
         source_runtime: Path = (runtime_dir or DEFAULT_RUNTIME_DIR).resolve()
         shutil.copytree(source_runtime, out_dir / "runtime", dirs_exist_ok=True)
         if ts_package:
@@ -339,11 +348,11 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
             # bundle's copy of it loads the runtime on the neuro-san TS package instead.
             (out_dir / "runtime" / "index.js").write_text(
                 'export * from "./ts-package/index.js";\n', encoding="utf-8")
-        hosting_path: str
-        hosting_text: str
-        # Write each optional hosting file of the static bundle.
-        for hosting_path, hosting_text in StaticHostingFiles.build(plan.network_name, site_base).items():
-            (out_dir / hosting_path).write_text(hosting_text, encoding="utf-8")
+    hosting_path: str
+    hosting_text: str
+    # Write each file that configures the web host.
+    for hosting_path, hosting_text in profile.hosting_files(plan.network_name, site_base).items():
+        (out_dir / hosting_path).write_text(hosting_text, encoding="utf-8")
     return manifest
 # pylint: enable=too-many-arguments,too-many-positional-arguments,too-many-locals,too-many-branches
 # pylint: enable=too-many-statements
