@@ -29,19 +29,19 @@ class ManifestBuilder:
         :param profile: The hosting profile.
         :return: The manifest document.
         """
-        theme: ThemeSpec = options.theme
-        mock_llm: bool = options.mock_llm
+        theme: ThemeSpec = options.get_theme()
+        mock_llm: bool = options.get_mock_llm()
         meta: Dict[str, Any] = plan.metadata()
         front_fn: Dict[str, Any] = plan.front_man_function()
         description: str = (front_fn.get("description") or meta.get("description") or plan.network_name).strip()
         description = theme.tagline or description
         llm_router: Dict[str, Any] = {
-            "base_url": options.mock_router if mock_llm else options.byok_router,
+            "base_url": options.get_mock_router() if mock_llm else options.get_byok_router(),
             "mock": mock_llm,
-            "byok_router": options.byok_router,
+            "byok_router": options.get_byok_router(),
         }
         if mock_llm:
-            llm_router["mock_router"] = options.mock_router
+            llm_router["mock_router"] = options.get_mock_router()
         manifest: Dict[str, Any] = {
             "brand": Branding.display(plan, theme),
             "networks": [
@@ -57,16 +57,16 @@ class ManifestBuilder:
             # Real BYOK is the safe production default. The deterministic mock is available only when the
             # developer enables it for this build.
             "llm_router": llm_router,
-            "allowed_peers": ManifestBuilder.allowed_peers(plan, options.site_base),
+            "allowed_peers": ManifestBuilder.allowed_peers(plan, options.get_site_base()),
             "peer_policy": {
                 "mode": "open",
                 "deny_origins": [],
                 "note": ("Public agent sites are reachable like web pages; "
                          "credentials and capabilities do not transfer."),
             },
-            "agent_mcp": AgentMcpMetadata.build(plan, options.site_base, profile),
+            "agent_mcp": AgentMcpMetadata.build(plan, options.get_site_base(), profile),
             "theme": {"primary": theme.colors.get("primary")},
-            "linking": LinkingMetadata.build(plan, options.site_base, profile),
+            "linking": LinkingMetadata.build(plan, options.get_site_base(), profile),
         }
         deployment: Optional[Dict[str, Any]] = profile.manifest_deployment(mock_llm)
         if deployment is not None:

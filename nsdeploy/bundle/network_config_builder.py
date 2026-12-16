@@ -38,14 +38,14 @@ class NetworkConfigBuilder:
         url: str
         # Map each external MCP URL to its deployed URL.
         for index, url in enumerate(plan.external_mcps):
-            ext_url[url] = profile.external_mcp_url(url, index, options.site_base)
+            ext_url[url] = profile.external_mcp_url(url, index, options.get_site_base())
         drop: Set[str] = set(plan.missing_tools)
         drop.update(plan.omitted_tools)
         drop.update(plan.ignored_python_tools)
 
         config: Dict[str, Any] = copy.deepcopy(plan.config)
         NetworkConfigBuilder.seed_default_model(config)
-        if options.cruse:
+        if options.get_cruse():
             config["cruse"] = {"version": 1}
         new_tools: List[Dict[str, Any]] = []
         entry: Dict[str, Any]
@@ -70,7 +70,7 @@ class NetworkConfigBuilder:
                     mapped.append(ref)  # sub-agent or unresolved link-slot reference
             if "tools" in agent:
                 agent["tools"] = mapped
-            if options.cruse:  # augment instructions so the agent emits generative-UI widgets
+            if options.get_cruse():  # augment instructions so the agent emits generative-UI widgets
                 instructions: str = (agent.get("instructions", "") or "").rstrip()
                 agent["instructions"] = instructions + "\n\n" + CruseDirective.build()
             new_tools.append(agent)
