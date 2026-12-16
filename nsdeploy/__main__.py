@@ -27,6 +27,7 @@ from typing import Dict
 from typing import List
 from typing import Optional
 
+from nsdeploy.actions.action_discovery import ActionDiscovery
 from nsdeploy.actions.action_lock import ActionLock
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
@@ -230,10 +231,9 @@ def main() -> int:
                                          or args.action_refresh or args.action_allow or args.action_include_all
                                          or action_lock.exists()):
         try:
-            discovered_actions = ActionLock.prepare(action_lock, args.action_site, args.action_spec,
-                                                    args.site_url or "", args.action_refresh,
-                                                    args.action_include_all, args.action_allow,
-                                                    args.action_max_pages)
+            lock: ActionLock = ActionLock(action_lock, args.action_site, args.action_spec)
+            discovery: ActionDiscovery = ActionDiscovery(lock, args.site_url or "", args.action_max_pages)
+            discovered_actions = discovery.prepare(args.action_refresh, args.action_include_all, args.action_allow)
         except (ValueError, OSError) as exc:
             ap.error(str(exc))
     try:

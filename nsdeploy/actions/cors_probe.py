@@ -31,6 +31,14 @@ class CorsProbe:
         self._site_origin: str = PublicUrl.origin(site_url) if site_url else ""
         self._fetcher: Fetcher = fetcher
 
+    def get_site_origin(self) -> str:
+        """
+        Get the origin of the publishing site.
+
+        :return: The origin, or an empty string when the site URL is unknown.
+        """
+        return self._site_origin
+
     def probe(self, action: Dict[str, Any]) -> Dict[str, Any]:
         """
         Probe whether the browser may call an action's URLs from the publishing site via CORS preflight.
