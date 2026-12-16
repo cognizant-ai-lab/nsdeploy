@@ -4,26 +4,37 @@ Take a neuro-san(-studio) agent-network **HOCON**, check its dependencies, host 
 tools as **MCP servers**, generate a static **index.html**, and **serve the network
 as a website** — with **no neuro-san server** and no runtime dependency on neuro-san.
 
-This is a reference implementation for the [wwaw mvp spec](docs/Worldwide_Agentic_Web_MVP_Spec_v0.1.pdf).
+This is a reference implementation for the [wwaw mvp spec](https://github.com/cognizant-ai-labs/agentic-web/tree/main/docs).
 
 This is a standalone project. **No neuro-san-studio checkout is required** — by
-default nsdeploy pulls just the files it needs (`aaosa.hocon`, `toolbox_info.hocon`,
-coded-tool `.py` sources, …) from the public
+default nsdeploy pulls just the files a network includes (`aaosa.hocon`, …) from the public
 [neuro-san-studio](https://github.com/cognizant-ai-lab/neuro-san-studio) GitHub repo
 on demand, caching them under `~/.cache/nsdeploy/`. Files are located by suffix-
-matching the repo's git tree, so the repo's internal layout doesn't matter. Any pip
-dependency a hosted tool imports (e.g. `ddgs`) is auto-installed on demand.
+matching the repo's git tree, so the repo's internal layout doesn't matter.
 
-The browser runs the agents on a **vendored copy of the neuro-san-web runtime** (in
-[`nsdeploy/runtime/`](nsdeploy/runtime) — dependency-free ES modules). A normal
-served deployment uses Python for the build-time HOCON resolver, the web launcher,
-and one small MCP server per hostable tool. A static bundle uses Python only while
-building; the resulting webroot has no Python or nsDeploy runtime dependency.
+**Python coded tools are not supported.** A `class` or `toolbox` entry in a network is
+ignored with a warning and dropped from the deployed network; the agents that call it
+run without it.
+
+The browser runs the agents on **neuro-san's own agent loop**, from
+[`@cognizant-ai-lab/neuro-san`](https://github.com/cognizant-ai-lab/neuro-san-ts-package)
+(the real neuro-san Python transpiled to TypeScript), bundled by
+[`runtime-build/`](runtime-build) into `nsdeploy/runtime/ts-package/generated/` and driven by the page
+runtime in [`nsdeploy/runtime/ts-package/`](nsdeploy/runtime/ts-package), which shares the rest of
+[`nsdeploy/runtime/`](nsdeploy/runtime) with the original runtime (`--use-ts-package false`). See
+[The agent loop](#the-agent-loop). A normal served deployment uses Python for the
+build-time HOCON resolver, the web launcher and the public MCP facade. A static bundle
+uses Python only while building; the resulting webroot has no Python or nsDeploy runtime
+dependency.
 
 ## Install & run
 
 ```bash
 pip install -r requirements.txt    # or `uv sync` if you use uv; pyproject.toml reads the same file
+
+# Build the browser runtime before the first run, and after each neuro-san package update.
+# It is build output, so it is not checked in (see The agent loop).
+(cd runtime-build && npm install && npm run build)
 
 # Tools are pulled from GitHub automatically — no --studio needed:
 python -m nsdeploy examples/travel_agent_system.hocon --port 8080
@@ -50,7 +61,9 @@ instead of GitHub), `--no-serve` (generate only), `--port`, `--out` (site dir),
 `--site-url` (public origin), `--link`/`--links` (outbound network bindings),
 `--upstream` (BYOK proxy upstream), `--runtime-dir` (override the vendored runtime),
 `--no-cruse` (skip generative-UI injection), `--mock-llm` (developer-only keyless
-mock mode), and the theming flags below.
+mock mode), `--use-ts-package true|false` (run the agents on the neuro-san TS package,
+true by default; false, or `USE_TS_PACKAGE=0` for Cailville, runs the original runtime),
+and the theming flags below.
 
 ## Shared subdomain gateway
 
@@ -85,10 +98,12 @@ single internal port, start the gateway with `--bind 0.0.0.0`, and give each sit
 external origin such as `--site-url https://link-demo-airline.agents.example.com`.
 The gateway itself speaks HTTP; TLS can terminate at the platform ingress.
 
-By default the site requires BYOK. Open **⚙ BYOK settings** in the page and enter
-your API key + model — calls route through the same-origin `/byok/v1` CORS proxy to
-your provider. Without a key, the UI explains how to configure one and does not make
-an LLM request. Developers who need deterministic, keyless test behavior can deploy
+By default the site requires the visitor's own API key. Open **⚙ AI model settings**
+in the page and enter the key — calls route through the configured provider. Without
+a key, the UI links to free-tier providers, fills in their recommended model settings,
+and does not make an LLM request. The same applies to the model when the network does not name one for every
+agent: the UI asks for a model your provider supports, and the mock placeholder model is never
+sent to a real provider. Developers who need deterministic, keyless test behavior can deploy
 with `--mock-llm`; this makes the local `/v1` mock the default for that build. The header reports
 a real LLM only after the endpoint returns a verifiable, non-mock model response;
 routing errors are shown as errors rather than silently falling back to mock.
@@ -153,7 +168,7 @@ https://agents.example.com/travel/link_demo_travel_agency
 
 The output includes the browser runtime, a browser-native deterministic mock,
 relative page assets, browser-local unresolved links, and optional `_headers` /
-`.htaccess` hosting configuration. Python coded tools are intentionally omitted.
+`.htaccess` hosting configuration.
 External MCP servers are contacted directly and therefore must permit browser CORS.
 Real BYOK calls go directly to the OpenAI-compatible router selected in settings;
 that router must likewise permit browser CORS. The public MCP facade is marked
@@ -232,9 +247,9 @@ to the manifest directory, for example
 and portable with the bundle directory. To run those stewards in a standard
 Neuro-SAN server, set `AGENT_MANIFEST_FILE` to that manifest.
 `launch_all.sh` also starts the private Neuro-SAN studio from
-`/Users/754339/projects/cailville-private` (using its installed
-`neuro-san-studio` package), points its `AGENT_MANIFEST_FILE` at this generated
-manifest, and opens nsFlow on port `4174`.
+`../neuro-san-studio`, a neuro-san-studio project next to this checkout (using
+the `neuro-san-studio` package installed in its virtualenv), points its
+`AGENT_MANIFEST_FILE` at this generated manifest, and opens nsFlow on port `4174`.
 It waits for both the Neuro-SAN HTTP server and nsFlow to be ready before opening
 the demo, avoiding an initial concierge connection race.
 Override the private project or ports with `NSDEPLOY_PRIVATE_STUDIO_DIR`,
@@ -259,7 +274,7 @@ For a cloud ingress, additionally set `NSDEPLOY_GATEWAY_BIND=0.0.0.0`,
 `NSDEPLOY_GATEWAY_PORT` can remain an unprivileged port such as `8080`.
 
 To run the agents with Docker Model Runner instead, explicitly select its upstream
-and enter one of the exact IDs returned by its `/models` endpoint in BYOK settings:
+and enter one of the exact IDs returned by its `/models` endpoint in AI model settings:
 
 ```bash
 NSDEPLOY_UPSTREAM=http://localhost:12434/engines/v1 \
@@ -453,7 +468,8 @@ python -m nsdeploy examples/community_bank_front_office.hocon \
 
 Use `--cailville-base-map` with `--add-to-cailville` to discard prior demo additions first.
 The base community lives in `cailville/community.base.json`; the active cumulative state is
-`cailville/community.json`. `launch_all.sh` reads the active state, so newly added sites and
+`cailville/community.json`, a local git-ignored file created on the first addition (until then
+the base map is used). `launch_all.sh` reads the active state, so newly added sites and
 both sides of inferred public-network relationships are launched automatically. Public sites
 receive only their inferred peer links, while every private steward receives the directory of
 all currently active Cailville public sites. Returning to the base map also removes prior demo
@@ -466,29 +482,22 @@ additions from the private-steward manifest.
    exactly as neuro-san would resolve them.
 2. **Classify & dependency-check** every entry in `tools`:
    - LLM agents (run in the browser),
-   - `toolbox`/`class` tools resolved against the studio's `toolbox_info.hocon` +
-     `coded_tools/` → **hostable** (can run as MCP) or **missing**,
+   - `toolbox`/`class` tools (Python coded tools), which are **ignored** with a warning,
    - URL tools, classified as either **external MCP servers** or **public agent
      networks**,
    - and it flags **`demo_mode`** agents and **missing includes**.
-3. **Host** each hostable tool as a standalone **FastMCP** streamable-HTTP server
-   (with CORS), exposing its `CodedTool.invoke(args, sly_data)` as an MCP tool whose
-   input schema is built from the tool's JSON-Schema parameters. The launcher picks
-   an available private port for each process, avoiding collisions between sites.
-4. **Rewrite** the resolved network (a copy): each hostable tool reference becomes its
-   stable same-origin `/_mcp/<i>/mcp` URL; each **external MCP** URL becomes a proxy URL
-   (`/ext-mcp/<i>/mcp`) so the browser can call it without CORS; each non-MCP HTTP(S)
-   URL is preserved as a **public agent network**; and missing tools are dropped. This
-   removes any assumption of a local neuro-san server—tools are reached over MCP or
-   by loading a public agent network into the browser.
-5. **Generate** `index.html` + `theme.css` + `site.js` + `agent-manifest.json` +
+3. **Rewrite** the resolved network (a copy): each **external MCP** URL becomes a proxy
+   URL (`/ext-mcp/<i>/mcp`) so the browser can call it without CORS; each non-MCP
+   HTTP(S) URL is preserved as a **public agent network**; and ignored and missing tools
+   are dropped. This removes any assumption of a local neuro-san server—tools are
+   reached over MCP or by loading a public agent network into the browser.
+4. **Generate** `index.html` + `theme.css` + `site.js` + `agent-manifest.json` +
    `<network>.network.json` + `agent-mcp.json` + `theme.json` from the editable site
    source and network. Application-hosted deployments also generate
    `<network>_private_steward.hocon`; static bundles do not.
-6. **Serve** one static origin (site + the `neuro-san-web` runtime, with the
+5. **Serve** one static origin (site + the browser runtime, with the
    sandbox-worker CSP), a mock LLM router at `/v1`, a BYOK proxy at `/byok/v1`, and an
-   local-MCP proxy at `/_mcp/<i>/mcp`, an external-MCP proxy at
-   `/ext-mcp/<i>/mcp`, plus the private local MCP server subprocesses. Every site
+   external-MCP proxy at `/ext-mcp/<i>/mcp`. Every site
    also publishes a server-side MCP facade at `/mcp` for legacy private stewards.
    The facade propagates a per-request visited-site trace and bounded public-call
    budget, preventing cyclic public-site links from expanding indefinitely.
@@ -663,7 +672,7 @@ Each child returns its answer **and a presentation proposal to its parent**. Eac
 parent is instructed to consolidate its children's proposals during its normal
 response: merge redundant questions, use known answers, preserve distinct needs,
 and choose the right presentation for the current request. This applies across
-local agents and linked networks, with both manual and LangChain runners. Only the
+local agents and linked networks. Only the
 final root composition is rendered; child proposals remain in the developer trace.
 Exact duplicate components are also removed by the runtime; semantic consolidation
 is performed by the model, so quality still depends on the selected model.
@@ -1069,7 +1078,7 @@ and the existing site's backend supplies any server-side functions.
 ### 4. Test on the same site
 
 Open <http://127.0.0.1:8122/>. Configure a real CORS-enabled model router through
-BYOK settings; the ordinary built-in mock does not synthesize action proposals.
+AI model settings; the ordinary built-in mock does not synthesize action proposals.
 Ask: “Request a restaurant visit for three people on December 15, 2026.”
 Review the proposed form/action and submit it. Cancel once to verify no request is
 sent, then confirm. The result should include `succeeded` and a demonstration
@@ -1229,7 +1238,7 @@ you intend.
 If you'd rather not use a cloud API key, run a model **locally** with
 [Ollama](https://ollama.com) and point nsdeploy at it. The same local endpoint works
 for **deploy-time theming** (`--theme-upstream`) and for **running the agents** (paste
-it into the page's BYOK settings) — nothing leaves your machine.
+it into the page's AI model settings) — nothing leaves your machine.
 
 The bundled helper installs nothing surprising: it checks for Ollama, starts the
 server if needed, pulls the model, and prints the exact deploy command.
@@ -1256,16 +1265,63 @@ python -m nsdeploy examples/soccer_world_cup_assistant.hocon --port 8080 \
     --theme-upstream http://127.0.0.1:11434/v1
 ```
 
-To also **run the deployed agents** on the local model, open **⚙ BYOK settings** in the
+To also **run the deployed agents** on the local model, open **⚙ AI model settings** in the
 page and set Router base URL `http://127.0.0.1:11434/v1`, Model `qwen2.5:7b`, and any
 non-empty API key. For local deploy-time theming, pass
 `--theme-upstream http://127.0.0.1:11434/v1`; `--upstream` remains the runtime BYOK
 proxy target.) Bigger local models give richer layouts; `qwen2.5:7b` is a good
 low-footprint default (~4.7 GB).
 
+## The agent loop
+
+Agents run on neuro-san's `DirectAgentSession`, not on a reimplementation of it.
+The package is built for the browser: its Node stand-ins and third-party libraries are
+bundled into it. [`runtime-build/`](runtime-build) builds nsdeploy's adapters over it with
+Vite into `nsdeploy/runtime/ts-package/generated/`. That folder is build output, like a `dist`, so
+it is not checked in: build it before running nsdeploy or building a wheel, which ships
+whatever is there. The layout:
+
+- `browser/`: our code from `runtime-build/` (the agent network and session adapters),
+  unminified. `browser/neuro-san.mjs` is the entry.
+- `neuro-san/neuro-san.mjs`: the package, minified and pinned by
+  `runtime-build/package-lock.json`.
+
+The package comes from npmjs, so installing needs no token.
+
+```bash
+cd runtime-build
+npm install
+npm run build   # DEBUG=1 npm run build leaves the package unminified and adds source maps
+```
+
+neuro-san uses OpenAI's Responses API for OpenAI models by default, and the launcher's
+mock router and BYOK proxy both speak it as well as chat completions. For a local model
+that only speaks chat completions, set `"use_responses_api": false` in the network's
+`llm_config`.
+
+What comes from neuro-san: the config filter chain, `AgentNetwork`, the network
+validators, `sly_data` redaction, external agent and MCP reference parsing, and the
+whole loop, including sub-agents, MCP tools (`LangChainMcpAdapter`) and partner networks
+(`ExternalActivation`). What stays nsdeploy's own, in
+[`engine.js`](nsdeploy/runtime/ts-package/engine.js) and
+[`composition.js`](nsdeploy/runtime/ts-package/composition.js): router selection and the BYOK
+guarantee, consent before contacting a partner or an MCP server, per-query composition
+limits, link slots, the trace the UI draws, and CRUSE widget extraction. neuro-san's loop
+calls into those through hooks in
+[`runtime-build/neuro-san-session.mjs`](runtime-build/neuro-san-session.mjs).
+
+A partner network is still fetched and run in this browser: neuro-san asks the engine
+for the partner's published network the first time an agent calls it, after consent, and
+runs it as its own `AsyncDirectAgentSession` with the caller's router.
+
+Two gaps in the package are worked around in `runtime-build/`, never by editing the
+package, so a rebundled package stays reproducible from its transpiling source. Its
+`urlparse` differs from Python's on some URLs, and it doesn't export `BaseToolFactory`.
+Each is marked `WORKAROUND` / `PORT BACK` with what to fix upstream.
+
 ## Runtime UI
 
-The served page (the vendored neuro-san-web runtime) is consumer-grade, not a raw
+The served page is consumer-grade, not a raw
 chatbot:
 
 - **Clean answers.** neuro-san agents reply in the AAOSA wire format (a JSON envelope
@@ -1303,7 +1359,7 @@ chatbot:
   boxes joined by edges — the front-man at the root, sub-agents nested beneath, and
   MCP/remote/coded tools as dashed leaf boxes; the active agent/origin **glows and its
   dot pulses** as a run progresses. Plus a live, exportable **execution log**.
-- **BYOK / router settings** let the user pick a real model + key at run time and save
+- **AI model settings** let the user pick a real model + key at run time and save
   named setups (for example, Local LLM, OpenAI, or an Anthropic-compatible router).
   Keys are never put in the URL; profiles are stored in the browser, with loopback
   localhost/127.0.0.1 deployments mirrored to a local cookie so the same setups
@@ -1316,8 +1372,8 @@ The bundled example (`examples/travel_agent_system.hocon`) is a 10-agent AAOSA t
 concierge. Deploying it (tools pulled from `cognizant-ai-lab/neuro-san-studio@main`)
 reports:
 
-- ✅ 4 hostable tools → `ddgs_search`, `web_fetch`, `webpage_rag`,
-  `wikimedia_media_search` — each hosted as an MCP server and callable for real;
+- ⚠️ 4 ignored Python coded tools → `ddgs_search`, `web_fetch`, `webpage_rag`,
+  `wikimedia_media_search` — dropped from the deployed network;
 - 🔌 1 external MCP (`api.you.com`) — kept and reached through a same-origin proxy
   (no browser CORS issue); in testing the remote returned HTTP 403 — i.e. *it* blocks
   anonymous clients, but nsdeploy does attempt the call and surfaces the result;
@@ -1326,15 +1382,10 @@ reports:
 - ℹ️ 1 missing include (`config/llm_config.hocon` is fetched; the resolver still notes
   any include it can't find) — non-fatal (default model).
 
-(Exact counts depend on the repo `--ref`; against an older checkout fewer tools
-resolve. The point is the report tells you precisely what is grounded vs not.)
+(Exact counts depend on the repo `--ref`. The point is the report tells you precisely what is grounded vs not.)
 
 ## Notes / limits
 
 - The opt-in mock router is a deterministic, name-agnostic stand-in (it calls each
   advertised tool once, then summarizes); orchestration quality is only meaningful
   with a real LLM via BYOK. Use `--mock-llm` only for developer demos and tests.
-- Hosting a studio tool imports its `CodedTool` class (a lightweight neuro-san
-  interface) — that's a build/host-time library import, **not** a neuro-san server.
-- One MCP server per hostable tool preserves per-agent tool scoping. Private ports are
-  assigned dynamically and exposed through stable same-origin proxy paths.

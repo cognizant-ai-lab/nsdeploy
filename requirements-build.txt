@@ -1,9 +1,6 @@
 # We separate out requirements that are specific to the build, but not
 # necessary for operation to minimize the size of containers
 
-# Multipart form parsing for nsdeploy_service, needed by nsdeploy_service/tests
-python-multipart>=0.0.9
-
 # Tests
 pytest==9.0.3
 pytest-asyncio==1.3.0

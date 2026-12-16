@@ -1878,7 +1878,6 @@ function trace(root, id) {
 
   const facts = [
     node.agent_count ? `${node.agent_count} agent${node.agent_count === 1 ? '' : 's'}` : '',
-    node.hosted_tools ? `${node.hosted_tools} tool${node.hosted_tools === 1 ? '' : 's'}` : '',
     node.open_slots ? `${node.open_slots} open slot${node.open_slots === 1 ? '' : 's'}` : '',
     node.external_links ? `${node.external_links} external link${node.external_links === 1 ? '' : 's'}` : '',
   ].filter(Boolean).join(' · ');

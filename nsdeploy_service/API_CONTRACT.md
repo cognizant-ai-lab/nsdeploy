@@ -198,7 +198,7 @@ status is `queued`, `building`, or `ready`.
 - `queued`/`building` qualify so a pin exists from the moment a network is launched
   and fills in as the build completes — with `AUTOPUBLISH` on (the default) that is
   immediately. Such a node has `url: null` and an empty `network` summary, so
-  `agent_count` and `hosted_tools` read `0` until it is `ready`; a client should
+  `agent_count` and `open_slots` read `0` until it is `ready`; a client should
   render it as pending rather than as a network with no agents.
 - `failed` and `stopped` are excluded. A failed build has no site for a pin to lead
   to, and a stop is a deliberate withdrawal. The record keeps its `published_at`, so
@@ -210,7 +210,7 @@ status is `queued`, `building`, or `ready`.
                "status": "ready", "url": "http://127.0.0.1:8101",
                "x": 94, "y": 88,
                "front_man": "travel_concierge", "agent_count": 1,
-               "hosted_tools": 0, "open_slots": 0,
+               "open_slots": 0,
                "external_links": 0, "warnings": 2 } ],
   "edges": [ { "source": "<caller id>", "target": "<callee id>",
                "reference": "link_demo_airline",
@@ -260,8 +260,8 @@ default 120). It is advice, not a rule — a client may poll at its own cadence.
 | `org_id` | string | no | `Unattributed` | owning organization by id; `400` if unknown. Wins over `org_name` |
 | `org_name` | string | no | — | owning organization by name, **created on first use** (§3); ignored when `org_id` is given |
 | `name` | string | no | `file`'s basename | becomes the HOCON filename stem, so nsdeploy derives the network name from it |
-| `upstream` | string | no | service `UPSTREAM` | the site's `/byok/v1` forwarding target |
-| `theme` | bool | no | service `THEME` (off) | deploy-time LLM theming; needs `OPENAI_API_KEY` in the *service* env and adds minutes |
+| `upstream` | string | no | always the service's `UPSTREAM` | **not settable per deployment.** Every site's `/byok/v1` forwards visitors' keys to the service's `UPSTREAM`. Leave it out: a different value is refused with `400` |
+| `theme` | bool | no | service `THEME` (off) | deploy-time LLM theming; needs `OPENAI_API_KEY` in the *service* env, listed in `SITE_ENV_ALLOW`, and adds minutes |
 | `theme_model` | string | no | service `THEME_MODEL` | only meaningful with `theme=true` |
 | `theme_prompt` | string, ≤ 4000 chars | no | service `THEME_PROMPT` (empty) | extra design instructions folded into the theming prompt (nsdeploy's own `--theme-prompt`); only meaningful with `theme=true` |
 | `cruse` | bool | no | `true` | inject the CRUSE generative-UI directive; `false` passes `--no-cruse` |
@@ -358,8 +358,9 @@ Three guarantees worth relying on:
   relaunch. The origin is baked into the generated bundle, so a different port means a
   different URL — if something else has taken the port meanwhile, any free port is used
   and `url` changes. Always re-read `url` from the response.
-- **The caller's original options are replayed** (`upstream`, `theme`, `cruse`,
-  `ttl_seconds`, `org_id`), not re-derived from whatever the service defaults are now.
+- **The caller's original options are replayed** (`theme`, `cruse`, `ttl_seconds`,
+  `org_id`), not re-derived from whatever the service defaults are now. The BYOK
+  upstream is the exception: a site always forwards to the service's current `UPSTREAM`.
 
 The previous attempt's log is kept and the new run is appended after a
 `=== nsdeploy-service: new run ===` separator. Everything that parses the log is scoped
@@ -466,8 +467,8 @@ curl -X POST http://127.0.0.1:9100/deployments/abc123/theme-spec \
 
 `200` → the `DeploymentView` in status `stopped`. `404` if unknown.
 
-Kills the **whole process tree** (the site, one FastMCP host per hostable tool, and the
-public MCP facade) and releases the port. **Idempotent**: deleting an already-terminal
+Kills the **whole process tree** (the site and the public MCP facade) and releases the
+port. **Idempotent**: deleting an already-terminal
 deployment is a no-op that returns its current state, still `200`.
 
 ### 4.9 `GET /health` — ops (unauthenticated)
@@ -485,9 +486,10 @@ Suitable as a liveness/readiness probe. `status` is always `"ok"` when the proce
 serving.
 
 **`warnings` are ongoing conditions**, expected to persist until an operator fixes the
-underlying cause — currently only "bound off-loopback with no `API_TOKEN`". Because a
-warning repeats on every poll, **a client must surface a given message once**, not per
-response; the console keys off the message text to do that.
+underlying cause — for example "bound off-loopback with no `API_TOKEN`", or `THEME` on
+while site builds do not receive `OPENAI_API_KEY` (see `SITE_ENV_ALLOW` in the service
+README). Because a warning repeats on every poll, **a client must surface a given message
+once**, not per response; the console keys off the message text to do that.
 
 **`reconciled_at_startup` is a one-off statistic**, not a warning: how many records this
 run settled to `stopped` at boot because their processes did not survive a restart
@@ -506,9 +508,8 @@ place on the map, no record. Nothing a bundle request produces is kept, and noth
 about it appears in `GET /deployments`, `/directory` or `/graph`.
 
 So these endpoints are **synchronous**. There is no `202`, no id to poll and no
-lifecycle: one request in, the archive out. A build is typically a few seconds, because
-a static bundle loads no Python toolbox; the slow part is resolving `include` lines,
-which may reach GitHub on a cold cache.
+lifecycle: one request in, the archive out. A build is typically a few seconds; the slow
+part is resolving `include` lines, which may reach GitHub on a cold cache.
 
 ### 4a.1 `POST /bundles` — build and return (multipart)
 
@@ -596,8 +597,8 @@ the model is unreachable or returns a layout the sanitizer refuses.
 
 Reported per build in `X-Bundle-Warnings`:
 
-- **Python coded tools are omitted.** They need a host process, which a bundle has none
-  of. The agents that referenced them are generated without them.
+- **Python coded tools are dropped.** nsdeploy does not support them, in a bundle or in a
+  deployment. The agents that referenced them are generated without them.
 - **The public MCP facade is unavailable.** Private stewards fall back to fetch-and-run.
 - **External MCP servers are called straight from the browser** and must allow CORS.
 
@@ -615,12 +616,13 @@ Authorization: Bearer <token>
 | Query | Default | Notes |
 | --- | --- | --- |
 | `site_url` | *(empty)* | where the client will host the bundle; see §4a.4. **Never defaults to the deployment's own URL**, which is this service's loopback port and would be useless anywhere a bundle is hosted |
-| `upstream` | the deployment's own | BYOK upstream for this bundle only |
+| `upstream` | the service's `UPSTREAM` | BYOK upstream for this bundle only; one stored in the record is never used |
 <!-- pyml enable md013 -->
 
-There is nothing else to pass. The network name, the BYOK upstream, the CRUSE setting
-and the look all come from the deployment, so the bundle matches the site that is
-already running.
+There is nothing else to pass. The network name, the CRUSE setting and the look come
+from the deployment, and the BYOK upstream is the service's `UPSTREAM`, which every
+deployed site is launched with (§4.1). So the bundle matches the site that is already
+running.
 
 **`ready` and `stopped` deployments can both be bundled.** A network does not stop
 being worth packaging when its process is torn down: the HOCON and the editable
@@ -703,7 +705,7 @@ bound from `MAX_CONCURRENT_BUILDS`, so a bundle never queues behind a cold deplo
 | --- | --- | --- |
 | `site` | `/` | the agent-network website |
 | `mock_llm` | `/v1/chat/completions` | keyless deterministic mock; makes no outbound calls |
-| `byok_proxy` | `/byok/v1/chat/completions` | forwards the *visitor's* `Authorization` to `upstream` |
+| `byok_proxy` | `/byok/v1/chat/completions` | forwards the *visitor's* `Authorization` to the service's `UPSTREAM` |
 | `mcp_facade` | `/mcp` | machine-facing MCP server (`invoke_network`), for private stewards |
 | `agent_manifest` | `/agent-manifest.json` | brand, routers, linking metadata |
 | `well_known` | `/.well-known/nsdeploy-agent.json` | MCP discovery document |
@@ -719,7 +721,7 @@ The service never holds an LLM key; real completions always carry the caller's o
 | `brand`, `description`, `sample_queries` | string / string / string[] | generated bundle |
 | `link_slots` | string[] | generated bundle — unlinked agent-network references |
 | `links` | `{reference, target, callers}[]` | generated bundle — **resolved** outbound links; the map's edges |
-| `hostable_tools` | string[] | nsdeploy's report — tools now running as MCP servers |
+| `ignored_python_tools` | string[] | nsdeploy's report — Python coded tools, **dropped** as unsupported |
 | `missing_tools` | string[] | nsdeploy's report — **dropped** from the deployed network |
 | `demo_mode_agents` | string[] | nsdeploy's report — agents that fabricate answers |
 | `external_mcps` | string[] | nsdeploy's report — proxied remote MCP URLs |
@@ -734,9 +736,10 @@ The service never holds an LLM key; real completions always carry the caller's o
 
 Present on a **successful** deployment to flag silent degradation. Never a failure.
 
-1. "N tool reference(s) could not be resolved and were dropped…"
-2. "N agent(s) run in demo_mode and fabricate plausible answers…"
-3. "N unlinked agent-network reference(s)…"
+1. "N Python coded tool(s) are not supported and were dropped…"
+2. "N tool reference(s) could not be resolved and were dropped…"
+3. "N agent(s) run in demo_mode and fabricate plausible answers…"
+4. "N unlinked agent-network reference(s)…"
 
 ---
 
@@ -765,6 +768,8 @@ Present on a **successful** deployment to flag silent degradation. Never a failu
   usually not the one who can raise the limit or stop somebody else's network.
 - `no free port in 8100-8199; stop an existing deployment first`
 - `no organization '<id>'` (unknown `org_id` on a deploy)
+- `Per-deployment upstream is not supported…` — the upload named an `upstream` other
+  than the service's own (§4.1)
 - `invalid network name '<raw>': use 1-64 characters of letters, digits, '_' or '-'
   (optionally with a .hocon/.conf suffix), and no path separators`
 
@@ -803,8 +808,8 @@ esac
 curl -sf -X DELETE "$BASE/deployments/$id" > /dev/null
 ```
 
-Expect **~20s** to `ready` on a warm cache; a cold build fetches includes from GitHub and
-may `pip install` a tool's dependencies, so allow minutes for the first deploy of a network.
+Expect **~20s** to `ready` on a warm cache; a cold build fetches includes from GitHub, so
+allow longer for the first deploy of a network.
 
 ---
 

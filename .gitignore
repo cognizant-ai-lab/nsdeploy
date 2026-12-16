@@ -1,5 +1,10 @@
 # generated deploy output
 .nsdeploy/
+# local Cailville map state; created from community.base.json on the first addition
+cailville/community.json
+
+# the TS package runtime's build output (cd runtime-build && npm install && npm run build)
+nsdeploy/runtime/ts-package/generated/
 
 # python
 __pycache__/
@@ -20,6 +25,9 @@ node_modules/
 
 # IDE files
 .idea/
+
+# CodeGraph index: built from the sources it indexes, and rebuilt per machine.
+.codegraph/
 
 # local credentials
 .env

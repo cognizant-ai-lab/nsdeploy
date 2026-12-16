@@ -10,7 +10,7 @@ description = "Deploy a neuro-san agent-network HOCON as a serverless website: r
 # https://packaging.python.org/en/latest/guides/licensing-examples-and-user-scenarios/
 license = "Apache-2.0"
 license-files = ["LICENSE.txt"]
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 # Runtime dependencies live in requirements.txt (see [tool.setuptools.dynamic] below), so
 # team members who do not use uv get the conventional `pip install -r requirements.txt`,
 # and `pip install -e .` / `uv sync` read the very same list — one file to edit.
@@ -23,7 +23,8 @@ dynamic = ["dependencies"]
 nsdeploy = "nsdeploy.__main__:main"
 
 [tool.setuptools]
-packages = ["nsdeploy", "nsdeploy.commerce"]
+packages = ["nsdeploy", "nsdeploy.bundle", "nsdeploy.commerce", "nsdeploy.interfaces",
+            "nsdeploy.dependency_sources", "nsdeploy.gateway", "nsdeploy.actions"]
 
 [tool.setuptools.dynamic]
 # setuptools reads each non-comment line of requirements.txt as a PEP 508 requirement,
@@ -35,7 +36,7 @@ dependencies = { file = ["requirements.txt"] }
 # The vendored browser runtime (nsdeploy/runtime/) is data, not Python — ship it in the
 # wheel so non-editable installs can serve /runtime/*.
 [tool.setuptools.package-data]
-nsdeploy = ["runtime/*", "runtime/generated/*"]
+nsdeploy = ["runtime/*", "runtime/generated/*", "runtime/ts-package/*", "runtime/ts-package/generated/*/*"]
 "nsdeploy.commerce" = ["LICENSE.txt", "UPSTREAM_NOTICE", "PROVENANCE.md"]
 
 [tool.uv]

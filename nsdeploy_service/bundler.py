@@ -12,18 +12,16 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
-from typing import Set
 from typing import Tuple
 
+from nsdeploy.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import generate_site
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
+from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.resolve import build_plan
 from nsdeploy.resolve import resolve_hocon
-from nsdeploy.studio import DEFAULT_REF
-from nsdeploy.studio import DEFAULT_REPO
-from nsdeploy.studio import GithubStudio
-from nsdeploy.studio import LocalStudio
-from nsdeploy.studio import StudioSource
 from nsdeploy.theme import DEFAULT_THEME_MODEL
 from nsdeploy.theme import ThemeSpec
 from nsdeploy.theme import propose_theme
@@ -42,18 +40,18 @@ class Bundler:
     """Build an agent network HOCON into a static bundle, in this process.
 
     A static bundle is not a deployment. `nsdeploy --static-bundle` generates the
-    site and returns, instead of calling `launcher.serve()`, so there is no port, no
+    site and returns, instead of calling `Launcher.serve()`, so there is no port, no
     child process to supervise and no lifecycle to persist. Nothing here reaches the
     store, and nothing about a bundle outlives the request that asked for it.
 
     That also answers the rule supervisor.py sets out, which is that nsdeploy is
     never imported in process. Both of its reasons are about a *deployment*:
 
-      * `serve()` never returns, so an in-process call could not be torn down. A
+      * `Launcher.serve()` never returns, so an in-process call could not be torn down. A
         static build returns.
-      * resolving a network may pip-install a coded tool's dependencies, which does
-        not belong in an API process. `build_plan` is called here with
-        `include_python_tools=False`, which is the switch that prevents it.
+      * an API process must not import a network's code or pip-install packages for
+        it. nsdeploy ignores Python coded tools, so `build_plan` imports and installs
+        nothing.
 
     So the build runs on a worker thread, bounded by a semaphore. A subprocess would
     pay a new interpreter and a fresh import of `nsdeploy.generate` for every
@@ -138,6 +136,7 @@ class Bundler:
         result: Optional[BundleResult] = None
         # The whole build is scratch: the tree is packed into memory and the
         # directory goes before the response is written.
+        scratch: str
         with tempfile.TemporaryDirectory(prefix="nsdeploy-bundle-") as scratch:
             result = self.build_in(Path(scratch), name, text, options)
         return result
@@ -174,6 +173,7 @@ class Bundler:
         name: str = self.safe_name(row.get("name"))
         work_dir: Path = Path(row.get("work_dir") or "")
         result: Optional[BundleResult] = None
+        scratch: str
         with tempfile.TemporaryDirectory(prefix="nsdeploy-bundle-") as scratch:
             result = self.build_in(Path(scratch), name, text, options,
                                    deployment_work=work_dir)
@@ -211,13 +211,16 @@ class Bundler:
 
         :param row: The persisted deployment record.
         :param site_url: Where the client will host this bundle, if stated.
-        :param upstream: A BYOK upstream for this bundle only, if stated.
+        :param upstream: A BYOK upstream for this bundle only, if stated. Without
+                         one, the bundle uses the service-wide upstream.
         :return: The options for this build.
         """
         stored: Dict[str, Any] = row.get("options") or {}
         deployed: DeployOptions = DeployOptions(**stored)
+        # An upstream stored in the record is not replayed. The uploader chose it, and
+        # the deployed site forwards to the service-wide upstream, so the bundle does too.
         return BundleOptions(name=row.get("name"), site_url=site_url,
-                             upstream=upstream or deployed.upstream,
+                             upstream=upstream,
                              cruse=deployed.cruse, theme=False)
 
     # pylint: disable-next=too-many-locals  # one linear build pipeline
@@ -241,18 +244,17 @@ class Bundler:
         # name has to reach it as a filename and cannot be passed as an argument.
         hocon_path: Path = work / f"{name}.hocon"
         hocon_path.write_text(text, encoding="utf-8")
-        source: StudioSource = self.studio_source()
+        workspace: DependencyWorkspace = self.studio_workspace()
         config: Dict[str, Any] = {}
         missing: List[str] = []
         try:
-            config, missing = resolve_hocon(hocon_path, source)
+            config, missing = resolve_hocon(hocon_path, workspace)
         except Exception as exception:
             # pyhocon reports a syntax error with its own grammar exceptions, which
             # are not a type this service can name. A HOCON the caller can fix must
             # answer 400, so the whole class is turned into one here.
             raise BundleError(f"the HOCON could not be resolved: {exception}") from exception
-        plan: DeploymentPlan = build_plan(config, {}, name, missing, source,
-                                          include_python_tools=False)
+        plan: DeploymentPlan = build_plan(config, name, missing, workspace)
         if not plan.front_man:
             raise BundleError(
                 "this network has no front-man agent (an agent with `instructions` "
@@ -278,13 +280,13 @@ class Bundler:
         cruse: bool = self.settings.cruse if options.cruse is None else options.cruse
         generate_site(plan, out_dir, self.MOCK_ROUTER, byok_router, site_base,
                       cruse=cruse, theme=theme, site_source_dir=site_source,
-                      static_bundle=True)
+                      static_bundle=True, ts_package=self.settings.use_ts_package)
         warnings.extend(self.describe_limits(plan))
         if deployment_work is not None:
             warnings.append(
                 "this bundle is rebuilt from the deployment's HOCON, so anything "
-                "which needs the deployment's own server — the public MCP facade "
-                "and every hosted Python tool — works there and not here")
+                "which needs the deployment's own server — the public MCP facade — "
+                "works there and not here")
         return self.pack(name, out_dir, warnings)
 
     @staticmethod
@@ -359,7 +361,7 @@ class Bundler:
             return None
         return spec
 
-    def studio_source(self) -> StudioSource:
+    def studio_workspace(self) -> DependencyWorkspace:
         """
         Where `include` lines are resolved from.
 
@@ -367,10 +369,10 @@ class Bundler:
         """
         settings: Settings = self.settings
         if settings.studio:
-            return LocalStudio(settings.studio)
+            return DependencyWorkspaceFactory.local(settings.studio)
         repo: str = settings.repo or DEFAULT_REPO
         ref: str = settings.ref or DEFAULT_REF
-        return GithubStudio(repo, ref)
+        return DependencyWorkspaceFactory.github(repo, ref)
 
     @staticmethod
     def safe_name(raw: Optional[str]) -> str:
@@ -397,14 +399,10 @@ class Bundler:
         :return: One line for each limit which applies.
         """
         limits: List[str] = []
-        omitted: Set[str] = set(plan.omitted_tools)
         names: str = ""
-        # Every hostable tool needs a Python process, and a static bundle has none.
-        for tool in plan.hostable_tools:
-            omitted.add(tool.name)
-        if omitted:
-            names = ", ".join(sorted(omitted))
-            limits.append(f"static bundle: omitted Python tools: {names}")
+        if plan.ignored_python_tools:
+            names = ", ".join(plan.ignored_python_tools)
+            limits.append(f"Python coded tools are not supported and are dropped: {names}")
         if plan.missing_tools:
             names = ", ".join(sorted(plan.missing_tools))
             limits.append(f"these tools could not be resolved and are dropped: {names}")
@@ -434,6 +432,7 @@ class Bundler:
         """
         paths: List[Path] = []
         # Sorted, so that two builds of one network pack in one order.
+        path: Path
         for path in sorted(out_dir.rglob("*")):
             if path.is_file():
                 paths.append(path)
@@ -441,6 +440,9 @@ class Bundler:
         total: int = 0
         # mtime=0 on the gzip header for the same reason the entries are flattened
         # below: the archive must be a function of its content and nothing else.
+        zipped: gzip.GzipFile
+        archive: tarfile.TarFile
+        handle: io.BufferedReader
         with gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as zipped:
             with tarfile.open(fileobj=zipped, mode="w", format=tarfile.PAX_FORMAT) as archive:
                 # One entry for each generated file, with the ownership, mode and

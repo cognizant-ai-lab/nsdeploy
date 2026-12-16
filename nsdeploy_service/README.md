@@ -25,7 +25,7 @@ is an ImportError at start-up rather than a failure during a request.
 <nsdeploy checkout>/
   nsdeploy/              <- upstream, untouched
   pyproject.toml         <- upstream, untouched
-  nsdeploy_service/      <- this folder: app, console, tests, docs,
+  nsdeploy_service/      <- this folder: app, console, docs
                          |  and its own pyproject.toml
 ```
 
@@ -36,21 +36,21 @@ python nsdeploy_service/bootstrap.py
 ```
 
 It checks the placement, installs both packages, verifies the contract against the
-nsdeploy it found, runs the test suite, and starts the service to confirm it answers
-— then stops it. Exit 0 means ready.
+nsdeploy it found, and starts the service to confirm it answers — then stops it.
+Exit 0 means ready.
 
 **Expect the first run to take minutes, almost all of it in step 2.** nsdeploy's
 dependency closure is ~99 packages — `neuro-san` brings langchain, openai and
-tiktoken with it — so a cold install downloads a few hundred MB. The other five steps
-total ~30s. Measured on an already-installed tree: install 74s, tests 17s,
-connection 5s, everything else ~1s.
+tiktoken with it — so a cold install downloads a few hundred MB. The other four steps
+total ~7s. Measured on an already-installed tree: install 74s, connection 5s,
+everything else ~1s.
 
 Two things make it quicker:
 
 - **Install [uv](https://docs.astral.sh/uv/).** Bootstrap uses it automatically when
   it is on PATH, and it resolves the same tree several times faster.
 - **On a re-run, skip what you have already proved:**
-  `python nsdeploy_service/bootstrap.py --skip-install --skip-tests` — about 7s.
+  `python nsdeploy_service/bootstrap.py --skip-install` — about 7s.
   Bootstrap says so itself when a run passes 90s, and warns when both packages
   already point at this checkout (pip still spends ~35s each re-resolving nothing).
 
@@ -119,7 +119,7 @@ site, so there is no pin that could carry that message.
 > and an open tab compares it with its own and offers a **Reload to update** bar. If
 > the console ever seems not to respond to a click, hard-reload it first (Ctrl+Shift+R).
 
-Everything else `POST /deployments` accepts (network name, TTL, BYOK upstream, CRUSE,
+Everything else `POST /deployments` accepts (network name, TTL, CRUSE,
 theming) comes from the service defaults rather than the screen — the API still takes
 all of it for scripted callers. Stop, restart and remove live in the
 Manage-deployments view, off the main path but one click away in the footer.
@@ -152,13 +152,13 @@ POST /deployments
   ├─ validate name + size, reserve a port from the pool, write <work>/<id>/<name>.hocon
   ├─ spawn: python -m nsdeploy <hocon> --port <p> --site-url <url> --out … --site-dir …
   ├─ poll until the port listens AND GET / returns 200        → status: ready
-  └─ each deployment also owns: 1 FastMCP host per hostable tool + 1 public MCP facade
+  └─ each deployment also owns: 1 public MCP facade
 ```
 
 Three design constraints drove this shape, all of them properties of nsdeploy itself:
 
 1. **A site owns a whole port.** `launcher.serve()` binds its own `ThreadingHTTPServer`
-   and every generated route is root-absolute (`/_mcp/<i>/mcp`, `/v1`, `/byok/v1`, `/mcp`,
+   and every generated route is root-absolute (`/ext-mcp/<i>/mcp`, `/v1`, `/byok/v1`, `/mcp`,
    `/runtime/*`). Sites cannot be multiplexed behind one listener on a path prefix, so
    `https://host/d/<id>/` routing will not work — use a port or a subdomain per deployment.
 2. **`serve()` blocks and exposes no shutdown handle,** so it cannot be called in-process
@@ -170,8 +170,7 @@ Three design constraints drove this shape, all of them properties of nsdeploy it
    why the service allocates the port first and never rewrites the origin afterwards.
 
 Builds are asynchronous because they are slow by nature: nsdeploy fetches the network's
-includes and coded-tool sources from GitHub and may `pip install` a tool's dependencies
-before it can serve. Expect **~20s warm**, considerably longer on a cold cache.
+includes from GitHub before it can serve. Expect **~20s warm**, considerably longer on a cold cache.
 
 ## API
 
@@ -183,7 +182,7 @@ before it can serve. Expect **~20s warm**, considerably longer on a cold cache.
 | `GET` | `/directory` | every organization and the networks it deployed |
 | `GET` | `/graph` | the same records as a network map: nodes, resolved links, and inferred relations |
 | `GET` | `/relations` | relations between deployed networks, inferred from their descriptions (`strategy=heuristic\|llm`) |
-| `POST` | `/deployments` | multipart upload (`file`, plus optional `org_id`, `org_name`, `name`, `upstream`, `theme`, `theme_model`, `cruse`, `ttl_seconds`) → `202`. `org_name` is created on first use |
+| `POST` | `/deployments` | multipart upload (`file`, plus optional `org_id`, `org_name`, `name`, `theme`, `theme_model`, `cruse`, `ttl_seconds`) → `202`. `org_name` is created on first use. `upstream` is not settable: a value other than the service's own `UPSTREAM` is refused with `400` |
 | `POST` | `/deployments/raw?name=…` | same, with the HOCON as the raw request body |
 | `GET` | `/deployments?org_id=…` | list all, plus pool capacity |
 | `GET` | `/deployments/{id}` | poll one |
@@ -195,7 +194,7 @@ before it can serve. Expect **~20s warm**, considerably longer on a cold cache.
 | `DELETE` | `/deployments/{id}?purge=false` | kill the process tree, free the port; `purge=true` also drops the record, and is refused while the deployment is live |
 | `POST` | `/bundles` | multipart upload (`file`, plus optional `name`, `site_url`, `upstream`, `theme`, `theme_model`, `theme_refresh`, `theme_prompt`, `cruse`) → `200 application/gzip`. Builds a static bundle and returns it in the same request; nothing is kept |
 | `POST` | `/bundles/raw?name=…` | same, with the HOCON as the raw request body |
-| `GET` | `/deployments/{id}/bundle?site_url=…` | `200 application/gzip`. Rebuilds a `ready` or `stopped` deployment as a static bundle, inheriting its name, upstream, CRUSE setting and look; `409` while `queued`, `building` or `failed`, `410` if its HOCON is gone |
+| `GET` | `/deployments/{id}/bundle?site_url=…` | `200 application/gzip`. Rebuilds a `ready` or `stopped` deployment as a static bundle, inheriting its name, CRUSE setting and look, with the service's `UPSTREAM` as its BYOK target unless `upstream` is given; `409` while `queued`, `building` or `failed`, `410` if its HOCON is gone |
 | `GET` | `/health` | capacity, environment, warnings, console `ui_version` — unauthenticated for probes |
 <!-- pyml enable md013 -->
 
@@ -216,8 +215,8 @@ network:
     "mcp_facade": "http://127.0.0.1:8100/mcp"
   },
   "network": { "front_man": "travel_concierge_orchestrator", "agent_count": 10,
-               "hostable_tools": ["ddgs_search", "wikimedia_media_search"] },
-  "warnings": ["2 tool reference(s) could not be resolved and were dropped …"]
+               "ignored_python_tools": ["ddgs_search", "wikimedia_media_search"] },
+  "warnings": ["2 Python coded tool(s) are not supported and were dropped …"]
 }
 ```
 
@@ -328,13 +327,14 @@ everything (see [config.py](nsdeploy_service/config.py)).
 | `WORK_ROOT` | `.nsdeploy/service` | per-deployment HOCON, bundle, and log |
 | `DB_PATH` | `<work_root>/service.db` | SQLite file holding organizations and deployment records |
 | `UI_DIR` | `nsdeploy_service/ui` | the console's static files; point elsewhere to serve it from a CDN |
-| `UPSTREAM` | `https://api.openai.com/v1` | each site's BYOK proxy target |
+| `UPSTREAM` | `https://api.openai.com/v1` | every site's BYOK proxy target; a deployment cannot choose its own |
 | `STUDIO` | *(empty)* | local neuro-san-studio checkout; avoids per-build GitHub fetches |
-| `THEME` | `off` | deploy-time LLM theming; needs `OPENAI_API_KEY` and adds minutes |
+| `USE_TS_PACKAGE` | `on` | sites and bundles run agents on the neuro-san TS package; `off` uses the original runtime (`nsdeploy --use-ts-package`) |
+| `THEME` | `off` | deploy-time LLM theming; needs `OPENAI_API_KEY` listed in `SITE_ENV_ALLOW` (see below) and adds minutes |
 | `AUTOPUBLISH` | `on` | put a new deployment on the map the moment it is created; `off` restores the draft → publish workflow |
 | `TTL_SECONDS` | `0` | auto-stop after N seconds; `0` (the default) keeps deployments up until stopped |
 | `MAX_DEPLOYMENTS` | `60` | live ceiling; must be <= the port pool, and <= the map grid (88 slots) or pins stack |
-| `MAX_CONCURRENT_BUILDS` | `2` | throttles GitHub fetches and `pip install`s |
+| `MAX_CONCURRENT_BUILDS` | `2` | throttles GitHub fetches |
 | `BUILD_TIMEOUT_SECONDS` | `600` | readiness deadline |
 | `MAX_HOCON_BYTES` | `524288` | upload cap |
 | `MAP_REFRESH_SECONDS` | `60` | how often the Map tab re-polls `/graph`; the console never waits longer than 60s |
@@ -344,9 +344,22 @@ everything (see [config.py](nsdeploy_service/config.py)).
 | `MAX_CONCURRENT_BUNDLE_BUILDS` | `4` | bounds `POST /bundles`, separately from deployments so a bundle never queues behind a cold build |
 | `BUILD_VERSION` | *(empty)* | build shown in the console header; the Dockerfile sets it from the `NSDEPLOY_SERVICE_BUILD_VERSION` build arg, and it falls back to the package version |
 | `API_TOKEN` | *(empty)* | when set, every route except `/health` needs `Authorization: Bearer …` |
+| `CONSOLE_PROXY` | `false` | when true, the console's requests to `/console-api/…` carry `API_TOKEN` server-side, so the console does not ask for it and the token never reaches the browser. Anyone can then make the requests the console makes; `POST /settings` and `/bundles` still need the token
 | `CORS_ORIGINS` | *(empty)* | comma-separated origins allowed to call this API from a browser on another host, e.g. `https://app.example.com,http://127.0.0.1:5173`. Empty sends no CORS headers at all. Each entry is `scheme://host[:port]` with no path; `*` allows any origin and is only safe with `API_TOKEN` set |
+| `SITE_ENV_ALLOW` | *(empty)* | comma-separated environment variables a site process still receives although they look like provider credentials, e.g. `OPENAI_API_KEY`. Any uploaded network can read a listed variable (see below). The service's own `*_TOKEN`, `*_KEY`, `*_SECRET` and `*_PASSWORD` settings are never passed |
 | `ENV_FILE` | `<repo root>/.env` | where credentials are read from and `POST /settings` writes; put it on a volume in a container, or saved settings are lost on restart |
 <!-- pyml enable md013 -->
+
+**Site processes do not get the service's secrets.** A site is built and served from an uploaded network, so the service
+starts it without its own credentials (`NSDEPLOY_SERVICE_*` names ending in `_TOKEN`, `_KEY`, `_SECRET` or
+`_PASSWORD`) and without LLM-provider keys (`OPENAI_*`, `ANTHROPIC_*`, `*_API_KEY`, … — the names nsdeploy keeps
+from its `/mcp` facade). Everything else, such as `PATH`, proxy and TLS settings, is passed on. `SITE_ENV_ALLOW`
+passes a listed provider variable through, such as a key that theming needs; the service's own credentials are
+never passed. `THEME` needs `OPENAI_API_KEY` in that list, because theming runs inside the site's build; without
+it nsdeploy prints `--theme set but no key` and uses the default look, and the service warns at start-up and on
+`/health`. Any uploaded network can read a listed variable, through a `${NAME}` substitution in its HOCON,
+so list a key only when everyone who may upload may also see that key. This is not
+isolation: a site still runs as the service's OS user and can read the files that user can, such as `.env`.
 
 **Deployments are long-lived and records are persisted.** Organizations, deployment
 records, the uploaded HOCON, and the options chosen for it all persist, so the directory
@@ -364,8 +377,8 @@ directory was cleaned and the HOCON is gone.
 ## Tests
 
 ```bash
-python -m unittest discover -s nsdeploy_service/tests -t .   # the service, no network
-python -m unittest discover -s tests                          # nsdeploy's own tests
+python -m unittest discover -s tests/nsdeploy_service -t .   # the service, no network
+python -m unittest discover -s tests -t .                      # nsdeploy and the service
 ```
 
 ## Deploying on Azure
@@ -380,7 +393,7 @@ probe follows that address. TLS trust is configured automatically by
 slim base image cannot fail every GitHub fetch with CERTIFICATE_VERIFY_FAILED.
 
 **The constraint: one deployment owns one port.** `launcher.serve()` binds its own
-listener and every generated route is root-absolute (`/_mcp/<i>/mcp`, `/v1`,
+listener and every generated route is root-absolute (`/ext-mcp/<i>/mcp`, `/v1`,
 `/byok/v1`, `/mcp`, `/runtime/*`), and the public origin is baked into the bundle at
 build time. So sites cannot be multiplexed behind one listener on a path prefix.
 
@@ -449,7 +462,7 @@ for the sites as well as the API.
 
 The remaining alternative, if you want per-site isolation as well, is giving each
 deployment **its own Container App** — replace `Supervisor._spawn`, the single seam,
-with an Azure API call. That also contains the arbitrary-code-execution exposure.
+with an Azure API call. That also isolates each deployment's process.
 
 **Already deployed sites must be rebuilt, not restarted**, after changing any
 `PUBLIC_*` value: the old origin is inside the existing bundle.
@@ -485,11 +498,11 @@ live record reconciles to `stopped` and needs **Restart**. On ephemeral storage 
 uploaded HOCON is lost too, and then even Restart cannot rebuild it.
 
 **Egress.** A cold build fetches from `api.github.com` and
-`raw.githubusercontent.com` and may `pip install` a tool's dependencies. Either
+`raw.githubusercontent.com`. Either
 allow that egress or pre-seed `STUDIO` (or a warm `~/.cache/nsdeploy`) into the
 image, which is faster and removes the dependency on GitHub at request time.
 
-**Still open before this faces anyone else:** the arbitrary-code-execution problem
+**Still open before this faces anyone else:** the isolation problem
 below. An uploaded HOCON runs as the service, and on Azure that identity may hold a
 managed identity or mounted secrets. Isolate each deployment before accepting
 uploads from anyone you do not trust.
@@ -499,13 +512,13 @@ uploads from anyone you do not trust.
 The local defaults are safe **only because they are on loopback**. One thing must be
 settled before this is reachable by anyone else:
 
-> **An uploaded HOCON is arbitrary code execution.** nsdeploy resolves a network by
-> importing the Python classes it names and `pip install`ing their missing dependencies
-> ([`resolve.py::_import_with_autoinstall`](nsdeploy/resolve.py#L299), with
-> `AUTO_INSTALL_TOOL_DEPS = True` as a module constant and no environment override). Tool
-> subprocesses also inherit the full host environment — a gap nsdeploy itself flags at
-> [`launcher.py:441-443`](nsdeploy/launcher.py#L441-L443). Accepting uploads from untrusted
-> callers therefore means running untrusted code with the service's privileges.
+> **An uploaded HOCON runs with the service's privileges.** nsdeploy ignores Python coded
+> tools, so a build imports none of a network's classes and installs no packages for it. A
+> deployment still runs as the service's OS user: it can read the files that user can read,
+> and an uploaded HOCON can read any variable listed in `SITE_ENV_ALLOW` through a `${NAME}`
+> substitution. The service keeps its own credentials, and provider keys not listed in
+> `SITE_ENV_ALLOW`, out of that environment (see Configuration). Accepting uploads from
+> untrusted callers therefore still needs each deployment isolated.
 
 So the hosted phase is a containerisation and routing exercise, roughly:
 

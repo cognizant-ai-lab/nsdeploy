@@ -20,6 +20,9 @@ langchain>=1.0
 langchain-core>=1.0
 # Deployment service HTTP surface and its request/response models.
 fastapi>=0.110
+# FastAPI 0.165.1 telemetry passes positional arguments to opentelemetry._logs.get_logger,
+# which takes them keyword-only from opentelemetry-api 1.46.0. Remove this cap once FastAPI is fixed.
+opentelemetry-api<1.46.0
 pydantic>=2.0
 # Optional TLS trust stores for the deployment service (trust.py).
 truststore>=0.9

@@ -14,15 +14,16 @@ from dataclasses import field
 from pathlib import Path
 from typing import List
 from typing import Optional
+from urllib.parse import SplitResult
 from urllib.parse import urlsplit
 
-ENV_PREFIX = "NSDEPLOY_SERVICE_"
+ENV_PREFIX: str = "NSDEPLOY_SERVICE_"
 
 # A DNS label is at most 63 characters. The network slug is capped well below that
 # so `{slug}-{id}` always fits without the truncation ever reaching the id — the id
 # is the part that makes the hostname unique, so it must survive intact.
-SLUG_MAX = 40
-LABEL_MAX = 63
+SLUG_MAX: int = 40
+LABEL_MAX: int = 63
 
 
 def slugify(value: str) -> str:
@@ -31,7 +32,7 @@ def slugify(value: str) -> str:
     Network names are Python-ish identifiers (`store_order_management_system`) and
     underscores are not legal in hostnames, so they become hyphens.
     """
-    slug = re.sub(r"[^a-z0-9]+", "-", str(value or "").lower()).strip("-")
+    slug: str = re.sub(r"[^a-z0-9]+", "-", str(value or "").lower()).strip("-")
     return slug[:SLUG_MAX].strip("-")
 
 
@@ -43,10 +44,10 @@ def sanitize_label(label: str) -> str:
 
 # This package. Everything the service owns lives under here, so the whole folder
 # can be dropped into any version of nsdeploy without edits on either side.
-SERVICE_ROOT = Path(__file__).resolve().parent
+SERVICE_ROOT: Path = Path(__file__).resolve().parent
 # The nsdeploy checkout this service was dropped into. `python -m nsdeploy` is run
 # from here so the package and its bundled browser runtime resolve.
-REPO_ROOT = SERVICE_ROOT.parent
+REPO_ROOT: Path = SERVICE_ROOT.parent
 
 
 def _env(name: str, default: str = "") -> str:
@@ -54,7 +55,7 @@ def _env(name: str, default: str = "") -> str:
 
 
 def _env_int(name: str, default: int) -> int:
-    raw = _env(name)
+    raw: str = _env(name)
     if not raw:
         return default
     try:
@@ -64,7 +65,7 @@ def _env_int(name: str, default: int) -> int:
 
 
 def _env_bool(name: str, default: bool) -> bool:
-    raw = _env(name).lower()
+    raw: str = _env(name).lower()
     if not raw:
         return default
     return raw not in ("0", "false", "no", "off")
@@ -72,7 +73,7 @@ def _env_bool(name: str, default: bool) -> bool:
 
 def _env_list(name: str, default: List[str]) -> List[str]:
     """A comma-separated setting. Empty entries are dropped, not kept as ''."""
-    raw = _env(name)
+    raw: str = _env(name)
     if not raw:
         return list(default)
     return [item.strip() for item in raw.split(",") if item.strip()]
@@ -149,6 +150,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
     # --theme-prompt — meaningless unless theme is also on.
     theme_prompt: str = ""
     cruse: bool = True
+    # Which browser runtime deployed sites and static bundles use: the neuro-san TS
+    # package (nsdeploy's --use-ts-package, on by default) or, when off, main's vibed one.
+    use_ts_package: bool = True
 
     # --- map visibility ---
     # Whether a new deployment reaches the map immediately. The console's flow is
@@ -229,6 +233,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
 
     # --- access control ---
     api_token: str = ""              # empty = open (fine on loopback only)
+    # Lets /console-api add `api_token` to the console's own requests, so the console does not ask
+    # for it. The token stays on the server, but anyone can then make those requests (see ConsoleProxy).
+    console_proxy: bool = False
 
     # Origins allowed to call this API from a browser on another host. Empty — the
     # default — installs no CORS middleware at all, so the service answers exactly as
@@ -252,6 +259,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
     # with a bearer header, never a cookie, so there is nothing for a browser to
     # attach automatically and no reason to let it.
     cors_origins: List[str] = field(default_factory=list)
+    # Environment variables a site process still receives although SiteEnv would remove
+    # them, such as a provider key a coded tool reads. Never the service's own credentials.
+    site_env_allow: List[str] = field(default_factory=list)
 
     # --- deployment environment ---
     # `/health` warns that https site URLs cannot resolve when the scheme is https and
@@ -271,11 +281,11 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
         :return: The settings, with unset variables taking their defaults.
         :raises ValueError: If a value is malformed or the settings are inconsistent.
         """
-        default = cls()
-        work_root = _env("WORK_ROOT")
-        db_path = _env("DB_PATH")
-        ui_dir = _env("UI_DIR")
-        settings = cls(
+        default: Settings = cls()
+        work_root: str = _env("WORK_ROOT")
+        db_path: str = _env("DB_PATH")
+        ui_dir: str = _env("UI_DIR")
+        settings: Settings = cls(
             host=_env("HOST", default.host),
             port=_env_int("PORT", default.port),
             deploy_host=_env("DEPLOY_HOST", default.deploy_host),
@@ -298,6 +308,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
             theme_refresh=_env_bool("THEME_REFRESH", default.theme_refresh),
             theme_prompt=_env("THEME_PROMPT", default.theme_prompt),
             cruse=_env_bool("CRUSE", default.cruse),
+            use_ts_package=_env_bool("USE_TS_PACKAGE", default.use_ts_package),
             autopublish=_env_bool("AUTOPUBLISH", default.autopublish),
             max_deployments=_env_int("MAX_DEPLOYMENTS", default.max_deployments),
             max_concurrent_builds=_env_int("MAX_CONCURRENT_BUILDS", default.max_concurrent_builds),
@@ -315,7 +326,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
             relations_model=_env("RELATIONS_MODEL", default.relations_model),
             build_version=_env("BUILD_VERSION", default.build_version),
             api_token=_env("API_TOKEN", default.api_token),
+            console_proxy=_env_bool("CONSOLE_PROXY", default.console_proxy),
             cors_origins=_env_list("CORS_ORIGINS", default.cors_origins),
+            site_env_allow=_env_list("SITE_ENV_ALLOW", default.site_env_allow),
             tls_terminated_externally=_env_bool("TLS_TERMINATED_EXTERNALLY",
                                                 default.tls_terminated_externally),
         )
@@ -330,7 +343,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
         """
         if self.port_end < self.port_start:
             raise ValueError("PORT_END must be >= PORT_START")
-        pool_size = self.port_end - self.port_start + 1
+        pool_size: int = self.port_end - self.port_start + 1
         if self.max_deployments > pool_size:
             raise ValueError(
                 f"MAX_DEPLOYMENTS ({self.max_deployments}) exceeds the port pool "
@@ -363,13 +376,14 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
                 "every origin, so keep one or the other"
             )
         # Each entry, because one unusable line should not be found a request at a time.
+        origin: str
         for origin in self.cors_origins:
             if origin != "*":
                 self._validate_cors_origin(origin)
 
     @staticmethod
     def _validate_cors_origin(origin: str) -> None:
-        parts = urlsplit(origin.rstrip("/"))
+        parts: SplitResult = urlsplit(origin.rstrip("/"))
         if parts.scheme not in ("http", "https") or not parts.netloc:
             raise ValueError(
                 f"CORS_ORIGINS entry {origin!r} is not an origin; write it as "
@@ -392,6 +406,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
         allowed: List[str] = []
         # A trailing slash is the usual way to write this and would never match, so
         # it is removed rather than refused.
+        origin: str
         for origin in self.cors_origins:
             allowed.append(origin.rstrip("/"))
         return allowed
@@ -416,9 +431,9 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
         label is unusable. A deployment must not fail to get a URL because a template
         was mis-set, and the id alone is always valid.
         """
-        slug = slugify(name)
+        slug: str = slugify(name)
         try:
-            rendered = self.subdomain_template.format(
+            rendered: str = self.subdomain_template.format(
                 id=deployment_id, port=port, slug=slug, name=slug)
         except (KeyError, IndexError, ValueError):
             rendered = deployment_id
@@ -432,6 +447,6 @@ class Settings:  # pylint: disable=too-many-instance-attributes; one field per s
         before generation and cannot be rewritten afterwards.
         """
         if self.subdomain_template:
-            label = self.subdomain_label(deployment_id, port, name)
+            label: str = self.subdomain_label(deployment_id, port, name)
             return f"{self.public_scheme}://{label}.{self.public_host}"
         return f"{self.public_scheme}://{self.public_host}:{port}"
