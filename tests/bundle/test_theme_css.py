@@ -22,8 +22,10 @@ class TestThemeCss(unittest.TestCase):
         """
         Check that a theme body without a fixed layout gets the composed-layout guards after its style.
         """
-        body: str = ('<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>'
-                     '<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside></div>')
+        body: str = """\
+<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>\
+<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside></div>\
+"""
         theme: ThemeSpec = ThemeSpec.coerce({"body": body, "style": ".note{color:green}"})
         self.assertTrue(theme.body)
         css: str = ThemeCss.build(theme)

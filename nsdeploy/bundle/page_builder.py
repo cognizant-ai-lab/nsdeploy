@@ -11,8 +11,10 @@ class PageBuilder:
     The hosting profile gives the boot script and the paths of the files that the page loads.
     """
 
-    META: str = ('<meta charset="utf-8" />\n'
-                 '  <meta name="viewport" content="width=device-width, initial-scale=1" />')
+    META: str = """\
+<meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />\
+"""
 
     @staticmethod
     def build(theme: ThemeSpec, brand_display: str, profile: HostingProfile) -> str:
@@ -42,6 +44,17 @@ class PageBuilder:
         """
         boot: str = profile.boot_script()
         theme_href: str = profile.site_path("theme.css")
-        return (f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  {PageBuilder.META}\n  <title>{title}</title>\n"
-                f"  <link rel=\"stylesheet\" href=\"{theme_href}\" />\n"
-                f"</head>\n<body>\n{body}\n  {boot}\n</body>\n</html>\n")
+        return f"""\
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  {PageBuilder.META}
+  <title>{title}</title>
+  <link rel="stylesheet" href="{theme_href}" />
+</head>
+<body>
+{body}
+  {boot}
+</body>
+</html>
+"""

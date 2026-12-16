@@ -78,10 +78,16 @@ class ThemeChatTests(unittest.TestCase):
             front_man="front",
             agents=[{"name": "front", "function": {"description": "Helps users"}}],
         )
-        response: str = ('===META===\n{"brand":"Test"}\n===STYLE===\n.page { color: navy; }\n===BODY===\n'
-                         '<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>'
-                         '<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>'
-                         '<div data-ns-slot="settings"></div></div>\n')
+        response: str = """\
+===META===
+{"brand":"Test"}
+===STYLE===
+.page { color: navy; }
+===BODY===
+<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>\
+<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>\
+<div data-ns-slot="settings"></div></div>
+"""
         tmp: str
         chat: MagicMock
         with tempfile.TemporaryDirectory() as tmp, \
@@ -105,10 +111,16 @@ class ThemeChatTests(unittest.TestCase):
             front_man="front",
             agents=[{"name": "front", "function": {"description": "Helps users"}}],
         )
-        response: str = ('===META===\n{"brand":"Test"}\n===STYLE===\n.page { color: navy; }\n===BODY===\n'
-                         '<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>'
-                         '<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>'
-                         '</div>\n')
+        response: str = """\
+===META===
+{"brand":"Test"}
+===STYLE===
+.page { color: navy; }
+===BODY===
+<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>\
+<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>\
+</div>
+"""
         tmp: str
         with tempfile.TemporaryDirectory() as tmp, \
                 patch("nsdeploy.theme.CACHE_DIR", Path(tmp)), \

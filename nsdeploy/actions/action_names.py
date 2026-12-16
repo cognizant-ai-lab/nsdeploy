@@ -14,7 +14,7 @@ class ActionNames:
     MAX_PATH_CHARACTERS: int = 45
 
     @staticmethod
-    def make(method: str, url: str) -> str:
+    def build_names(method: str, url: str) -> str:
         """
         Build a readable, unique action name from a method and URL.
 

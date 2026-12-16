@@ -303,15 +303,15 @@ def _model_profile(identity: Dict[str, Any], peers: List[Dict[str, Any]], *,
         {key: peer.get(key) for key in ("id", "name", "description", "kind", "type")}
         for peer in peers
     ]
-    system: str = (
-        "You place a newly deployed public agent-network site into the fictional coastal town Cailville. "
-        "Return only JSON. Choose real collaboration edges that are useful for the new organization; do not connect "
-        "everything. connect_to means the new public network may call an existing public network. connect_from means "
-        "an existing public network may call the new one. Choose 2-5 connect_to IDs and 0-3 connect_from IDs. "
-        "Only use supplied IDs. Return: name, description (<=160 chars), kind (<=24 chars), type "
-        "(citizen|broker|business|civic), icon, connect_to, connect_from. Icon must be one of: "
-        + ", ".join(sorted(ICONS)) + "."
-    )
+    system: str = f"""\
+You place a newly deployed public agent-network site into the fictional coastal town Cailville. \
+Return only JSON. Choose real collaboration edges that are useful for the new organization; do not connect \
+everything. connect_to means the new public network may call an existing public network. connect_from means \
+an existing public network may call the new one. Choose 2-5 connect_to IDs and 0-3 connect_from IDs. \
+Only use supplied IDs. Return: name, description (<=160 chars), kind (<=24 chars), type \
+(citizen|broker|business|civic), icon, connect_to, connect_from. Icon must be one of: \
+{", ".join(sorted(ICONS))}.\
+"""
     payload: Dict[str, Any] = {
         "model": model,
         "stream": False,
@@ -572,8 +572,13 @@ def render_map_html(html_path: Path, community: Dict[str, Any], *,
                      public_port=public_port),
         indent=2, ensure_ascii=False,
     ).replace("<", "\\u003c")
-    replacement: str = (f'{DATA_START}\n  <script id="cailville-community-data" type="application/json">\n'
-                        f'{raw}\n  </script>\n  {DATA_END}')
+    replacement: str = f"""\
+{DATA_START}
+  <script id="cailville-community-data" type="application/json">
+{raw}
+  </script>
+  {DATA_END}\
+"""
     pattern: re.Pattern[str] = re.compile(re.escape(DATA_START) + ".*?" + re.escape(DATA_END), re.S)
     updated: str
     count: int
