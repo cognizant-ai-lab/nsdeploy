@@ -31,8 +31,8 @@ class ActionDiscovery:
     by reviewing the lock document.
 
     Discovery works with an `ActionLock`: the lock gives the start URL and specification, and
-    `prepare()` reuses the lock's actions unless a refresh is asked for. One instance holds the
-    state of one discovery run, so call `prepare()` or `discover()` once per instance.
+    `discover()` reuses the lock's actions unless a refresh is asked for. One instance holds the
+    state of one discovery run, so call `discover()` once per instance.
     """
 
     MAX_PAGES_LIMIT: int = 20
@@ -61,7 +61,7 @@ class ActionDiscovery:
         self._issues: List[Dict[str, Any]] = []
         self._visited: List[str] = []
 
-    def prepare(self, refresh: bool = False, include_all: bool = False, allow: Sequence[str] = ()) -> Dict[str, Any]:
+    def discover(self, refresh: bool = False, include_all: bool = False, allow: Sequence[str] = ()) -> Dict[str, Any]:
         """
         Reuse or (re)discover the lock's actions, apply the enablement choices and write the lock.
 
@@ -77,7 +77,7 @@ class ActionDiscovery:
         if self._lock.exists() and not refresh:
             self._lock.load()
         else:
-            self._lock.record(self.discover())
+            self._lock.record(self.discover_without_action_lock())
         doc: Dict[str, Any] = self._lock.review(include_all, allow)
         # A lock without a publishing site records its origin as None.
         site_origin: Optional[str] = self._cors_probe.get_site_origin() or None
@@ -85,7 +85,7 @@ class ActionDiscovery:
             print("   WARNING: publishing origin differs from the discovery checks; browser CORS needs verification.")
         return doc
 
-    def discover(self) -> Dict[str, Any]:
+    def discover_without_action_lock(self) -> Dict[str, Any]:
         """
         Discover native forms and OpenAPI operations from the lock's sources, without touching the lock file.
 

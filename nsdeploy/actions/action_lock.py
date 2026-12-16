@@ -78,7 +78,7 @@ class ActionLock:
         """
         Replace the lock document with the result of a fresh discovery.
 
-        :param doc: The discovery lock document, as returned by `ActionDiscovery.discover()`.
+        :param doc: The discovery lock document, as returned by `ActionDiscovery.discover_without_action_lock()`.
         """
         self._doc = doc
 

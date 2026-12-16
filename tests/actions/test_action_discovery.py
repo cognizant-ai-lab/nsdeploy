@@ -20,7 +20,7 @@ class TestActionDiscovery(unittest.TestCase):
     Tests for the bounded crawl that discovers forms and OpenAPI operations, and its use of the lock.
     """
 
-    # discover() never reads or writes the lock file, so the crawl tests need no real path.
+    # discover_without_action_lock() never reads or writes the lock file, so the crawl tests need no real path.
     UNUSED_LOCK: str = "discovered-actions.json"
 
     @staticmethod
@@ -35,7 +35,7 @@ class TestActionDiscovery(unittest.TestCase):
         :return: The discovery lock document.
         """
         lock: ActionLock = ActionLock(TestActionDiscovery.UNUSED_LOCK, site)
-        return ActionDiscovery(lock, site_url, max_pages, fetcher).discover()
+        return ActionDiscovery(lock, site_url, max_pages, fetcher).discover_without_action_lock()
 
     def test_crawl_is_bounded_and_never_submits(self) -> None:
         """
@@ -105,22 +105,22 @@ class TestActionDiscovery(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "between 1 and 20"):
                 self._discover("https://forms.test/", fetcher, max_pages=limit)
 
-    def test_prepare_reuses_the_lock_until_a_refresh(self) -> None:
+    def test_discover_reuses_the_lock_until_a_refresh(self) -> None:
         """
-        Check that prepare crawls once, reuses the written lock, and crawls again on refresh.
+        Check that discover crawls once, reuses the written lock, and crawls again on refresh.
         """
         fetcher: RecordingFetcher = RecordingFetcher(DiscoverySamples.FORM)
         directory: str
         with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
             path: Path = Path(directory) / "discovered-actions.json"
             site: str = "https://forms.test/form"
-            first: Dict[str, Any] = ActionDiscovery(ActionLock(path, site), fetcher=fetcher).prepare(include_all=True)
+            first: Dict[str, Any] = ActionDiscovery(ActionLock(path, site), fetcher=fetcher).discover(include_all=True)
             self.assertTrue(path.exists())
             reads: int = len(fetcher.get_calls())
-            reused: Dict[str, Any] = ActionDiscovery(ActionLock(path), fetcher=fetcher).prepare()
+            reused: Dict[str, Any] = ActionDiscovery(ActionLock(path), fetcher=fetcher).discover()
             self.assertEqual(reused.get("actions"), first.get("actions"))
             self.assertEqual(len(fetcher.get_calls()), reads)
-            ActionDiscovery(ActionLock(path, site), fetcher=fetcher).prepare(refresh=True, include_all=True)
+            ActionDiscovery(ActionLock(path, site), fetcher=fetcher).discover(refresh=True, include_all=True)
             self.assertGreater(len(fetcher.get_calls()), reads)
 
     def test_initial_discovery_needs_a_site(self) -> None:
@@ -131,7 +131,7 @@ class TestActionDiscovery(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             lock: ActionLock = ActionLock(Path(directory) / "discovered-actions.json")
             with self.assertRaisesRegex(ValueError, "--action-site is required"):
-                ActionDiscovery(lock, fetcher=RecordingFetcher("")).prepare()
+                ActionDiscovery(lock, fetcher=RecordingFetcher("")).discover()
 
 
 if __name__ == "__main__":

@@ -233,7 +233,7 @@ def main() -> int:
         try:
             lock: ActionLock = ActionLock(action_lock, args.action_site, args.action_spec)
             discovery: ActionDiscovery = ActionDiscovery(lock, args.site_url or "", args.action_max_pages)
-            discovered_actions = discovery.prepare(args.action_refresh, args.action_include_all, args.action_allow)
+            discovered_actions = discovery.discover(args.action_refresh, args.action_include_all, args.action_allow)
         except (ValueError, OSError) as exc:
             ap.error(str(exc))
     try:
