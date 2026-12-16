@@ -1169,7 +1169,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # This REBUILDS from the deployment's own HOCON rather than exporting the site
     # it is serving. A deployed site is generated for a server — absolute asset
     # paths, a live MCP facade, tool URLs on its own origin, a links endpoint — and
-    # static_bundle=True changes every one of those, so the served tree cannot be
+    # the static hosting profile changes every one of those, so the served tree cannot be
     # repacked into a bundle. What is replayed is the deployment's own choices.
     @app.get("/deployments/{deployment_id}/bundle", dependencies=AUTH,
              response_class=Response, responses=BUNDLE_RESPONSES,

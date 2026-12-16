@@ -28,6 +28,9 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 from urllib.error import URLError
 
+from nsdeploy.bundle.bundle_generator import BundleGenerator
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.cailville_map import CailvilleMap
 from nsdeploy.commerce.arbiter import Arbiter
 from nsdeploy.commerce.arbiter import CommerceError
@@ -42,7 +45,6 @@ from nsdeploy.commerce.steward import PrivateTurn
 from nsdeploy.commerce.steward import TURN
 from nsdeploy.cailville import choose_position
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
-from nsdeploy.generate import generate_site
 from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.launcher import DEFAULT_RUNTIME_DIR
 from nsdeploy.launcher import make_handler
@@ -558,7 +560,9 @@ class CommerceDeploymentTests(unittest.TestCase):
             config: Dict[str, Any] = {'tools': [{'name': 'front', 'instructions': 'Help the family.'}],
                                       'private_commerce': {'steward': 'butterpink_family'}}
             plan: DeploymentPlan = DeploymentPlan('butterpink_family', config, 'front', agents=config['tools'])
-            generate_site(plan, root, '/v1', '/byok/v1', 'http://127.0.0.1:8096')
+            options: BundleOptions = BundleOptions(mock_router='/v1', byok_router='/byok/v1',
+                                                   site_base='http://127.0.0.1:8096')
+            BundleGenerator.generate(plan, options, ServedHostingProfile(), root)
             private: Dict[str, Any] = json.loads((root/'butterpink_family_private_steward.hocon').read_text())
             self.assertIn('butterpink_commerce', private['tools'][0]['tools'])
             self.assertIn('public_agent_mcp_gateway', private['tools'][0]['tools'])

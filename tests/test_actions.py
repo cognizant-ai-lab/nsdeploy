@@ -1,6 +1,4 @@
 import json
-import contextlib
-import io
 from pathlib import Path
 import tempfile
 from typing import Any
@@ -8,7 +6,12 @@ from typing import Dict
 from typing import List
 import unittest
 
-from nsdeploy.generate import generate_site
+from nsdeploy.bundle.bundle_generator import BundleGenerator
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.bundle_output import BundleOutput
+from nsdeploy.bundle.hosting_profile import HostingProfile
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.form_actions import action_discovery_config
 
@@ -32,12 +35,12 @@ class ActionBundleTests(unittest.TestCase):
             out: Path = Path(directory)
             config: Dict[str, Any] = {"tools": [{"name": "front", "instructions": "Help."}]}
             plan: DeploymentPlan = DeploymentPlan(network_name="example", config=config, front_man="front")
-            log: io.StringIO = io.StringIO()
-            with contextlib.redirect_stdout(log):
-                manifest: Dict[str, Any] = generate_site(plan, out, "browser://mock", "",
-                                                         "https://app.test/agents/example", static_bundle=True)
+            options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="",
+                                                   site_base="https://app.test/agents/example")
+            output: BundleOutput = BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
+            manifest: Dict[str, Any] = output.get_manifest()
             self.assertNotIn("actions", manifest)
-            self.assertIn("NONE configured", log.getvalue())
+            self.assertIn("NONE configured", "\n".join(output.get_notes()))
             headers: str = (out / "_headers").read_text()
             self.assertIn("/agents/example/example.network.json\n  Access-Control-Allow-Origin: *", headers)
             self.assertIn("/agents/example/runtime/sandbox-worker.js\n  Content-Security-Policy:", headers)
@@ -45,10 +48,10 @@ class ActionBundleTests(unittest.TestCase):
             self.assertNotIn("actions.js", headers)
             self.assertNotIn("action-bridge.html", headers)
             self.assertIn("<FilesMatch", (out / ".htaccess").read_text())
-            with contextlib.redirect_stdout(log):
-                generate_site(plan, out, "browser://mock", "", "https://app.test/agents/example", static_bundle=True,
-                              action_pages=["/agents/example/"])
-            self.assertIn("targets the generated agent page, which has no native forms", log.getvalue())
+            options = BundleOptions(mock_router="browser://mock", byok_router="",
+                                    site_base="https://app.test/agents/example", action_pages=["/agents/example/"])
+            output = BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
+            self.assertIn("targets the generated agent page, which has no native forms", "\n".join(output.get_notes()))
 
     def test_native_forms_need_no_adapter_and_remain_static(self) -> None:
         """Check native forms need no adapter and remain static."""
@@ -57,9 +60,11 @@ class ActionBundleTests(unittest.TestCase):
             config: Dict[str, Any] = {"tools": [{"name": "front", "instructions": "Help."}]}
             plan: DeploymentPlan = DeploymentPlan(network_name="example", config=config, front_man="front")
             out: Path = Path(directory)
-            manifest: Dict[str, Any] = generate_site(plan, out, "browser://mock", "", "", static_bundle=True,
-                                                     action_pages=["/booking"], action_modules=["/js/cart.js"],
-                                                     action_caller_origins=["https://caller.example"])
+            options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="", site_base="",
+                                                   action_pages=["/booking"], action_modules=["/js/cart.js"],
+                                                   action_caller_origins=["https://caller.example"])
+            output: BundleOutput = BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
+            manifest: Dict[str, Any] = output.get_manifest()
             self.assertEqual(manifest["actions"]["pages"], ["/booking"])
             self.assertNotIn("module", manifest["actions"])
             self.assertFalse((out / "actions.js").exists())
@@ -93,8 +98,12 @@ class ActionBundleTests(unittest.TestCase):
             static: bool
             for static in (False, True):
                 out: Path = root / str(static)
-                manifest: Dict[str, Any] = generate_site(plan, out, "browser://mock", "https://model.test/v1", "",
-                                                         site_source_dir=source, static_bundle=static)
+                options: BundleOptions = BundleOptions(mock_router="browser://mock",
+                                                       byok_router="https://model.test/v1", site_base="",
+                                                       site_source_dir=source)
+                profile: HostingProfile = StaticHostingProfile() if static else ServedHostingProfile()
+                output: BundleOutput = BundleGenerator.generate(plan, options, profile, out)
+                manifest: Dict[str, Any] = output.get_manifest()
                 self.assertEqual(manifest["actions"]["module"], "./actions.js")
                 self.assertEqual((out / "actions.js").read_text(), adapter.read_text())
                 self.assertIn("./runtime/action-bridge.js", (out / "action-bridge.html").read_text())
@@ -103,7 +112,10 @@ class ActionBundleTests(unittest.TestCase):
                 self.assertEqual(plan.config, original)
                 # No adapter on regeneration means no discovery or execution,
                 # even if stale static files remain on the host.
-                manifest = generate_site(plan, out, "browser://mock", "https://model.test/v1", "", static_bundle=static)
+                options = BundleOptions(mock_router="browser://mock", byok_router="https://model.test/v1",
+                                        site_base="")
+                output = BundleGenerator.generate(plan, options, profile, out)
+                manifest = output.get_manifest()
                 self.assertNotIn("actions", manifest)
 
     def test_explicit_adapter_overrides_site_convention(self) -> None:
@@ -115,21 +127,26 @@ class ActionBundleTests(unittest.TestCase):
             adapter.write_text("export function registerActions() {}")
             config: Dict[str, Any] = {"tools": [{"name": "front", "instructions": "Help."}]}
             plan: DeploymentPlan = DeploymentPlan(network_name="example", config=config, front_man="front")
-            manifest: Dict[str, Any] = generate_site(plan, root / "out", "browser://mock", "", "", actions_file=adapter)
+            options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="", site_base="",
+                                                   actions_file=adapter)
+            output: BundleOutput = BundleGenerator.generate(plan, options, ServedHostingProfile(), root / "out")
+            manifest: Dict[str, Any] = output.get_manifest()
             self.assertEqual(manifest["actions"]["version"], 1)
             self.assertEqual((root / "out/actions.js").read_text(), adapter.read_text())
 
     def test_static_catalog_is_loaded_without_adapter_and_not_exposed_by_cors(self) -> None:
         """Check static catalog is loaded without adapter and not exposed by cors."""
         directory: str
-        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as directory:
             out: Path = Path(directory)
             config: Dict[str, Any] = {'tools': [{'name': 'front', 'instructions': 'Help.'}]}
             plan: DeploymentPlan = DeploymentPlan(network_name='test', config=config, front_man='front')
-            manifest: Dict[str, Any] = generate_site(plan, out, 'browser://mock', '', 'https://agent.test/test',
-                                                     static_bundle=True,
-                                                     discovered_actions={'version': 1, 'actions': []},
-                                                     action_caller_origins=['https://caller.test'])
+            options: BundleOptions = BundleOptions(mock_router='browser://mock', byok_router='',
+                                                   site_base='https://agent.test/test',
+                                                   discovered_actions={'version': 1, 'actions': []},
+                                                   action_caller_origins=['https://caller.test'])
+            output: BundleOutput = BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
+            manifest: Dict[str, Any] = output.get_manifest()
             self.assertEqual(manifest['actions']['catalog'], './discovered-actions.json')
             self.assertTrue((out / 'runtime/discovered-actions.js').exists())
             self.assertFalse((out / 'actions.js').exists())
