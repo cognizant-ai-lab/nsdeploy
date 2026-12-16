@@ -2,11 +2,9 @@ import json
 import re
 from pathlib import Path
 from typing import Any
-from typing import Callable
 from typing import Dict
 from typing import List
 from typing import Optional
-from typing import Tuple
 from urllib.parse import SplitResult
 from urllib.parse import urljoin
 from urllib.parse import urlsplit
@@ -14,6 +12,7 @@ from urllib.parse import urlunsplit
 
 from nsdeploy.actions.cors_probe import CorsProbe
 from nsdeploy.actions.discovery_fetcher import DiscoveryFetcher
+from nsdeploy.actions.fetcher import Fetcher
 from nsdeploy.actions.form_action_builder import FormActionBuilder
 from nsdeploy.actions.open_api_action_builder import OpenApiActionBuilder
 from nsdeploy.actions.page import Page
@@ -39,15 +38,15 @@ class ActionDiscovery:
     SCRIPT_NOTE: str = ("Page JavaScript was not executed. JS-only actions require a documented API "
                         "or site-owned adapter.")
 
-    def __init__(self, site: str, fetcher: Callable[..., Tuple[str, Dict[str, str], int]]) -> None:
+    def __init__(self, site: str, fetcher: Fetcher) -> None:
         """
         Prepare a discovery run.
 
         :param site: The public start URL.
-        :param fetcher: The fetch callable, with the signature of `DiscoveryFetcher.fetch`.
+        :param fetcher: The fetcher that reads each URL.
         """
         self._site: str = site
-        self._fetcher: Callable[..., Tuple[str, Dict[str, str], int]] = fetcher
+        self._fetcher: Fetcher = fetcher
         self._actions: List[Dict[str, Any]] = []
         self._issues: List[Dict[str, Any]] = []
         self._visited: List[str] = []
@@ -55,7 +54,7 @@ class ActionDiscovery:
 
     @staticmethod
     def discover(site: str, spec_path: Optional[str] = None, site_url: str = "", max_pages: int = 6,
-                 fetcher: Callable[..., Tuple[str, Dict[str, str], int]] = DiscoveryFetcher.fetch) -> Dict[str, Any]:
+                 fetcher: Optional[Fetcher] = None) -> Dict[str, Any]:
         """
         Discover native forms and OpenAPI operations reachable from a site.
 
@@ -63,14 +62,14 @@ class ActionDiscovery:
         :param spec_path: Optional OpenAPI JSON path or URL.
         :param site_url: The publishing site URL used for CORS probes.
         :param max_pages: The maximum number of pages to visit (1-20).
-        :param fetcher: The fetch callable, with the signature of `DiscoveryFetcher.fetch`.
+        :param fetcher: The fetcher, or None to read the network with `DiscoveryFetcher`.
         :return: The discovery lock document.
         :raises ValueError: On invalid arguments or more than 100 operations.
         """
         PublicUrl.check(site)
         if not 1 <= max_pages <= ActionDiscovery.MAX_PAGES_LIMIT:
             raise ValueError("--action-max-pages must be between 1 and 20.")
-        run: ActionDiscovery = ActionDiscovery(site, fetcher)
+        run: ActionDiscovery = ActionDiscovery(site, fetcher if fetcher is not None else DiscoveryFetcher())
         return run.run(spec_path, site_url, max_pages)
 
     def run(self, spec_path: Optional[str], site_url: str, max_pages: int) -> Dict[str, Any]:
@@ -107,7 +106,7 @@ class ActionDiscovery:
         """
         raw: str = ""
         if str(spec_path).startswith(("https://", "http://")):
-            raw = self._fetcher(spec_path)[0]
+            raw = self._fetcher.fetch(spec_path).get("body")
         else:
             raw = Path(spec_path).read_text(encoding="utf-8")
         spec: Dict[str, Any] = json.loads(raw)
@@ -138,8 +137,7 @@ class ActionDiscovery:
         :raises ValueError: If the page cannot be read, or is JSON that is not an OpenAPI 3 specification.
         :raises OSError: If the connection fails.
         """
-        raw: str
-        raw, _, _ = self._fetcher(url)
+        raw: str = self._fetcher.fetch(url).get("body")
         # A JSON answer is taken to be an OpenAPI specification.
         if raw.lstrip().startswith("{"):
             spec: Dict[str, Any] = json.loads(raw)

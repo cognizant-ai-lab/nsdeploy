@@ -25,7 +25,7 @@ class TestActionDiscovery(unittest.TestCase):
             DiscoverySamples.FORM + links,
             options_headers={"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET"})
         doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/form", site_url="https://agent.test",
-                                                       max_pages=1, fetcher=fetcher.fetch)
+                                                       max_pages=1, fetcher=fetcher)
         self.assertEqual(doc.get("visited"), ["https://forms.test/form"])
         self.assertEqual(fetcher.get_methods(), ["GET", "OPTIONS", "OPTIONS"])
         self.assertEqual(doc.get("actions")[0].get("cors").get("checks")[0].get("status"), "preflight-permitted")
@@ -36,7 +36,7 @@ class TestActionDiscovery(unittest.TestCase):
         """
         fetcher: RecordingFetcher = RecordingFetcher(DiscoverySamples.FORM)
         doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/form", site_url="https://agent.test",
-                                                       fetcher=fetcher.fetch)
+                                                       fetcher=fetcher)
         self.assertEqual(doc.get("actions")[0].get("cors").get("checks")[0].get("status"), "unverified")
 
     def test_linked_spec_discovery_ignores_mail_and_foreign_links(self) -> None:
@@ -47,7 +47,7 @@ class TestActionDiscovery(unittest.TestCase):
                       '<a href="https://other.test/spec.json">Other</a>')
         fetcher: RecordingFetcher = RecordingFetcher(
             links, bodies={"https://docs.test/openapi.json": json.dumps(DiscoverySamples.spec())}, options_status=403)
-        doc: Dict[str, Any] = ActionDiscovery.discover("https://docs.test/", fetcher=fetcher.fetch)
+        doc: Dict[str, Any] = ActionDiscovery.discover("https://docs.test/", fetcher=fetcher)
         self.assertEqual(len(doc.get("actions")), 3)
         reads: List[str] = []
         call: Tuple[str, str]
@@ -63,7 +63,7 @@ class TestActionDiscovery(unittest.TestCase):
         """
         html: str = '<script>x()</script><form action="/login" method="post"><input type="password" name="pw"></form>'
         fetcher: RecordingFetcher = RecordingFetcher(html)
-        doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/", fetcher=fetcher.fetch)
+        doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/", fetcher=fetcher)
         self.assertEqual(doc.get("actions"), [])
         reasons: List[str] = []
         issue: Dict[str, Any]
@@ -83,7 +83,7 @@ class TestActionDiscovery(unittest.TestCase):
         # Each limit is just outside the permitted range.
         for limit in (0, 21):
             with self.assertRaisesRegex(ValueError, "between 1 and 20"):
-                ActionDiscovery.discover("https://forms.test/", max_pages=limit, fetcher=fetcher.fetch)
+                ActionDiscovery.discover("https://forms.test/", max_pages=limit, fetcher=fetcher)
 
 
 if __name__ == "__main__":
