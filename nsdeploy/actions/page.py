@@ -17,7 +17,7 @@ class Page(HTMLParser):
     on the page is executed.
     """
 
-    CONTROL_TAGS: Tuple[str, ...] = ("input", "select", "textarea", "button", "option")
+    CONTROL_TAGS: List[str] = ["input", "select", "textarea", "button", "option"]
 
     def __init__(self, text: str) -> None:
         """
@@ -75,11 +75,13 @@ class Page(HTMLParser):
         if tag == "script":
             self._scripts += 1
         href: str = attributes.get("href", "")
+        # Record each a or link element that has a target.
         if tag in ("a", "link") and href:
             self._links.append(href)
         if tag == "form":
             self._form = {"attributes": attributes, "controls": []}
             self._forms.append(self._form)
+        # A control belongs to the open form; a control outside any form is ignored.
         elif self._form is not None and tag in self.CONTROL_TAGS:
             control: Dict[str, Any] = {"tag": tag, "attributes": attributes}
             self._form.get("controls").append(control)

@@ -63,4 +63,8 @@ class DiscoveryFetcher(Fetcher):
             if len(data) > DiscoveryFetcher.MAX_BYTES:
                 raise ValueError("Discovery response exceeds 2 MB.")
             response_headers: Dict[str, str] = dict(response.headers.items())
-            return {"body": data.decode("utf-8"), "headers": response_headers, "status": response.status}
+            return {
+                "body": data.decode("utf-8"),
+                "headers": response_headers,
+                "status": response.status,
+            }
