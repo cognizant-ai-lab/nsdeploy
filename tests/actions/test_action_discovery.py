@@ -1,19 +1,41 @@
+import contextlib
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
 from typing import Tuple
 
 from nsdeploy.actions.action_discovery import ActionDiscovery
+from nsdeploy.actions.action_lock import ActionLock
 from tests.actions.discovery_samples import DiscoverySamples
 from tests.actions.recording_fetcher import RecordingFetcher
 
 
 class TestActionDiscovery(unittest.TestCase):
     """
-    Tests for the bounded crawl that discovers forms and OpenAPI operations.
+    Tests for the bounded crawl that discovers forms and OpenAPI operations, and its use of the lock.
     """
+
+    # discover() never reads or writes the lock file, so the crawl tests need no real path.
+    UNUSED_LOCK: str = "discovered-actions.json"
+
+    @staticmethod
+    def _discover(site: str, fetcher: RecordingFetcher, site_url: str = "", max_pages: int = 6) -> Dict[str, Any]:
+        """
+        Run discovery from a start URL without a lock file.
+
+        :param site: The public start URL.
+        :param fetcher: The fetcher that answers each request.
+        :param site_url: The publishing site URL used for CORS probes.
+        :param max_pages: The maximum number of pages to visit.
+        :return: The discovery lock document.
+        """
+        lock: ActionLock = ActionLock(TestActionDiscovery.UNUSED_LOCK, site)
+        return ActionDiscovery(lock, site_url, max_pages, fetcher).discover()
 
     def test_crawl_is_bounded_and_never_submits(self) -> None:
         """
@@ -24,8 +46,7 @@ class TestActionDiscovery(unittest.TestCase):
         fetcher: RecordingFetcher = RecordingFetcher(
             DiscoverySamples.FORM + links,
             options_headers={"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, GET"})
-        doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/form", site_url="https://agent.test",
-                                                       max_pages=1, fetcher=fetcher)
+        doc: Dict[str, Any] = self._discover("https://forms.test/form", fetcher, "https://agent.test", 1)
         self.assertEqual(doc.get("visited"), ["https://forms.test/form"])
         self.assertEqual(fetcher.get_methods(), ["GET", "OPTIONS", "OPTIONS"])
         self.assertEqual(doc.get("actions")[0].get("cors").get("checks")[0].get("status"), "preflight-permitted")
@@ -35,8 +56,7 @@ class TestActionDiscovery(unittest.TestCase):
         Check that a preflight answer without CORS headers leaves the action unverified.
         """
         fetcher: RecordingFetcher = RecordingFetcher(DiscoverySamples.FORM)
-        doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/form", site_url="https://agent.test",
-                                                       fetcher=fetcher)
+        doc: Dict[str, Any] = self._discover("https://forms.test/form", fetcher, "https://agent.test")
         self.assertEqual(doc.get("actions")[0].get("cors").get("checks")[0].get("status"), "unverified")
 
     def test_linked_spec_discovery_ignores_mail_and_foreign_links(self) -> None:
@@ -47,7 +67,7 @@ class TestActionDiscovery(unittest.TestCase):
                       '<a href="https://other.test/spec.json">Other</a>')
         fetcher: RecordingFetcher = RecordingFetcher(
             links, bodies={"https://docs.test/openapi.json": json.dumps(DiscoverySamples.spec())}, options_status=403)
-        doc: Dict[str, Any] = ActionDiscovery.discover("https://docs.test/", fetcher=fetcher)
+        doc: Dict[str, Any] = self._discover("https://docs.test/", fetcher)
         self.assertEqual(len(doc.get("actions")), 3)
         reads: List[str] = []
         call: Tuple[str, str]
@@ -63,7 +83,7 @@ class TestActionDiscovery(unittest.TestCase):
         """
         html: str = '<script>x()</script><form action="/login" method="post"><input type="password" name="pw"></form>'
         fetcher: RecordingFetcher = RecordingFetcher(html)
-        doc: Dict[str, Any] = ActionDiscovery.discover("https://forms.test/", fetcher=fetcher)
+        doc: Dict[str, Any] = self._discover("https://forms.test/", fetcher)
         self.assertEqual(doc.get("actions"), [])
         reasons: List[str] = []
         issue: Dict[str, Any]
@@ -83,7 +103,35 @@ class TestActionDiscovery(unittest.TestCase):
         # Each limit is just outside the permitted range.
         for limit in (0, 21):
             with self.assertRaisesRegex(ValueError, "between 1 and 20"):
-                ActionDiscovery.discover("https://forms.test/", max_pages=limit, fetcher=fetcher)
+                self._discover("https://forms.test/", fetcher, max_pages=limit)
+
+    def test_prepare_reuses_the_lock_until_a_refresh(self) -> None:
+        """
+        Check that prepare crawls once, reuses the written lock, and crawls again on refresh.
+        """
+        fetcher: RecordingFetcher = RecordingFetcher(DiscoverySamples.FORM)
+        directory: str
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            path: Path = Path(directory) / "discovered-actions.json"
+            site: str = "https://forms.test/form"
+            first: Dict[str, Any] = ActionDiscovery(ActionLock(path, site), fetcher=fetcher).prepare(include_all=True)
+            self.assertTrue(path.exists())
+            reads: int = len(fetcher.get_calls())
+            reused: Dict[str, Any] = ActionDiscovery(ActionLock(path), fetcher=fetcher).prepare()
+            self.assertEqual(reused.get("actions"), first.get("actions"))
+            self.assertEqual(len(fetcher.get_calls()), reads)
+            ActionDiscovery(ActionLock(path, site), fetcher=fetcher).prepare(refresh=True, include_all=True)
+            self.assertGreater(len(fetcher.get_calls()), reads)
+
+    def test_initial_discovery_needs_a_site(self) -> None:
+        """
+        Check that a missing lock without a start URL raises ValueError.
+        """
+        directory: str
+        with tempfile.TemporaryDirectory() as directory:
+            lock: ActionLock = ActionLock(Path(directory) / "discovered-actions.json")
+            with self.assertRaisesRegex(ValueError, "--action-site is required"):
+                ActionDiscovery(lock, fetcher=RecordingFetcher("")).prepare()
 
 
 if __name__ == "__main__":

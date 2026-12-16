@@ -1,14 +1,12 @@
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from typing import Dict
-from unittest.mock import MagicMock
-from unittest.mock import patch
 
-from nsdeploy.actions.action_discovery import ActionDiscovery
 from nsdeploy.actions.action_lock import ActionLock
 from nsdeploy.actions.form_action_builder import FormActionBuilder
 from nsdeploy.actions.page import Page
@@ -20,40 +18,63 @@ class TestActionLock(unittest.TestCase):
     Tests for the publisher-reviewed lock file of discovered actions.
     """
 
-    def test_lock_review_reuse_refresh_and_source_mismatch(self) -> None:
+    SOURCE: str = "https://forms.test/form"
+
+    @staticmethod
+    def _doc() -> Dict[str, Any]:
         """
-        Check that the lock is written, reused without rediscovery, and refused for a changed source.
+        Build a lock document with one disabled form action.
+
+        :return: The lock document.
         """
         form: Dict[str, Any] = Page(DiscoverySamples.FORM).get_forms()[0]
-        doc: Dict[str, Any] = {"version": 1, "source": "https://forms.test/form", "spec": None, "siteOrigin": None,
-                               "actions": [FormActionBuilder("https://forms.test/form", form, 0).build()],
-                               "issues": []}
+        return {"version": 1, "source": TestActionLock.SOURCE, "spec": None, "siteOrigin": None,
+                "actions": [FormActionBuilder(TestActionLock.SOURCE, form, 0).build()], "issues": []}
+
+    def test_review_writes_the_lock_and_needs_an_enabled_action(self) -> None:
+        """
+        Check that review writes the lock, refuses no enabled action, and enables an allowed name.
+        """
+        doc: Dict[str, Any] = self._doc()
         name: str = doc.get("actions")[0].get("name")
         directory: str
-        scan: MagicMock
-        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()), \
-                patch.object(ActionDiscovery, "discover", return_value=doc) as scan:
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
             path: Path = Path(directory) / "discovered-actions.json"
+            lock: ActionLock = ActionLock(path, self.SOURCE)
+            lock.record(doc)
             with self.assertRaisesRegex(ValueError, "No discovered actions enabled"):
-                ActionLock.prepare(path, doc.get("source"))
+                lock.review(False, ())
             self.assertTrue(path.exists())
-            selected: Dict[str, Any] = ActionLock.prepare(path, allow=[name])
+            selected: Dict[str, Any] = lock.review(False, [name])
             self.assertTrue(selected.get("actions")[0].get("enabled"))
-            ActionLock.prepare(path)
-            self.assertEqual(scan.call_count, 1)
-            with self.assertRaisesRegex(ValueError, "source changed"):
-                ActionLock.prepare(path, "https://other.test")
-            with self.assertRaisesRegex(ValueError, "Unknown"):
-                ActionLock.prepare(path, allow=["invented"])
+            written: Dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+            self.assertTrue(written.get("actions")[0].get("enabled"))
 
-    def test_initial_discovery_needs_a_site(self) -> None:
+    def test_an_unknown_allowed_name_is_refused(self) -> None:
         """
-        Check that a missing lock without a start URL raises ValueError.
+        Check that a name in allow that matches no action raises ValueError.
         """
         directory: str
         with tempfile.TemporaryDirectory() as directory:
-            with self.assertRaisesRegex(ValueError, "--action-site is required"):
-                ActionLock.prepare(Path(directory) / "discovered-actions.json")
+            lock: ActionLock = ActionLock(Path(directory) / "discovered-actions.json")
+            lock.record(self._doc())
+            with self.assertRaisesRegex(ValueError, "Unknown"):
+                lock.review(False, ["invented"])
+
+    def test_load_checks_the_sources(self) -> None:
+        """
+        Check that a lock loads for no or the same source and is refused for a changed source.
+        """
+        directory: str
+        with tempfile.TemporaryDirectory() as directory:
+            path: Path = Path(directory) / "discovered-actions.json"
+            path.write_text(json.dumps(self._doc()), encoding="utf-8")
+            ActionLock(path).load()
+            ActionLock(path, self.SOURCE).load()
+            with self.assertRaisesRegex(ValueError, "source changed"):
+                ActionLock(path, "https://other.test").load()
+            with self.assertRaisesRegex(ValueError, "source changed"):
+                ActionLock(path, spec="openapi.json").load()
 
     def test_an_invalid_lock_is_refused(self) -> None:
         """
@@ -64,7 +85,7 @@ class TestActionLock(unittest.TestCase):
             path: Path = Path(directory) / "discovered-actions.json"
             path.write_text('{"version": 2, "actions": []}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Invalid discovered-actions lock"):
-                ActionLock.prepare(path)
+                ActionLock(path).load()
 
 
 if __name__ == "__main__":
