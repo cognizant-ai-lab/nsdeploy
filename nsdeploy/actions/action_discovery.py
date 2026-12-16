@@ -5,11 +5,13 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
+from typing import Sequence
 from urllib.parse import SplitResult
 from urllib.parse import urljoin
 from urllib.parse import urlsplit
 from urllib.parse import urlunsplit
 
+from nsdeploy.actions.action_lock import ActionLock
 from nsdeploy.actions.cors_probe import CorsProbe
 from nsdeploy.actions.discovery_fetcher import DiscoveryFetcher
 from nsdeploy.actions.fetcher import Fetcher
@@ -26,9 +28,11 @@ class ActionDiscovery:
     Discovery reads the start page and follows only same-origin links that look like forms or API
     documentation, up to a page limit. It never runs page JavaScript, never submits a form and
     never follows a query link. Every action it finds is disabled; the publisher enables actions
-    by reviewing the lock document (see `ActionLock`).
+    by reviewing the lock document.
 
-    One instance holds the state of one discovery run.
+    Discovery works with an `ActionLock`: the lock gives the start URL and specification, and
+    `discover()` reuses the lock's actions unless a refresh is asked for. One instance holds the
+    state of one discovery run, so call `discover()` once per instance.
     """
 
     MAX_PAGES_LIMIT: int = 20
@@ -38,66 +42,79 @@ class ActionDiscovery:
     SCRIPT_NOTE: str = ("Page JavaScript was not executed. JS-only actions require a documented API "
                         "or site-owned adapter.")
 
-    def __init__(self, start_url: str, fetcher: Fetcher) -> None:
+    def __init__(self, lock: ActionLock, site_url: str = "", max_pages: int = 6,
+                 fetcher: Optional[Fetcher] = None) -> None:
         """
         Prepare a discovery run.
 
-        :param start_url: The public start URL.
-        :param fetcher: The fetcher that reads each URL.
+        :param lock: The lock that gives the sources and keeps the reviewed actions.
+        :param site_url: The publishing site URL used for CORS probes, or an empty string when unknown.
+        :param max_pages: The maximum number of pages to visit (1-20).
+        :param fetcher: The fetcher that reads each URL, or None to read the network with `DiscoveryFetcher`.
+        :raises ValueError: If the site URL is not a public HTTP(S) URL.
         """
-        self._start_url: str = start_url
-        self._fetcher: Fetcher = fetcher
+        self._lock: ActionLock = lock
+        self._max_pages: int = max_pages
+        self._fetcher: Fetcher = fetcher if fetcher is not None else DiscoveryFetcher()
+        self._cors_probe: CorsProbe = CorsProbe(site_url, self._fetcher)
         self._actions: List[Dict[str, Any]] = []
         self._issues: List[Dict[str, Any]] = []
         self._visited: List[str] = []
-        self._queue: List[str] = [start_url]
 
-    @staticmethod
-    def discover(start_url: str, spec_path: Optional[str] = None, site_url: str = "", max_pages: int = 6,
-                 fetcher: Optional[Fetcher] = None) -> Dict[str, Any]:
+    def discover(self, refresh: bool = False, include_all: bool = False, allow: Sequence[str] = ()) -> Dict[str, Any]:
         """
-        Discover native forms and OpenAPI operations reachable from a site.
+        Reuse or (re)discover the lock's actions, apply the enablement choices and write the lock.
 
-        :param start_url: The public start URL.
-        :param spec_path: Optional OpenAPI JSON path or URL.
-        :param site_url: The publishing site URL used for CORS probes.
-        :param max_pages: The maximum number of pages to visit (1-20).
-        :param fetcher: The fetcher, or None to read the network with `DiscoveryFetcher`.
+        :param refresh: Whether to rediscover even if the lock file exists.
+        :param include_all: Whether to enable every discovered action.
+        :param allow: Names of actions to enable.
+        :return: The lock document.
+        :raises ValueError: On an invalid lock, changed source, missing start URL, unknown names, or no
+            enabled actions.
+        :raises OSError: If the lock file cannot be read or written.
+        """
+        # Reuse an existing lock unless the publisher asked to rediscover.
+        if self._lock.exists() and not refresh:
+            self._lock.load()
+        else:
+            self._lock.record(self.discover_without_action_lock())
+        doc: Dict[str, Any] = self._lock.review(include_all, allow)
+        # A lock without a publishing site records its origin as None.
+        site_origin: Optional[str] = self._cors_probe.get_site_origin() or None
+        if doc.get("siteOrigin") != site_origin:
+            print("   WARNING: publishing origin differs from the discovery checks; browser CORS needs verification.")
+        return doc
+
+    def discover_without_action_lock(self) -> Dict[str, Any]:
+        """
+        Discover native forms and OpenAPI operations from the lock's sources, without touching the lock file.
+
         :return: The discovery lock document.
-        :raises ValueError: On invalid arguments or more than 100 operations.
+        :raises ValueError: On a missing or invalid start URL, an out-of-range page limit, an unreadable
+            specification or more than 100 operations.
         """
+        start_url: Optional[str] = self._lock.get_site()
+        if not start_url:
+            raise ValueError("--action-site is required for initial discovery or refresh.")
         PublicUrl.check(start_url)
-        if not 1 <= max_pages <= ActionDiscovery.MAX_PAGES_LIMIT:
+        if not 1 <= self._max_pages <= ActionDiscovery.MAX_PAGES_LIMIT:
             raise ValueError("--action-max-pages must be between 1 and 20.")
-        run: ActionDiscovery = ActionDiscovery(start_url, fetcher if fetcher is not None else DiscoveryFetcher())
-        return run.run(spec_path, site_url, max_pages)
-
-    def run(self, spec_path: Optional[str], site_url: str, max_pages: int) -> Dict[str, Any]:
-        """
-        Run this discovery: read the specification, crawl, merge duplicates and probe CORS.
-
-        :param spec_path: Optional OpenAPI JSON path or URL.
-        :param site_url: The publishing site URL used for CORS probes.
-        :param max_pages: The maximum number of pages to visit.
-        :return: The discovery lock document.
-        :raises ValueError: On an unreadable specification or more than 100 operations.
-        """
+        spec_path: Optional[str] = self._lock.get_spec()
         if spec_path:
             self._read_spec(spec_path)
-        self._crawl(max_pages)
+        self._crawl(start_url)
         actions: List[Dict[str, Any]] = ActionDiscovery._unique_by_name(self._actions)
         if len(actions) > ActionDiscovery.MAX_ACTIONS:
             raise ValueError("Discovery found more than 100 operations; narrow the source specification.")
         action: Dict[str, Any]
         # Record for each action whether the publishing site may call it.
         for action in actions:
-            action["cors"] = CorsProbe.probe(action, site_url, self._fetcher)
-        site_origin: Optional[str] = PublicUrl.origin(site_url) if site_url else None
+            action["cors"] = self._cors_probe.probe(action)
         return {
             "version": 1,
-            "source": self._start_url,
+            "source": start_url,
             "spec": str(spec_path) if spec_path else None,
-            "siteOrigin": site_origin,
+            "siteOrigin": self._cors_probe.get_site_origin() or None,
             "visited": self._visited,
             "actions": actions,
             "issues": self._issues,
@@ -119,29 +136,32 @@ class ActionDiscovery:
         spec: Dict[str, Any] = json.loads(raw)
         self._actions.extend(OpenApiActionBuilder.build_all(spec, str(spec_path), self._issues))
 
-    def _crawl(self, max_pages: int) -> None:
+    def _crawl(self, start_url: str) -> None:
         """
         Visit pages breadth-first from the start URL until the queue is empty or the page limit is reached.
 
-        :param max_pages: The maximum number of pages to visit.
+        :param start_url: The first page to visit.
         """
+        # The queue lives only for one crawl, so it is local rather than instance state.
+        queue: List[str] = [start_url]
         # A page that fails adds an issue and does not stop the crawl.
         # Stop when no page is waiting or the page limit is reached.
-        while self._queue and len(self._visited) < max_pages:
-            url: str = self._queue.pop(0)
+        while queue and len(self._visited) < self._max_pages:
+            url: str = queue.pop(0)
             if url in self._visited:
                 continue
             self._visited.append(url)
             try:
-                self._visit(url)
+                self._visit(url, queue)
             except (ValueError, OSError) as exc:
                 self._issues.append({"source": url, "reason": str(exc)})
 
-    def _visit(self, url: str) -> None:
+    def _visit(self, url: str, queue: List[str]) -> None:
         """
         Read one page and add its actions, issues and documentation links.
 
         :param url: The page URL.
+        :param queue: The crawl queue that receives the page's documentation links.
         :raises ValueError: If the page cannot be read, or is JSON that is not an OpenAPI 3 specification.
         :raises OSError: If the connection fails.
         """
@@ -157,7 +177,7 @@ class ActionDiscovery:
         # Each form that cannot be converted adds an issue that says why.
         for index, form in enumerate(page.get_forms()):
             try:
-                self._actions.append(FormActionBuilder.build(url, form, index))
+                self._actions.append(FormActionBuilder(url, form, index).build())
             except (ValueError, KeyError) as exc:
                 self._issues.append({
                     "source": url,
@@ -169,9 +189,9 @@ class ActionDiscovery:
         href: str
         # Queue the links that lead to more forms or API documentation.
         for href in page.get_links():
-            self._follow(url, href)
+            self._follow(url, href, queue)
 
-    def _follow(self, url: str, href: str) -> None:
+    def _follow(self, url: str, href: str, queue: List[str]) -> None:
         """
         Queue a link if it is explicit documentation or form navigation on the start origin.
 
@@ -180,6 +200,7 @@ class ActionDiscovery:
 
         :param url: The URL of the page that holds the link.
         :param href: The link target, as written in the page.
+        :param queue: The crawl queue that receives the link target.
         :raises ValueError: If the link target is not a public HTTP(S) URL.
         """
         parts: SplitResult = urlsplit(urljoin(url, href))
@@ -190,15 +211,15 @@ class ActionDiscovery:
         target: str = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
         if "?" in href:
             return
-        if PublicUrl.origin(target) != PublicUrl.origin(self._start_url):
+        if PublicUrl.origin(target) != PublicUrl.origin(self._lock.get_site()):
             return
         if not self.DOCUMENTATION_LINK_RE.search(urlsplit(target).path):
             return
         if self.DESTRUCTIVE_LINK_RE.search(target):
             return
         # Queue each page once, whether it is already visited or still waiting.
-        if target not in self._visited and target not in self._queue:
-            self._queue.append(target)
+        if target not in self._visited and target not in queue:
+            queue.append(target)
 
     @staticmethod
     def _unique_by_name(actions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

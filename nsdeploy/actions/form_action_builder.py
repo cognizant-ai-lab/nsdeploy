@@ -4,7 +4,6 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
-from typing import Tuple
 from urllib.parse import urljoin
 
 from nsdeploy.actions.action_names import ActionNames
@@ -19,6 +18,9 @@ class FormActionBuilder:
     Only a form that works without JavaScript is converted: a same-origin GET or URL-encoded POST
     whose named fields are plain inputs, choices or selects. A form that needs scripts, hidden
     state, credentials or a named button is refused with a ValueError that says why.
+
+    One instance builds one form: it collects the field schemas, the required names and the offered
+    choices as it reads the form's controls.
     """
 
     URL_ENCODED: str = "application/x-www-form-urlencoded"
@@ -27,6 +29,21 @@ class FormActionBuilder:
     BUTTON_KINDS: List[str] = ["submit", "button", "reset"]
     MAX_TEXT_LENGTH: int = 4096
     MAX_ITEMS: int = 100
+
+    def __init__(self, page_url: str, form: Dict[str, Any], index: int) -> None:
+        """
+        Prepare the conversion of one parsed form.
+
+        :param page_url: The URL of the page holding the form.
+        :param form: The parsed form dictionary.
+        :param index: The zero-based index of the form on the page.
+        """
+        self._page_url: str = page_url
+        self._form: Dict[str, Any] = form
+        self._index: int = index
+        self._props: Dict[str, Dict[str, Any]] = {}
+        self._required: List[str] = []
+        self._options: Dict[str, List[str]] = {}
 
     @staticmethod
     def fingerprint(form: Dict[str, Any]) -> str:
@@ -39,14 +56,14 @@ class FormActionBuilder:
         canonical: str = json.dumps(form, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(canonical.encode()).hexdigest()
 
-    @staticmethod
-    def build(page_url: str, form: Dict[str, Any], index: int) -> Dict[str, Any]:
+    def build(self) -> Dict[str, Any]:
         """
-        Convert a parsed native form into a disabled action description.
+        Convert this builder's parsed native form into a disabled action description.
 
-        :param page_url: The URL of the page holding the form.
-        :param form: The parsed form dictionary.
-        :param index: The zero-based index of the form on the page.
+        Call this once per instance. A second call reads the controls again into the same field schemas,
+        required names and choices: it raises ValueError for a form with any non-choice field, and otherwise
+        returns an equal action whose "properties" dictionary is the same object as the first action's.
+
         :return: The action dictionary. Its keys are the action's fields, and their values are:
             "name" (str): The readable, unique action name.
             "description" (str): What the action submits, for the agent.
@@ -60,53 +77,45 @@ class FormActionBuilder:
             "evidence" (Dict[str, str]): Where the action was found, with the keys "source" (the page URL)
                 and "kind" ("native-form").
             "enabled" (bool): Always False; the publisher enables the action in the lock document.
-        :raises ValueError: If the form uses unsupported features.
+        :raises ValueError: If the form uses unsupported features, or on a repeated call as described above.
         """
-        endpoint: str
-        method: str
-        endpoint, method = FormActionBuilder._submission(page_url, form.get("attributes"))
-        props: Dict[str, Dict[str, Any]] = {}
-        required: List[str] = []
-        FormActionBuilder._add_fields(form.get("controls"), props, required)
-        if not props:
+        submission: Dict[str, str] = self._submission()
+        self._add_fields()
+        if not self._props:
             raise ValueError("Form has no supported named input fields.")
         return {
-            "name": ActionNames.build_names(method, page_url + f"?form={index}"),
-            "description": (f"Submit native form {index + 1} from {page_url}. "
+            "name": ActionNames.build_names(submission.get("method"), self._page_url + f"?form={self._index}"),
+            "description": (f"Submit native form {self._index + 1} from {self._page_url}. "
                             "HTTP response is evidence of submission, not business acceptance."),
             "effect": "write",
             "inputSchema": {
                 "type": "object",
-                "properties": props,
-                "required": list(dict.fromkeys(required)),
+                "properties": self._props,
+                "required": list(dict.fromkeys(self._required)),
                 "additionalProperties": False,
             },
             "request": {
                 "kind": "form",
-                "url": endpoint,
-                "method": method,
-                "page": page_url,
-                "index": index,
-                "fingerprint": FormActionBuilder.fingerprint(form),
+                "url": submission.get("endpoint"),
+                "method": submission.get("method"),
+                "page": self._page_url,
+                "index": self._index,
+                "fingerprint": FormActionBuilder.fingerprint(self._form),
             },
             "evidence": {
-                "source": page_url,
+                "source": self._page_url,
                 "kind": "native-form",
             },
             "enabled": False,
         }
 
-    @staticmethod
-    def _add_fields(controls: List[Dict[str, Any]], props: Dict[str, Dict[str, Any]], required: List[str]) -> None:
+    def _add_fields(self) -> None:
         """
-        Convert the form controls into input properties.
+        Convert the form controls, in document order, into this builder's input properties.
 
-        :param controls: The parsed controls, in document order.
-        :param props: The field schemas, by field name. Changed in place.
-        :param required: The required field names. Changed in place.
         :raises ValueError: If a control cannot be offered to an agent.
         """
-        options: Dict[str, List[str]] = {}
+        controls: List[Dict[str, Any]] = self._form.get("controls")
         current_select: Optional[str] = None
         control: Dict[str, Any]
         # Each named control becomes one input property; each option adds a choice to its select.
@@ -119,7 +128,7 @@ class FormActionBuilder:
                 # Record an option only inside a select, and skip a disabled option.
                 if current_select and "disabled" not in control_attrs:
                     # An option without a value submits its text.
-                    choices: List[str] = options.setdefault(current_select, [])
+                    choices: List[str] = self._options.setdefault(current_select, [])
                     choices.append(control_attrs.get("value", control.get("text").strip()))
                 continue
             if tag != "select":
@@ -132,16 +141,16 @@ class FormActionBuilder:
             if tag == "button" or kind in FormActionBuilder.BUTTON_KINDS or "readonly" in control_attrs:
                 raise ValueError("Named buttons or readonly fields need runtime same-origin discovery.")
             # Only radio buttons and checkboxes may share a name.
-            if name in props and kind not in FormActionBuilder.CHOICE_KINDS:
+            if name in self._props and kind not in FormActionBuilder.CHOICE_KINDS:
                 raise ValueError("Repeated non-choice fields are unsupported.")
             if kind in FormActionBuilder.CHOICE_KINDS:
-                options.setdefault(name, []).append(control_attrs.get("value", "on"))
+                self._options.setdefault(name, []).append(control_attrs.get("value", "on"))
             elif tag == "select":
                 current_select = name
-            props[name] = FormActionBuilder._field_schema(tag, kind, name, control_attrs)
+            self._props[name] = FormActionBuilder._field_schema(tag, kind, name, control_attrs)
             if "required" in control_attrs:
-                required.append(name)
-        FormActionBuilder._add_choices(props, options)
+                self._required.append(name)
+        self._add_choices()
 
     @staticmethod
     def _has_attribute_prefix(attrs: Dict[str, str], prefixes: List[str]) -> bool:
@@ -160,30 +169,33 @@ class FormActionBuilder:
                 return True
         return False
 
-    @staticmethod
-    def _submission(page_url: str, attrs: Dict[str, str]) -> Tuple[str, str]:
+    def _submission(self) -> Dict[str, str]:
         """
         Check how the form submits.
 
-        :param page_url: The URL of the page holding the form.
-        :param attrs: The form attributes.
-        :return: The endpoint URL and the uppercase method.
+        :return: The submission dictionary. Its keys are the submission's parts, and their values are:
+            "endpoint" (str): The absolute URL the form submits to, on the page's origin.
+            "method" (str): The uppercase HTTP method, "GET" or "POST".
         :raises ValueError: If the form has no native action, uses inline JavaScript, submits to another
             origin, or is not a GET or URL-encoded POST.
         """
+        attrs: Dict[str, str] = self._form.get("attributes")
         action: str = attrs.get("action", "")
         # The form must submit natively, without an inline event handler.
         if not action or FormActionBuilder._has_attribute_prefix(attrs, ["on"]):
             raise ValueError("Form has no native action or uses inline JavaScript.")
-        endpoint: str = PublicUrl.check(urljoin(page_url, action))
-        if PublicUrl.origin(endpoint) != PublicUrl.origin(page_url):
+        endpoint: str = PublicUrl.check(urljoin(self._page_url, action))
+        if PublicUrl.origin(endpoint) != PublicUrl.origin(self._page_url):
             raise ValueError("Form submits to a different origin; explicit API description needed.")
         method: str = attrs.get("method", "get").upper()
         encoding: str = attrs.get("enctype", FormActionBuilder.URL_ENCODED).lower()
         # Only a GET or a URL-encoded POST can be submitted without JavaScript.
         if method not in ("GET", "POST") or encoding != FormActionBuilder.URL_ENCODED:
             raise ValueError("Build-time forms support native GET/POST URL-encoded submissions.")
-        return endpoint, method
+        return {
+            "endpoint": endpoint,
+            "method": method,
+        }
 
     @staticmethod
     def _check_control(attrs: Dict[str, str], name: Optional[str], kind: str) -> None:
@@ -269,20 +281,16 @@ class FormActionBuilder:
         if "maxlength" in attrs:
             schema["maxLength"] = int(attrs.get("maxlength"))
 
-    @staticmethod
-    def _add_choices(props: Dict[str, Dict[str, Any]], options: Dict[str, List[str]]) -> None:
+    def _add_choices(self) -> None:
         """
-        Restrict each choice field to the values the form offers.
-
-        :param props: The field schemas, by field name. Changed in place.
-        :param options: The offered values, by field name.
+        Restrict each choice field in this builder's input properties to the values the form offers.
         """
         name: str
         values: List[str]
         # Each field with offered values gets an enum, on its items for a multi-value field.
-        for name, values in options.items():
+        for name, values in self._options.items():
             if not values:
                 continue
-            schema: Dict[str, Any] = props.get(name)
+            schema: Dict[str, Any] = self._props.get(name)
             target: Dict[str, Any] = schema.get("items") if schema.get("type") == "array" else schema
             target["enum"] = list(dict.fromkeys(values))
