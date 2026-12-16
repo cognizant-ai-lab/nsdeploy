@@ -85,7 +85,8 @@ class ServedHostingProfile(HostingProfile):
 
         :return: The HTML of the script element, which loads the runtime and `site.js` from the site root.
         """
-        return """<script type="module">
+        return """\
+<script type="module">
     import { boot } from "/runtime/index.js";
     boot("#app").then(async (runtime) => {
       try {
@@ -98,7 +99,8 @@ class ServedHostingProfile(HostingProfile):
       const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
       console.error(e);
     });
-  </script>"""
+  </script>\
+"""
 
     @override
     def copies_runtime(self) -> bool:

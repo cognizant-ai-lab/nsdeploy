@@ -99,7 +99,8 @@ class StaticHostingProfile(HostingProfile):
 
         :return: The HTML of the script element, which loads the runtime and `site.js` relative to the page.
         """
-        return """<script type="module">
+        return """\
+<script type="module">
     import { boot } from "./runtime/index.js";
     const siteBase = new URL("./", window.location.href).href;
     boot("#app", {
@@ -116,7 +117,8 @@ class StaticHostingProfile(HostingProfile):
       const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
       console.error(e);
     });
-  </script>"""
+  </script>\
+"""
 
     @override
     def copies_runtime(self) -> bool:
