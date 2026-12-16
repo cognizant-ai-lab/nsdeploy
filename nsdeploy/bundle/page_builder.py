@@ -11,7 +11,8 @@ class PageBuilder:
     the page, so the bundle can be published under any path.
     """
 
-    BOOT: str = """<script type="module">
+    BOOT: str = """\
+<script type="module">
     import { boot } from "/runtime/index.js";
     boot("#app").then(async (runtime) => {
       try {
@@ -24,8 +25,10 @@ class PageBuilder:
       const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
       console.error(e);
     });
-  </script>"""
-    STATIC_BOOT: str = """<script type="module">
+  </script>\
+"""
+    STATIC_BOOT: str = """\
+<script type="module">
     import { boot } from "./runtime/index.js";
     const siteBase = new URL("./", window.location.href).href;
     boot("#app", {
@@ -42,9 +45,12 @@ class PageBuilder:
       const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
       console.error(e);
     });
-  </script>"""
-    META: str = ('<meta charset="utf-8" />\n'
-                 '  <meta name="viewport" content="width=device-width, initial-scale=1" />')
+  </script>\
+"""
+    META: str = """\
+<meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />\
+"""
 
     @staticmethod
     def build(theme: ThemeSpec, brand_display: str, static_bundle: bool = False) -> str:
@@ -74,6 +80,17 @@ class PageBuilder:
         """
         boot: str = PageBuilder.STATIC_BOOT if static_bundle else PageBuilder.BOOT
         theme_href: str = "./theme.css" if static_bundle else "/theme.css"
-        return (f"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  {PageBuilder.META}\n  <title>{title}</title>\n"
-                f"  <link rel=\"stylesheet\" href=\"{theme_href}\" />\n"
-                f"</head>\n<body>\n{body}\n  {boot}\n</body>\n</html>\n")
+        return f"""\
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  {PageBuilder.META}
+  <title>{title}</title>
+  <link rel="stylesheet" href="{theme_href}" />
+</head>
+<body>
+{body}
+  {boot}
+</body>
+</html>
+"""

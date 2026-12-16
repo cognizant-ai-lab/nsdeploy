@@ -157,9 +157,11 @@ class CommerceSite:  # pylint: disable=too-many-instance-attributes; site config
                 raise ValueError("The arbiter requires a private-runtime credential.")
             db: sqlite3.Connection
             with self.engine.db() as db:
-                db.execute("""CREATE TABLE IF NOT EXISTS private_chats (
+                db.execute("""\
+CREATE TABLE IF NOT EXISTS private_chats (
                     digest TEXT PRIMARY KEY, deal TEXT NOT NULL, owner TEXT NOT NULL,
-                    buyer TEXT NOT NULL, expires REAL NOT NULL)""")
+                    buyer TEXT NOT NULL, expires REAL NOT NULL)\
+""")
 
     @staticmethod
     def _fields(body: Any, expected: Set[str]) -> None:
