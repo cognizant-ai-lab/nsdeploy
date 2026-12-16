@@ -102,7 +102,8 @@ def build_private_steward_hocon(
             "note": "Open web reachability. Set NSDEPLOY_STEWARD_DENY_ORIGINS for local policy.",
         },
     }
-    result: str = """{
+    result: str = """\
+{
   "llm_config": {"model_name": "gpt-4o"},
   "max_execution_seconds": %d,
   "metadata": %s,
@@ -131,16 +132,18 @@ The site URL is checked against the local deny policy; MCP is a legacy fallback.
         DEFAULT_PRIVATE_STEWARD_MAX_EXECUTION_SECONDS,
         json.dumps(metadata, indent=2),
         json.dumps(
-            "You are the private steward for the operator of the public network. "
-            "You may fetch and run any public agent network by URL through public_agent_mcp_gateway. "
-            "For known sites, use the exact URL in this directory:\n"
-            + public_site_lines
-            + "\nNever invent example domains or hostnames. If the needed site is not in the directory, "
-            "ask the operator for its public URL before calling it. "
-            "After the operator confirms an action, call the relevant known public sites rather than "
-            "returning a generic plan. "
-            "Do not claim an action was completed unless the remote site returned a result. "
-            "Ask for confirmation before irreversible actions.",
+            f"""\
+You are the private steward for the operator of the public network. \
+You may fetch and run any public agent network by URL through public_agent_mcp_gateway. \
+For known sites, use the exact URL in this directory:
+{public_site_lines}
+Never invent example domains or hostnames. If the needed site is not in the directory, \
+ask the operator for its public URL before calling it. \
+After the operator confirms an action, call the relevant known public sites rather than \
+returning a generic plan. \
+Do not claim an action was completed unless the remote site returned a result. \
+Ask for confirmation before irreversible actions.\
+""",
         ),
         json.dumps(gateway_parameters, indent=8),
     )
@@ -251,10 +254,12 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
         if (action_pages or discovered_actions) and not action_caller_origins:
             print("   form actions: remote access disabled; use --action-caller-origin to allow a caller.")
         (out_dir / "action-bridge.html").write_text(
-            '<!doctype html><html><head><meta charset="utf-8"><title>Review site action</title>'
-            '<meta name="viewport" content="width=device-width,initial-scale=1"></head>'
-            '<body><p>Site action connection. You may sign in on this site in another tab, then return here.</p>'
-            '<script type="module" src="./runtime/action-bridge.js"></script></body></html>', encoding="utf-8")
+            """\
+<!doctype html><html><head><meta charset="utf-8"><title>Review site action</title>\
+<meta name="viewport" content="width=device-width,initial-scale=1"></head>\
+<body><p>Site action connection. You may sign in on this site in another tab, then return here.</p>\
+<script type="module" src="./runtime/action-bridge.js"></script></body></html>\
+""", encoding="utf-8")
     else:
         print("   browser actions: NONE configured. Chat/forms collect information only. "
               "Use --action-site for public external forms/APIs, --action-page for existing routes, "

@@ -73,14 +73,16 @@ class StaticHostingFiles:
         # Match each public data file by its escaped file name.
         for path in public_files:
             names.append(re.escape(Path(path).name))
-        return ("<IfModule mod_headers.c>\n"
-                '  <FilesMatch "^(' + "|".join(names) + ')$">\n'
-                '    Header always set Access-Control-Allow-Origin "*"\n'
-                "  </FilesMatch>\n"
-                "  <Files \"sandbox-worker.js\">\n"
-                f"    Header always set Content-Security-Policy \"{StaticHostingFiles.WORKER_CSP}\"\n"
-                "  </Files>\n"
-                "</IfModule>\n")
+        return f"""\
+<IfModule mod_headers.c>
+  <FilesMatch "^({"|".join(names)})$">
+    Header always set Access-Control-Allow-Origin "*"
+  </FilesMatch>
+  <Files "sandbox-worker.js">
+    Header always set Content-Security-Policy "{StaticHostingFiles.WORKER_CSP}"
+  </Files>
+</IfModule>
+"""
 
     @staticmethod
     def instructions(prefix: str, public_files: List[str]) -> str:
@@ -96,33 +98,41 @@ class StaticHostingFiles:
         # List each public data file that needs the CORS header.
         for path in public_files:
             file_list += f"- `{prefix}/{path}`\n"
-        return (
-            "# Static nsDeploy bundle\n\n"
-            f"Publish this directory at `{prefix or '/'}` on the application's origin. The site, browser runtime, "
-            "and browser-local links require no application server.\n\n"
-            "For cross-domain agent loading, configure only these public data files with "
-            "`Access-Control-Allow-Origin: *`:\n\n" + file_list + "\n"
-            "Action JavaScript and bridge pages do not need CORS: they load on their owning "
-            "origin and exchange validated messages with callers. Do not apply these CORS "
-            "headers to business endpoints. The included `_headers` file is used by "
-            "Netlify and compatible hosts; Apache can use the included `.htaccess` when "
-            "`mod_headers` and overrides are enabled. `_headers` paths are host-root-relative: "
-            "merge them into the host's root configuration when deploying under a subpath; "
-            "adjust the prefix if relocating the bundle. `.htaccess` stays beside the bundle.\n\n"
-            "For same-origin actions, this origin must also serve the real application and its backend. "
-            "Use explicit --action-page routes, --action-host-page when embedding the widget, "
-            "or registered JavaScript modules. Build-time --action-site discovery can instead call "
-            "existing public external forms/APIs that already allow CORS from this agent origin. "
-            "Review discovered-actions.json; OPTIONS checks do not verify execution. External "
-            "requests omit credentials. A themed agent page does not create business "
-            "capabilities. The host must allow approved callers to frame action-bridge.html "
-            "(CSP frame-ancestors / X-Frame-Options); a user-opened popup is the fallback. "
-            "Writes require the owning-site popup confirmation. Authenticated iframe reads "
-            "may be restricted by browser cookie policy; use top-level actions when needed.\n\n"
-            "Serve `runtime/sandbox-worker.js` with:\n\n"
-            f"    Content-Security-Policy: {StaticHostingFiles.WORKER_CSP}\n\n"
-            "Real BYOK calls go directly from the browser to the router selected in settings, "
-            "so that router must allow browser CORS. External MCP servers are also contacted "
-            "directly and must allow browser CORS. Python tools and the public MCP facade are "
-            "not included. Unresolved links are stored in this browser's local storage.\n"
-        )
+        return f"""\
+# Static nsDeploy bundle
+
+Publish this directory at `{prefix or '/'}` on the application's origin. The site, browser runtime, \
+and browser-local links require no application server.
+
+For cross-domain agent loading, configure only these public data files with \
+`Access-Control-Allow-Origin: *`:
+
+{file_list}
+Action JavaScript and bridge pages do not need CORS: they load on their owning \
+origin and exchange validated messages with callers. Do not apply these CORS \
+headers to business endpoints. The included `_headers` file is used by \
+Netlify and compatible hosts; Apache can use the included `.htaccess` when \
+`mod_headers` and overrides are enabled. `_headers` paths are host-root-relative: \
+merge them into the host's root configuration when deploying under a subpath; \
+adjust the prefix if relocating the bundle. `.htaccess` stays beside the bundle.
+
+For same-origin actions, this origin must also serve the real application and its backend. \
+Use explicit --action-page routes, --action-host-page when embedding the widget, \
+or registered JavaScript modules. Build-time --action-site discovery can instead call \
+existing public external forms/APIs that already allow CORS from this agent origin. \
+Review discovered-actions.json; OPTIONS checks do not verify execution. External \
+requests omit credentials. A themed agent page does not create business \
+capabilities. The host must allow approved callers to frame action-bridge.html \
+(CSP frame-ancestors / X-Frame-Options); a user-opened popup is the fallback. \
+Writes require the owning-site popup confirmation. Authenticated iframe reads \
+may be restricted by browser cookie policy; use top-level actions when needed.
+
+Serve `runtime/sandbox-worker.js` with:
+
+    Content-Security-Policy: {StaticHostingFiles.WORKER_CSP}
+
+Real BYOK calls go directly from the browser to the router selected in settings, \
+so that router must allow browser CORS. External MCP servers are also contacted \
+directly and must allow browser CORS. Python tools and the public MCP facade are \
+not included. Unresolved links are stored in this browser's local storage.
+"""

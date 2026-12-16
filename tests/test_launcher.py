@@ -396,8 +396,13 @@ class _ChatUpstreamHandler(BaseHTTPRequestHandler):
             self.send_response(401)
             self.send_header("Content-Type", "application/json")
         else:
-            payload = (b'data: {"model":"real-model","choices":[{"index":0,"delta":{"content":"ok"},'
-                       b'"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
+            payload = b"""\
+data: {"model":"real-model","choices":[{"index":0,"delta":{"content":"ok"},\
+"finish_reason":"stop"}]}
+
+data: [DONE]
+
+"""
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
         self.send_header("Content-Length", str(len(payload)))

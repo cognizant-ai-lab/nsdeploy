@@ -19,11 +19,14 @@ class SplittingBackendHandler(socketserver.StreamRequestHandler):
         while self.rfile.readline() not in (b"\r\n", b"\n", b""):
             pass
         self.wfile.write(
-            b"HTTP/1.1 200 OK\rSet-Cookie: reason=injected\r\n"
-            b"X-Folded: first\r\n second\r\n"
-            b"X-Ctl: bad\x00value\r\n"
-            b"X-Safe: kept\r\n"
-            b"Content-Length: 2\r\n"
-            b"\r\n"
-            b"ok"
+            b"""\
+HTTP/1.1 200 OK\rSet-Cookie: reason=injected\r
+X-Folded: first\r
+ second\r
+X-Ctl: bad\x00value\r
+X-Safe: kept\r
+Content-Length: 2\r
+\r
+ok\
+"""
         )
