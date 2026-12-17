@@ -97,7 +97,7 @@ Output format:
 - Provide a compact results list (up to ~5 best matches), each with: Title, guest(s), date, 1–2 line relevance note, episode link, and transcript link (or “not found”).
 - Then a “Best match” recommendation with justification and the key URLs.
 """ ${aaosa_instructions},
-            "tools": ["webpage_rag", "ddgs_search", "web_fetch", "https://api.you.com/mcp?profile=free"]
+            "tools": ["webpage_rag", "ddgs_search", "web_fetch", "https://api.you.com/mcp/free"]
         },
         {
             "name": "science_explainer",

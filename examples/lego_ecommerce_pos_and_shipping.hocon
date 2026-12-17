@@ -143,7 +143,7 @@ Guardrails
 - Always call out data dependencies, latency risks, and graceful degradation behaviors (fallback search, unknown inventory,
   promo qualification uncertainty).
 """ ${aaosa_instructions},
-            "tools": ["product_catalog_and_search_agent", "inventory_and_availability_agent", "cart_and_checkout_agent", "promotions_and_loyalty_agent", "https://api.you.com/mcp?profile=free"]
+            "tools": ["product_catalog_and_search_agent", "inventory_and_availability_agent", "cart_and_checkout_agent", "promotions_and_loyalty_agent", "https://api.you.com/mcp/free"]
         },
         {
             "name": "order_to_fulfillment_lead",

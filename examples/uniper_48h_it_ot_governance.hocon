@@ -240,7 +240,7 @@ Quality bar
 - Be decisive and time-aware. Prefer reusable guardrails over bespoke reviews. Make uncertainties explicit and bounded with conditions.
 - Avoid open-ended waiting; always provide the next best safe outcome within the SLA.
 """ ${aaosa_instructions},
-            "tools": ["ddgs_search", "web_fetch", "webpage_rag", "call_agent", "/industry/telco_network_orchestration", "https://api.you.com/mcp?profile=free"]
+            "tools": ["ddgs_search", "web_fetch", "webpage_rag", "call_agent", "/industry/telco_network_orchestration", "https://api.you.com/mcp/free"]
         },
         {
             "name": "policy_standards_compliance_officer",
