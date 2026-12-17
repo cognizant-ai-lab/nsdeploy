@@ -1,7 +1,9 @@
 from http.client import HTTPResponse
 from typing import Any
 from typing import Dict
+from typing import List
 from typing import Optional
+from typing import Tuple
 from typing import Union
 from urllib.error import HTTPError
 from urllib.request import OpenerDirector
@@ -62,7 +64,8 @@ class DiscoveryFetcher(Fetcher):
             data = response.read(DiscoveryFetcher.MAX_BYTES + 1)
             if len(data) > DiscoveryFetcher.MAX_BYTES:
                 raise ValueError("Discovery response exceeds 2 MB.")
-            response_headers: Dict[str, str] = dict(response.headers.items())
+            header_items: List[Tuple[str, str]] = response.headers.items()
+            response_headers: Dict[str, str] = dict(header_items)
             return {
                 "body": data.decode("utf-8"),
                 "headers": response_headers,

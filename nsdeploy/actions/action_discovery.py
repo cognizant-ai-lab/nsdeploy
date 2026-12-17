@@ -6,6 +6,7 @@ from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Sequence
+from typing import ValuesView
 from urllib.parse import SplitResult
 from urllib.parse import urljoin
 from urllib.parse import urlsplit
@@ -73,11 +74,13 @@ class ActionDiscovery:
             enabled actions.
         :raises OSError: If the lock file cannot be read or written.
         """
+        discovered: Dict[str, Any] = {}
         # Reuse an existing lock unless the publisher asked to rediscover.
         if self._lock.exists() and not refresh:
             self._lock.load()
         else:
-            self._lock.record(self.discover_without_action_lock())
+            discovered = self.discover_without_action_lock()
+            self._lock.record(discovered)
         doc: Dict[str, Any] = self._lock.review(include_all, allow)
         # A lock without a publishing site records its origin as None.
         site_origin: Optional[str] = self._cors_probe.get_site_origin() or None
@@ -129,12 +132,19 @@ class ActionDiscovery:
         :raises OSError: If the local file cannot be read.
         """
         raw: str = ""
-        if str(spec_path).startswith(("https://", "http://")):
-            raw = self._fetcher.fetch(spec_path).get("body")
+        source: str = str(spec_path)
+        is_url: bool = source.startswith(("https://", "http://"))
+        response: Dict[str, Any] = {}
+        spec_file: Path
+        if is_url:
+            response = self._fetcher.fetch(spec_path)
+            raw = response.get("body")
         else:
-            raw = Path(spec_path).read_text(encoding="utf-8")
+            spec_file = Path(spec_path)
+            raw = spec_file.read_text(encoding="utf-8")
         spec: Dict[str, Any] = json.loads(raw)
-        self._actions.extend(OpenApiActionBuilder.build_all(spec, str(spec_path), self._issues))
+        operations: List[Dict[str, Any]] = OpenApiActionBuilder.build_all(spec, source, self._issues)
+        self._actions.extend(operations)
 
     def _crawl(self, start_url: str) -> None:
         """
@@ -156,6 +166,7 @@ class ActionDiscovery:
             except (ValueError, OSError) as exc:
                 self._issues.append({"source": url, "reason": str(exc)})
 
+    # pylint: disable-next=too-many-locals  # one linear page read
     def _visit(self, url: str, queue: List[str]) -> None:
         """
         Read one page and add its actions, issues and documentation links.
@@ -165,19 +176,28 @@ class ActionDiscovery:
         :raises ValueError: If the page cannot be read, or is JSON that is not an OpenAPI 3 specification.
         :raises OSError: If the connection fails.
         """
-        raw: str = self._fetcher.fetch(url).get("body")
+        response: Dict[str, Any] = self._fetcher.fetch(url)
+        raw: str = response.get("body")
+        stripped: str = raw.lstrip()
+        operations: List[Dict[str, Any]] = []
         # A JSON answer is taken to be an OpenAPI specification.
-        if raw.lstrip().startswith("{"):
+        if stripped.startswith("{"):
             spec: Dict[str, Any] = json.loads(raw)
-            self._actions.extend(OpenApiActionBuilder.build_all(spec, url, self._issues))
+            operations = OpenApiActionBuilder.build_all(spec, url, self._issues)
+            self._actions.extend(operations)
             return
         page: Page = Page(raw)
+        forms: List[Dict[str, Any]] = page.get_forms()
         index: int
         form: Dict[str, Any]
+        builder: FormActionBuilder
+        built: Dict[str, Any]
         # Each form that cannot be converted adds an issue that says why.
-        for index, form in enumerate(page.get_forms()):
+        for index, form in enumerate(forms):
             try:
-                self._actions.append(FormActionBuilder(url, form, index).build())
+                builder = FormActionBuilder(url, form, index)
+                built = builder.build()
+                self._actions.append(built)
             except (ValueError, KeyError) as exc:
                 self._issues.append({
                     "source": url,
@@ -203,7 +223,8 @@ class ActionDiscovery:
         :param queue: The crawl queue that receives the link target.
         :raises ValueError: If the link target is not a public HTTP(S) URL.
         """
-        parts: SplitResult = urlsplit(urljoin(url, href))
+        joined: str = urljoin(url, href)
+        parts: SplitResult = urlsplit(joined)
         # Skip a link that is not HTTP(S) or that carries credentials.
         if parts.scheme not in ("http", "https") or parts.username or parts.password:
             return
@@ -211,9 +232,13 @@ class ActionDiscovery:
         target: str = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
         if "?" in href:
             return
-        if PublicUrl.origin(target) != PublicUrl.origin(self._lock.get_site()):
+        target_origin: str = PublicUrl.origin(target)
+        site: Optional[str] = self._lock.get_site()
+        site_origin: str = PublicUrl.origin(site)
+        if target_origin != site_origin:
             return
-        if not self.DOCUMENTATION_LINK_RE.search(urlsplit(target).path):
+        target_parts: SplitResult = urlsplit(target)
+        if not self.DOCUMENTATION_LINK_RE.search(target_parts.path):
             return
         if self.DESTRUCTIVE_LINK_RE.search(target):
             return
@@ -237,4 +262,6 @@ class ActionDiscovery:
         # A later action with the same name replaces the earlier one in place.
         for action in actions:
             by_name[action.get("name")] = action
-        return list(by_name.values())
+        merged: ValuesView[Dict[str, Any]] = by_name.values()
+        unique: List[Dict[str, Any]] = list(merged)
+        return unique

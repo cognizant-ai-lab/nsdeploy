@@ -38,13 +38,17 @@ class OpenApiActionBuilder:
         :return: The list of action dictionaries.
         :raises ValueError: If the specification is not OpenAPI 3.
         """
-        if not str(spec.get("openapi", "")).startswith("3."):
+        version: Any = spec.get("openapi", "")
+        version_text: str = str(version)
+        if not version_text.startswith("3."):
             raise ValueError("Supply an OpenAPI 3 JSON specification.")
         result: List[Dict[str, Any]] = []
+        paths: Dict[str, Any] = spec.get("paths", {})
         path: str
         item: Dict[str, Any]
+        action: Dict[str, Any]
         # Each path item holds one operation per HTTP method.
-        for path, item in spec.get("paths", {}).items():
+        for path, item in paths.items():
             method: str
             operation: Dict[str, Any]
             # Convert each operation on its own, so one bad operation excludes only itself.
@@ -53,7 +57,8 @@ class OpenApiActionBuilder:
                     continue
                 label: str = f"{method.upper()} {path}"
                 try:
-                    result.append(OpenApiActionBuilder._operation_action(spec, source, path, item, method, operation))
+                    action = OpenApiActionBuilder._operation_action(spec, source, path, item, method, operation)
+                    result.append(action)
                 except (ValueError, KeyError, TypeError, AttributeError) as exc:
                     # A malformed specification excludes the operation, not the whole build.
                     issues.append({
@@ -86,10 +91,14 @@ class OpenApiActionBuilder:
         if not isinstance(ref, str) or not ref.startswith("#/"):
             raise ValueError("Only local OpenAPI references are supported.")
         value: Any = spec
+        pointer: str = ref[2:]
+        segments: List[str] = pointer.split("/")
         part: str
+        unescaped: str
         # Follow the JSON pointer one segment at a time; "~1" is "/" and "~0" is "~".
-        for part in ref[2:].split("/"):
-            key: str = part.replace("~1", "/").replace("~0", "~")
+        for part in segments:
+            unescaped = part.replace("~1", "/")
+            key: str = unescaped.replace("~0", "~")
             # Each pointer segment must name a key of an object.
             if not isinstance(value, dict) or key not in value:
                 raise ValueError(f"Unresolvable OpenAPI reference: {ref}")
@@ -141,7 +150,8 @@ class OpenApiActionBuilder:
         :return: The action dictionary.
         :raises ValueError: If the operation is not supported.
         """
-        security: Any = operation.get("security", spec.get("security"))
+        default_security: Any = spec.get("security")
+        security: Any = operation.get("security", default_security)
         # Exclude an operation that needs credentials or has a sensitive or excluded path.
         if security or SensitiveNames.is_sensitive(path) or OpenApiActionBuilder.EXCLUDED_PATH_RE.search(path):
             raise ValueError("Authenticated or sensitive operation excluded.")
@@ -150,7 +160,8 @@ class OpenApiActionBuilder:
         required: List[str] = []
         bindings: List[Dict[str, str]] = []
         OpenApiActionBuilder._add_parameters(spec, item, operation, props, required, bindings)
-        body: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(operation.get("requestBody", {}), spec)
+        request_body: Dict[str, Any] = operation.get("requestBody", {})
+        body: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(request_body, spec)
         json_fields: List[str] = []
         if body:
             json_fields = OpenApiActionBuilder._add_body(spec, method, body, props, required, bindings)
@@ -199,13 +210,17 @@ class OpenApiActionBuilder:
         :raises ValueError: If the server URL is missing or templated, or the path is not a plain path.
         """
         # The operation's servers override the path item's, which override the specification's.
-        servers: List[Dict[str, Any]] = operation.get("servers", item.get("servers", spec.get("servers", [])))
+        spec_servers: List[Dict[str, Any]] = spec.get("servers", [])
+        item_servers: List[Dict[str, Any]] = item.get("servers", spec_servers)
+        servers: List[Dict[str, Any]] = operation.get("servers", item_servers)
         server_url: Any = servers[0].get("url") if servers else None
         # The endpoint needs a fixed server URL and a plain path, without a host or a query.
         if (not isinstance(server_url, str) or "{" in server_url or not path.startswith("/")
                 or path.startswith("//") or "?" in path):
             raise ValueError("API requires a fixed server URL and path.")
-        return PublicUrl.check(server_url.rstrip("/") + path)
+        base_url: str = server_url.rstrip("/")
+        full_url: str = base_url + path
+        return PublicUrl.check(full_url)
 
     @staticmethod
     # pylint: disable-next=too-many-arguments,too-many-positional-arguments
@@ -222,8 +237,11 @@ class OpenApiActionBuilder:
         :param bindings: Where each input goes in the request. Changed in place.
         :raises ValueError: If a parameter is a header, cookie or credential, or is encoded ambiguously.
         """
-        parameters: List[Dict[str, Any]] = item.get("parameters", []) + operation.get("parameters", [])
+        item_parameters: List[Dict[str, Any]] = item.get("parameters", [])
+        operation_parameters: List[Dict[str, Any]] = operation.get("parameters", [])
+        parameters: List[Dict[str, Any]] = item_parameters + operation_parameters
         parameter: Dict[str, Any]
+        parameter_schema: Dict[str, Any]
         # Each parameter becomes one input property bound to the path or the query.
         for parameter in parameters:
             resolved: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(parameter, spec)
@@ -238,7 +256,8 @@ class OpenApiActionBuilder:
             # Refuse a repeated name or an encoding the runtime does not reproduce.
             if name in props or style not in ("simple", "form") or resolved.get("allowReserved"):
                 raise ValueError("Ambiguous or unsupported parameter encoding.")
-            props[name] = OpenApiActionBuilder.scalar_schema(resolved.get("schema"), spec)
+            parameter_schema = resolved.get("schema")
+            props[name] = OpenApiActionBuilder.scalar_schema(parameter_schema, spec)
             bindings.append({"name": name, "in": location})
             # A path parameter is always required, because the URL cannot be built without it.
             if resolved.get("required") or location == "path":
@@ -266,7 +285,8 @@ class OpenApiActionBuilder:
         if method == "get" or set(content) != {"application/json"}:
             raise ValueError("Only JSON API request bodies are supported.")
         media: Dict[str, Any] = content.get("application/json")
-        schema: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(media.get("schema"), spec)
+        media_schema: Dict[str, Any] = media.get("schema")
+        schema: Dict[str, Any] = OpenApiActionBuilder.resolve_ref(media_schema, spec)
         properties: Dict[str, Any] = schema.get("properties")
         # The body must be an object with explicit properties and only the supported keys.
         if schema.get("type") != "object" or not properties or set(schema) - OpenApiActionBuilder.BODY_KEYS:
@@ -315,12 +335,15 @@ class OpenApiActionBuilder:
         :param bindings: Where each input goes in the request.
         :raises ValueError: If a template name has no path parameter, or a path parameter is not in the template.
         """
-        template_names: Set[str] = set(OpenApiActionBuilder.PATH_TEMPLATE_RE.findall(endpoint))
+        found: List[str] = OpenApiActionBuilder.PATH_TEMPLATE_RE.findall(endpoint)
+        template_names: Set[str] = set(found)
         path_names: Set[str] = set()
         binding: Dict[str, str]
+        bound_name: str
         # Collect the names of the inputs bound to the path.
         for binding in bindings:
             if binding.get("in") == "path":
-                path_names.add(binding.get("name"))
+                bound_name = binding.get("name")
+                path_names.add(bound_name)
         if template_names != path_names:
             raise ValueError("Path parameters do not match the endpoint template.")

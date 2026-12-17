@@ -43,8 +43,10 @@ class HeaderSanitizer:
         """
         if reason and not HeaderSanitizer.CTL_RE.search(reason):
             return reason
+        known: http.HTTPStatus
         try:
-            return http.HTTPStatus(status).phrase
+            known = http.HTTPStatus(status)
+            return known.phrase
         except ValueError:
             return ""
 
@@ -60,7 +62,8 @@ class HeaderSanitizer:
         if not HeaderSanitizer.HEADER_NAME_RE.fullmatch(name):
             return None
         # Unfold obsolete line folding (RFC 9112 section 5.2) into a single space.
-        unfolded: str = re.sub(r"\r?\n[ \t]+", " ", value).strip()
+        joined: str = re.sub(r"\r?\n[ \t]+", " ", value)
+        unfolded: str = joined.strip()
         if HeaderSanitizer.CTL_RE.search(unfolded):
             return None
         return name, unfolded

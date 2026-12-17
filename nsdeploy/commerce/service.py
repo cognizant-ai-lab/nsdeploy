@@ -21,8 +21,12 @@ from pathlib import Path
 from typing import Any
 from typing import Callable
 from typing import Dict
+from typing import List
 from typing import Optional
 from typing import Set
+from typing import Tuple
+from typing import Union
+from typing import ValuesView
 
 from nsdeploy.commerce.arbiter import Arbiter
 from nsdeploy.commerce.arbiter import CommerceError
@@ -59,8 +63,13 @@ def credential_path() -> Path:
 
     :return: The credential path, from NSDEPLOY_COMMERCE_KEY_FILE or the default location.
     """
-    return Path(os.environ.get("NSDEPLOY_COMMERCE_KEY_FILE", str(
-        Path(__file__).resolve().parents[2] / ".nsdeploy/cailville/.commerce/steward.key")))
+    module_path: Path = Path(__file__)
+    resolved: Path = module_path.resolve()
+    repo_root: Path = resolved.parents[2]
+    default_key: Path = repo_root / ".nsdeploy/cailville/.commerce/steward.key"
+    default_text: str = str(default_key)
+    key_file: str = os.environ.get("NSDEPLOY_COMMERCE_KEY_FILE", default_text)
+    return Path(key_file)
 
 
 def provision_key(path: str | Path) -> str:
@@ -74,9 +83,11 @@ def provision_key(path: str | Path) -> str:
     else:
         handle: Any
         with os.fdopen(fd, "w") as handle:
-            handle.write(secrets.token_urlsafe(48))
+            token: str = secrets.token_urlsafe(48)
+            handle.write(token)
     path.chmod(0o600)
-    value: str = path.read_text(encoding="utf-8").strip()
+    raw: str = path.read_text(encoding="utf-8")
+    value: str = raw.strip()
     if len(value) < 32:
         raise ValueError("Invalid private commerce credential file.")
     return value
@@ -108,12 +119,17 @@ def post_json(url: str, body: Any, headers: Optional[Dict[str, str]] = None) -> 
             """
             return None
 
-    request: urllib.request.Request = urllib.request.Request(url, json.dumps(body).encode(),
-                                                             {"Content-Type": "application/json",
-                                                              **(headers or {})})
+    encoded: str = json.dumps(body)
+    data: bytes = encoded.encode()
+    extra: Dict[str, str] = headers or {}
+    request_headers: Dict[str, str] = {"Content-Type": "application/json", **extra}
+    request: urllib.request.Request = urllib.request.Request(url, data, request_headers)
+    opener: urllib.request.OpenerDirector = urllib.request.build_opener(NoRedirect)
     response: HTTPResponse
-    with urllib.request.build_opener(NoRedirect).open(request, timeout=15) as response:
-        result: Any = json.loads(response.read(1048577))
+    payload: bytes = b""
+    with opener.open(request, timeout=15) as response:
+        payload = response.read(1048577)
+        result: Any = json.loads(payload)
         if not isinstance(result, dict):
             raise ValueError("Invalid commerce adapter response.")
         return result
@@ -145,10 +161,12 @@ class CommerceSite:  # pylint: disable=too-many-instance-attributes; site config
         self.site_base: str = origin(site_base)
         self.clock: Callable[[], float] = clock
         self.action_lock: threading.RLock = threading.RLock()
-        self.arbiter_url: str = origin(links.get(ARBITER) or config.get("arbiter_backend", site_base))
-        self.seller_url: str = origin(links.get(PROVIDER) or config.get("seller_backend", site_base))
-        self.backend: str = origin(config["seller_backend"] if self.role == "arbiter"
-                                   else config["arbiter_backend"])
+        arbiter_link: str = links.get(ARBITER) or config.get("arbiter_backend", site_base)
+        self.arbiter_url: str = origin(arbiter_link)
+        seller_link: str = links.get(PROVIDER) or config.get("seller_backend", site_base)
+        self.seller_url: str = origin(seller_link)
+        backend: str = config["seller_backend"] if self.role == "arbiter" else config["arbiter_backend"]
+        self.backend: str = origin(backend)
         self.inventory_available: bool = config.get("inventory_available", True)
         self.engine: Optional[Arbiter] = Arbiter(database, clock=clock) if self.role == "arbiter" else None
         self.steward_key: Optional[str] = steward_key
@@ -172,11 +190,15 @@ CREATE TABLE IF NOT EXISTS private_chats (
     def _digest(value: Any) -> str:
         if not isinstance(value, str) or not 32 <= len(value) <= 200:
             raise PermissionError("A private chat capability is required.")
-        return hashlib.sha256(value.encode()).hexdigest()
+        encoded: bytes = value.encode()
+        hashed: Any = hashlib.sha256(encoded)
+        digest: str = hashed.hexdigest()
+        return digest
 
     def _view(self, chat: Dict[str, Any]) -> Dict[str, Any]:
         state: Dict[str, Any] = self.engine.snapshot(chat["owner"])
-        state["offers"] = self.engine.offers(chat["buyer"])["offers"]
+        offers: Dict[str, Any] = self.engine.offers(chat["buyer"])
+        state["offers"] = offers["offers"]
         return {**state, "steward": STEWARD, "simulation": True}
 
     def _negotiate(self, chat: Dict[str, Any]) -> Dict[str, Any]:
@@ -188,7 +210,9 @@ CREATE TABLE IF NOT EXISTS private_chats (
         result: Dict[str, Any] = post_json(self.backend + API + "seller-bid",
                                            {"trip": public["trip"], "capability": capability})
         committed: Dict[str, Any] = self.engine.bid_receipt(chat["deal"], PROVIDER)
-        if result.get("commitment") != committed.get("commitment") or committed["status"] != "BID_COMMITTED":
+        offered: Optional[str] = result.get("commitment")
+        expected: Optional[str] = committed.get("commitment")
+        if offered != expected or committed["status"] != "BID_COMMITTED":
             raise CommerceError("The Inn did not commit a valid sealed bid. Retry negotiation.")
         self.engine.resolve(chat["buyer"])
         return self._view(chat)
@@ -204,9 +228,10 @@ CREATE TABLE IF NOT EXISTS private_chats (
         # Seller callbacks must remain outside this lock to avoid deadlock.
         db: sqlite3.Connection
         with self.action_lock:
+            cursor: sqlite3.Cursor
             with self.engine.db() as db:
-                row: Optional[sqlite3.Row] = db.execute("SELECT * FROM private_chats WHERE digest=?",
-                                                        (digest,)).fetchone()
+                cursor = db.execute("SELECT * FROM private_chats WHERE digest=?", (digest,))
+                row: Optional[sqlite3.Row] = cursor.fetchone()
             chat: Optional[Dict[str, Any]] = dict(row) if row else None
             if chat and chat["expires"] <= self.clock():
                 raise PermissionError("Private booking session expired. Start a new private chat.")
@@ -225,8 +250,12 @@ CREATE TABLE IF NOT EXISTS private_chats (
                 deal: Dict[str, Any] = self.engine.create(trip, budget, created_by=STEWARD + "_private_steward")
                 chat = {"digest": digest, "deal": deal["deal_id"], "owner": deal["owner_token"],
                         "buyer": deal["buyer_token"], "expires": self.clock() + 86400}
+                chat_values: ValuesView[Any]
+                row_values: Tuple[Any, ...]
                 with self.engine.db() as db:
-                    db.execute("INSERT OR REPLACE INTO private_chats VALUES(?,?,?,?,?)", tuple(chat.values()))
+                    chat_values = chat.values()
+                    row_values = tuple(chat_values)
+                    db.execute("INSERT OR REPLACE INTO private_chats VALUES(?,?,?,?,?)", row_values)
                     # pylint: disable-next=protected-access  # vendored arbiter has no public event API
                     self.engine._event(db, chat["deal"], "STEWARD_NEGOTIATION_REQUESTED", {"steward": STEWARD})
                 return self._negotiate(chat)
@@ -257,11 +286,11 @@ CREATE TABLE IF NOT EXISTS private_chats (
         if context["trip"] != trip or context["route"] != "arbiter" or context["round"] != 1:
             raise PermissionError("The seller capability does not authorize this stay or route.")
         receipt: Dict[str, Any] = self.engine.submit_bid(capability, PROVIDER)
-        self.engine.record_exchange(capability, PROVIDER, "SELLER_ADAPTER_REQUEST",
-                                    self.engine.public_request(capability, PROVIDER))
+        public: Dict[str, Any] = self.engine.public_request(capability, PROVIDER)
+        self.engine.record_exchange(capability, PROVIDER, "SELLER_ADAPTER_REQUEST", public)
         return receipt
 
-    # pylint: disable-next=too-many-return-statements,too-many-branches  # one response per outcome
+    # pylint: disable-next=too-many-return-statements,too-many-branches,too-many-locals  # one response per outcome
     def handle(self, handler: BaseHTTPRequestHandler) -> None:
         """
         Serve one commerce API request.
@@ -269,13 +298,17 @@ CREATE TABLE IF NOT EXISTS private_chats (
         :param handler: The HTTP request handler for the request.
         :return: None; the response is written to the handler.
         """
-        path: str = urllib.parse.urlsplit(handler.path).path
-        operation: str = path.removeprefix(API) if path.startswith(API) else ""
+        parts: urllib.parse.SplitResult = urllib.parse.urlsplit(handler.path)
+        path: str = parts.path
+        has_prefix: bool = path.startswith(API)
+        operation: str = path.removeprefix(API) if has_prefix else ""
         try:
             if handler.command == "GET" and operation == "info":
+                trip: Dict[str, Any] = default_trip()
+                catalog: Dict[str, Any] = public_catalog(PROVIDER, trip)
                 return self._json(handler, 200, {"role": self.role, "arbiter_url": self.arbiter_url,
                                                  "seller_url": self.seller_url,
-                                                 "catalog": public_catalog(PROVIDER, default_trip())})
+                                                 "catalog": catalog})
             allowed: Set[str] = {"negotiate", "status", "approve", "cancel", "seller-bid", "provider-bid"}
             if not operation or operation not in allowed:
                 return self._json(handler, 404,
@@ -290,14 +323,19 @@ CREATE TABLE IF NOT EXISTS private_chats (
                     handler.headers.get(KEY_HEADER, ""), self.steward_key)):
                 handler.close_connection = True
                 raise PermissionError("A trusted private runtime is required.")
-            if handler.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            content_type: str = handler.headers.get("Content-Type", "")
+            content_parts: List[str] = content_type.split(";")
+            media_type: str = content_parts[0]
+            if media_type != "application/json":
                 handler.close_connection = True
                 raise ValueError("Commerce requests must use application/json.")
-            length: int = int(handler.headers.get("Content-Length", "0"))
+            length_text: str = handler.headers.get("Content-Length", "0")
+            length: int = int(length_text)
             if not 1 <= length <= 8192 or handler.headers.get("Transfer-Encoding"):
                 handler.close_connection = True
                 raise ValueError("Invalid commerce request size.")
-            body: Any = json.loads(handler.rfile.read(length))
+            raw_body: bytes = handler.rfile.read(length)
+            body: Any = json.loads(raw_body)
             if provider_action:
                 result: Dict[str, Any] = self._provider_action(operation, body)
             else:
@@ -315,10 +353,13 @@ CREATE TABLE IF NOT EXISTS private_chats (
 
     @staticmethod
     def _json(handler: BaseHTTPRequestHandler, status: int, body: Dict[str, Any]) -> None:
-        payload: bytes = json.dumps(body).encode()
+        text: str = json.dumps(body)
+        payload: bytes = text.encode()
+        size: int = len(payload)
+        size_text: str = str(size)
         handler.send_response(status)
         handler.send_header("Content-Type", "application/json")
-        handler.send_header("Content-Length", str(len(payload)))
+        handler.send_header("Content-Length", size_text)
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("X-Content-Type-Options", "nosniff")
         handler.end_headers()
@@ -339,10 +380,13 @@ def from_plan(plan: DeploymentPlan, site_dir: Path, site_base: str) -> Optional[
         return None
     database: Path = site_dir.parent / ".commerce" / f"{plan.network_name}.sqlite"
     database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    links: Dict[str, str] = {**(plan.config.get("links") or {}), **plan.links}
+    configured_links: Dict[str, str] = plan.config.get("links") or {}
+    links: Dict[str, str] = {**configured_links, **plan.links}
     key: Optional[str] = None
     if config["role"] == "arbiter":
-        path: Path = Path(os.environ.get("NSDEPLOY_COMMERCE_KEY_FILE", database.parent / "steward.key"))
+        default_key: Path = database.parent / "steward.key"
+        key_file: Union[str, Path] = os.environ.get("NSDEPLOY_COMMERCE_KEY_FILE", default_key)
+        path: Path = Path(key_file)
         key = provision_key(path)
     service: CommerceSite = CommerceSite(config, site_base, links, database, steward_key=key)
     if service.engine:

@@ -12,10 +12,13 @@ import os
 from pathlib import Path
 from typing import Any
 from typing import Dict
+from typing import ItemsView
 from typing import List
 from typing import Optional
 from typing import Set
 from typing import TextIO
+from typing import Tuple
+from typing import ValuesView
 
 from nsdeploy.commerce.steward import add_to_private_network
 from nsdeploy.deployment_plan import DeploymentPlan
@@ -31,6 +34,7 @@ except ImportError:  # pragma: no cover - Windows has no fcntl.
 DEFAULT_PRIVATE_STEWARD_MAX_EXECUTION_SECONDS: int = 3600
 
 
+# pylint: disable-next=too-many-locals
 def build_private_steward_hocon(
     plan: DeploymentPlan,
     site_base: str,
@@ -42,16 +46,26 @@ def build_private_steward_hocon(
     turning the steward into a generated allow-list: public sites are web
     destinations, while the operator's environment owns the deny policy.
     """
-    description: str = plan.metadata().get("description") or plan.network_name
+    plan_meta: Dict[str, Any] = plan.metadata()
+    meta_description: Any = plan_meta.get("description")
+    description: str = meta_description or plan.network_name
+    known_sites: Dict[str, str] = known_public_sites or {}
+    known_items: ItemsView[str, str] = known_sites.items()
+    sorted_known: List[Tuple[str, str]] = sorted(known_items)
     public_sites: Dict[str, str] = {
         name: str(url).rstrip("/")
-        for name, url in sorted((known_public_sites or {}).items())
+        for name, url in sorted_known
         if name and str(url).strip()
     }
     if site_base:
         public_sites[plan.network_name] = f"{site_base.rstrip('/')}/{plan.network_name}"
-    public_sites.update({name: url.rstrip("/") for name, url in sorted(plan.links.items())})
+    link_items: ItemsView[str, str] = plan.links.items()
+    sorted_links: List[Tuple[str, str]] = sorted(link_items)
+    link_sites: Dict[str, str] = {name: url.rstrip("/") for name, url in sorted_links}
+    public_sites.update(link_sites)
     public_site_lines: str = "\n".join(f"- {name}: {url}" for name, url in public_sites.items())
+    site_values: ValuesView[str] = public_sites.values()
+    site_urls: List[str] = list(site_values)
     gateway_parameters: Dict[str, Any] = {
         "type": "object",
         "properties": {
@@ -62,7 +76,7 @@ def build_private_steward_hocon(
                     + public_site_lines
                     + "\nUse an exact URL from this directory; never invent a hostname."
                 ),
-                "examples": list(public_sites.values()),
+                "examples": site_urls,
             },
             "request": {"type": "string", "description": "The request to make on behalf of the site operator."},
         },
@@ -86,6 +100,22 @@ def build_private_steward_hocon(
             "note": "Open web reachability. Set NSDEPLOY_STEWARD_DENY_ORIGINS for local policy.",
         },
     }
+    metadata_json: str = json.dumps(metadata, indent=2)
+    instructions_json: str = json.dumps(
+        f"""\
+You are the private steward for the operator of the public network. \
+You may fetch and run any public agent network by URL through public_agent_mcp_gateway. \
+For known sites, use the exact URL in this directory:
+{public_site_lines}
+Never invent example domains or hostnames. If the needed site is not in the directory, \
+ask the operator for its public URL before calling it. \
+After the operator confirms an action, call the relevant known public sites rather than \
+returning a generic plan. \
+Do not claim an action was completed unless the remote site returned a result. \
+Ask for confirmation before irreversible actions.\
+""",
+    )
+    parameters_json: str = json.dumps(gateway_parameters, indent=8)
     result: str = """\
 {
   "llm_config": {"model_name": "gpt-4o"},
@@ -114,25 +144,21 @@ The site URL is checked against the local deny policy; MCP is a legacy fallback.
 }
 """ % (
         DEFAULT_PRIVATE_STEWARD_MAX_EXECUTION_SECONDS,
-        json.dumps(metadata, indent=2),
-        json.dumps(
-            f"""\
-You are the private steward for the operator of the public network. \
-You may fetch and run any public agent network by URL through public_agent_mcp_gateway. \
-For known sites, use the exact URL in this directory:
-{public_site_lines}
-Never invent example domains or hostnames. If the needed site is not in the directory, \
-ask the operator for its public URL before calling it. \
-After the operator confirms an action, call the relevant known public sites rather than \
-returning a generic plan. \
-Do not claim an action was completed unless the remote site returned a result. \
-Ask for confirmation before irreversible actions.\
-""",
-        ),
-        json.dumps(gateway_parameters, indent=8),
+        metadata_json,
+        instructions_json,
+        parameters_json,
     )
-    if (plan.config.get("private_commerce") or {}).get("steward") == "butterpink_family":
-        result = json.dumps(add_to_private_network(json.loads(result)), indent=2) + "\n"
+    commerce_value: Any = plan.config.get("private_commerce")
+    commerce: Dict[str, Any] = commerce_value or {}
+    steward_name: Any = commerce.get("steward")
+    parsed_result: Dict[str, Any] = {}
+    private_network: Dict[str, Any] = {}
+    network_json: str = ""
+    if steward_name == "butterpink_family":
+        parsed_result = json.loads(result)
+        private_network = add_to_private_network(parsed_result)
+        network_json = json.dumps(private_network, indent=2)
+        result = network_json + "\n"
     return result
 
 
@@ -151,9 +177,12 @@ def write_private_steward_manifest(
     manifest_path: Path = manifest_dir / "manifest.hocon"
     active: Optional[Set[str]] = set(active_networks) if active_networks is not None else None
     handle: TextIO
+    fd: int = -1
+    joined_lines: str = ""
     with manifest_path.open("a+", encoding="utf-8") as handle:
         if fcntl:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            fd = handle.fileno()
+            fcntl.flock(fd, fcntl.LOCK_EX)
         try:
             steward_files: List[Path] = sorted(
                 path.resolve()
@@ -168,13 +197,16 @@ def write_private_steward_manifest(
                 for path in steward_files
             )
             lines.append("}")
-            content: str = "\n".join(lines) + "\n"
+            joined_lines = "\n".join(lines)
+            content: str = joined_lines + "\n"
             handle.seek(0)
             handle.truncate()
             handle.write(content)
             handle.flush()
-            os.fsync(handle.fileno())
+            fd = handle.fileno()
+            os.fsync(fd)
         finally:
             if fcntl:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                fd = handle.fileno()
+                fcntl.flock(fd, fcntl.LOCK_UN)
     return manifest_path

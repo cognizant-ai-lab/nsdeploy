@@ -38,7 +38,8 @@ class LocalDependencySource(DependencySource):
 
         :param checkout: The local checkout directory.
         """
-        self._checkout: Path = Path(checkout).resolve()
+        checkout_path: Path = Path(checkout)
+        self._checkout: Path = checkout_path.resolve()
         self._paths: Optional[List[str]] = None
 
     @override
@@ -77,7 +78,9 @@ class LocalDependencySource(DependencySource):
             # Detached HEAD holds the commit id itself, and an unreadable or absent
             # HEAD reads as empty, which is the same answer as a plain directory.
             return pointer
-        reference: str = pointer.partition("ref:")[2].strip()
+        parts: Tuple[str, str, str] = pointer.partition("ref:")
+        after_ref: str = parts[2]
+        reference: str = after_ref.strip()
         if not reference:
             return ""
         # A ref with no file of its own is a packed one, which resolving properly
@@ -93,8 +96,10 @@ class LocalDependencySource(DependencySource):
         """
         if not self._inside(target):
             return ""
+        text: str = ""
         try:
-            return target.read_text(encoding="utf-8").strip()
+            text = target.read_text(encoding="utf-8")
+            return text.strip()
         except OSError:
             return ""
 
@@ -141,10 +146,13 @@ class LocalDependencySource(DependencySource):
                     kept.append(dir_name)
             # Assigned in place, which is how os.walk is told not to descend.
             dir_names[:] = kept
-            relative: Path = Path(directory).relative_to(self._checkout)
+            directory_path: Path = Path(directory)
+            relative: Path = directory_path.relative_to(self._checkout)
             # Record each file by its path relative to the checkout.
             for file_name in file_names:
-                found.append((relative / file_name).as_posix())
+                file_path: Path = relative / file_name
+                posix_path: str = file_path.as_posix()
+                found.append(posix_path)
         self._paths = found
         return self._paths
 
@@ -176,7 +184,9 @@ class LocalDependencySource(DependencySource):
         :param target: The path to test.
         :return: True when the path is inside the checkout.
         """
+        resolved: Optional[Path] = None
         try:
-            return target.resolve().is_relative_to(self._checkout)
+            resolved = target.resolve()
+            return resolved.is_relative_to(self._checkout)
         except OSError:
             return False

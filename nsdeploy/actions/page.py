@@ -84,7 +84,8 @@ class Page(HTMLParser):
         # A control belongs to the open form; a control outside any form is ignored.
         elif self._form is not None and tag in self.CONTROL_TAGS:
             control: Dict[str, Any] = {"tag": tag, "attributes": attributes}
-            self._form.get("controls").append(control)
+            controls: List[Dict[str, Any]] = self._form.get("controls")
+            controls.append(control)
             if tag == "option":
                 control["text"] = ""
                 self._option = control
@@ -97,7 +98,8 @@ class Page(HTMLParser):
         :param data: The text data.
         """
         if self._option is not None:
-            self._option["text"] = self._option.get("text") + data
+            text: str = self._option.get("text")
+            self._option["text"] = text + data
 
     @override
     def handle_endtag(self, tag: str) -> None:

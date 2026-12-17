@@ -134,8 +134,12 @@ class GithubDependencySource(DependencySource):
         # entry; a source's content is the files.
         for entry in tree.get("tree", []):
             if isinstance(entry, dict) and entry.get("type") == "blob":
-                found.append(str(entry.get("path")))
-        self._revision = str(tree.get("sha") or "")
+                raw_path: Any = entry.get("path")
+                path_text: str = str(raw_path)
+                found.append(path_text)
+        sha: Any = tree.get("sha")
+        sha_or_empty: Any = sha or ""
+        self._revision = str(sha_or_empty)
         self._paths = found
 
     @staticmethod
@@ -154,8 +158,10 @@ class GithubDependencySource(DependencySource):
         :raises OSError: If the body is not UTF-8 JSON or not a JSON object.
         """
         parsed: Any = None
+        text: str = ""
         try:
-            parsed = json.loads(body.decode("utf-8"))
+            text = body.decode("utf-8")
+            parsed = json.loads(text)
         except ValueError as exception:
             # UnicodeDecodeError and json.JSONDecodeError are both ValueError.
             raise OSError(f"the file list from {url} is not JSON: {exception}") from exception

@@ -1,4 +1,5 @@
 """Cailville community integration and one-command demo workflow."""
+# pylint: disable=too-many-lines
 from __future__ import annotations
 
 import argparse
@@ -68,8 +69,10 @@ def load_community(path: Path) -> Dict[str, Any]:
     :return: The parsed community document.
     :raises ValueError: If the file is unreadable or lacks a "sites" list.
     """
+    community_text: str = ""
     try:
-        data: Any = json.loads(path.read_text(encoding="utf-8"))
+        community_text = path.read_text(encoding="utf-8")
+        data: Any = json.loads(community_text)
     except (OSError, ValueError) as exc:
         raise ValueError(f"cannot read Cailville community file {path}: {exc}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("sites"), list):
@@ -106,21 +109,28 @@ def public_site_directory(community: Dict[str, Any], *, base_domain: Optional[st
 
 def cailville_ports(cailville_dir: Path, project_dir: Optional[Path] = None) -> List[int]:
     """Return active ports plus ports from prior generated Cailville bundles."""
-    community: Dict[str, Any] = load_community(CailvilleMap.active_path(cailville_dir))
+    active_path: Path = CailvilleMap.active_path(cailville_dir)
+    community: Dict[str, Any] = load_community(active_path)
     ports: List[int] = [int(site["port"]) for site in community["sites"]]
     if project_dir is not None:
         bundle_root: Path = project_dir / ".nsdeploy" / "cailville"
         manifest_path: Path
+        manifest_text: str = ""
+        agent_mcp: Dict[str, Any] = {}
         for manifest_path in bundle_root.glob("*/agent-manifest.json"):
             try:
-                manifest: Any = json.loads(manifest_path.read_text(encoding="utf-8"))
-                endpoint: str = (manifest.get("agent_mcp") or {}).get("endpoint", "")
+                manifest_text = manifest_path.read_text(encoding="utf-8")
+                manifest: Any = json.loads(manifest_text)
+                agent_mcp = manifest.get("agent_mcp") or {}
+                endpoint: str = agent_mcp.get("endpoint", "")
                 parsed: ParseResult = urlparse(endpoint)
                 if parsed.hostname in {"127.0.0.1", "localhost"} and parsed.port:
                     ports.append(parsed.port)
             except (OSError, ValueError, TypeError):
                 continue
-    return list(dict.fromkeys(ports))
+    unique_ports: Dict[int, None] = dict.fromkeys(ports)
+    ordered_ports: List[int] = list(unique_ports)
+    return ordered_ports
 
 
 def latest_download_hocon(downloads: Optional[Path] = None) -> Path:
@@ -131,11 +141,14 @@ def latest_download_hocon(downloads: Optional[Path] = None) -> Path:
     :return: Resolved path of the newest .hocon file.
     :raises ValueError: If the directory holds no .hocon files.
     """
-    root: Path = (downloads or (Path.home() / "Downloads")).expanduser()
+    chosen_downloads: Path = downloads or (Path.home() / "Downloads")
+    root: Path = chosen_downloads.expanduser()
     candidates: List[Path] = [path for path in root.glob("*.hocon") if path.is_file()]
     if not candidates:
         raise ValueError(f"no .hocon files found in {root}")
-    return max(candidates, key=lambda path: (path.stat().st_mtime_ns, path.name)).resolve()
+    newest: Path = max(candidates, key=lambda path: (path.stat().st_mtime_ns, path.name))
+    resolved: Path = newest.resolve()
+    return resolved
 
 
 def allocate_port(community: Dict[str, Any], preferred: Optional[int] = None) -> int:
@@ -160,31 +173,43 @@ def allocate_port(community: Dict[str, Any], preferred: Optional[int] = None) ->
 
 
 def _clean(value: Any, limit: int) -> str:
-    text: str = re.sub(r"\s+", " ", str(value or "")).strip()
+    value_text: str = str(value or "")
+    collapsed: str = re.sub(r"\s+", " ", value_text)
+    text: str = collapsed.strip()
     if len(text) <= limit:
         return text
-    shortened: str = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    head: str = text[:limit]
+    pieces: List[str] = head.rsplit(" ", 1)
+    first_piece: str = pieces[0]
+    shortened: str = first_piece.rstrip(" ,;:-")
     return shortened or text[:limit]
 
 
 def _brandize(value: str) -> str:
-    return re.sub(r"[_-]+", " ", value).strip().title()
+    spaced: str = re.sub(r"[_-]+", " ", value)
+    stripped: str = spaced.strip()
+    titled: str = stripped.title()
+    return titled
 
 
 def _identity(config: Dict[str, Any], network: str) -> Dict[str, Any]:
+    config_tools: List[Any] = config.get("tools", []) or []
     agents: List[Dict[str, Any]] = [
-        item for item in (config.get("tools", []) or [])
+        item for item in config_tools
         if isinstance(item, dict) and "instructions" in item
         and "class" not in item and "toolbox" not in item
     ]
     front: Dict[str, Any] = agents[0] if agents else {}
     meta: Dict[str, Any] = config.get("metadata", {}) or {}
-    description: Any = ((front.get("function") or {}).get("description")
+    function_block: Dict[str, Any] = front.get("function") or {}
+    description: Any = (function_block.get("description")
                         or meta.get("description") or front.get("instructions") or network)
+    sample_queries: List[Any] = meta.get("sample_queries") or []
+    first_queries: List[Any] = sample_queries[:4]
     return {
         "network": network,
         "description": _clean(description, 900),
-        "sample_queries": [_clean(item, 240) for item in (meta.get("sample_queries") or [])[:4]],
+        "sample_queries": [_clean(item, 240) for item in first_queries],
         "agents": [
             {
                 "name": item.get("name", ""),
@@ -200,10 +225,12 @@ def _tokens(value: str) -> set[str]:
         "about", "agent", "and", "assistant", "cailville", "for", "from", "into",
         "local", "network", "of", "or", "site", "the", "their", "this", "to", "with",
     }
-    return {word for word in re.findall(r"[a-z0-9]+", value.lower()) if len(word) > 2 and word not in stop}
+    lowered: str = value.lower()
+    found: List[str] = re.findall(r"[a-z0-9]+", lowered)
+    return {word for word in found if len(word) > 2 and word not in stop}
 
 
-# pylint: disable-next=too-many-branches  # flat keyword rule table
+# pylint: disable-next=too-many-branches,too-many-locals,too-many-statements  # flat keyword rule table
 def heuristic_profile(identity: Dict[str, Any], peers: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     """
     Infer a site profile and its connections from keywords, without a model.
@@ -212,11 +239,10 @@ def heuristic_profile(identity: Dict[str, Any], peers: Iterable[Dict[str, Any]])
     :param peers: Existing community sites.
     :return: Profile with name, description, kind, type, icon, connect_to and connect_from.
     """
-    text: str = " ".join([
-        identity["network"], identity["description"],
-        " ".join(item.get("name", "") + " " + item.get("role", "") for item in identity["agents"]),
-        " ".join(identity["sample_queries"]),
-    ]).lower()
+    agent_text: str = " ".join(item.get("name", "") + " " + item.get("role", "") for item in identity["agents"])
+    queries_text: str = " ".join(identity["sample_queries"])
+    joined: str = " ".join([identity["network"], identity["description"], agent_text, queries_text])
+    text: str = joined.lower()
     words: Set[str] = _tokens(text)
 
     site_type: str
@@ -242,9 +268,13 @@ def heuristic_profile(identity: Dict[str, Any], peers: Iterable[Dict[str, Any]])
     scored: List[tuple[int, str, Dict[str, Any]]] = []
     peer: Dict[str, Any]
     for peer in peers:
-        peer_text: str = " ".join((peer.get("id", ""), peer.get("name", ""),
-                                   peer.get("description", ""), peer.get("kind", ""))).lower()
-        score: int = len(words & _tokens(peer_text)) * 4
+        peer_fields: Tuple[Any, ...] = (peer.get("id", ""), peer.get("name", ""),
+                                        peer.get("description", ""), peer.get("kind", ""))
+        peer_joined: str = " ".join(peer_fields)
+        peer_text: str = peer_joined.lower()
+        peer_tokens: Set[str] = _tokens(peer_text)
+        shared: Set[str] = words & peer_tokens
+        score: int = len(shared) * 4
         peer_id: str = peer["id"]
         if peer_id == "main_street_exchange" and site_type in {"business", "broker"}:
             score += 10
@@ -264,15 +294,17 @@ def heuristic_profile(identity: Dict[str, Any], peers: Iterable[Dict[str, Any]])
             score += 7
         scored.append((score, peer_id, peer))
     scored.sort(key=lambda item: (-item[0], item[1]))
-    useful: List[str] = [peer_id for score, peer_id, _ in scored if score > 0][:4]
+    positive: List[str] = [peer_id for score, peer_id, _ in scored if score > 0]
+    useful: List[str] = positive[:4]
     if len(useful) < 2:
         useful.extend(peer_id for _, peer_id, _ in scored if peer_id not in useful)
         useful = useful[:3]
     peer_by_id: Dict[str, Dict[str, Any]] = {peer["id"]: peer for _, _, peer in scored}
-    inbound: List[str] = [
+    hubs: List[str] = [
         peer_id for peer_id in useful
         if peer_by_id[peer_id].get("type") in {"broker", "civic"}
-    ][:3]
+    ]
+    inbound: List[str] = hubs[:3]
     return {
         "name": _brandize(identity["network"]),
         "description": _clean(identity["description"], 160),
@@ -285,10 +317,12 @@ def heuristic_profile(identity: Dict[str, Any], peers: Iterable[Dict[str, Any]])
 
 
 def _extract_json(text: str) -> Dict[str, Any]:
-    cleaned: str = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip(), flags=re.I)
+    stripped_text: str = text.strip()
+    cleaned: str = re.sub(r"^```(?:json)?\s*|\s*```$", "", stripped_text, flags=re.I)
     start: int
     end: int
-    start, end = cleaned.find("{"), cleaned.rfind("}")
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
     if 0 <= start < end:
         cleaned = cleaned[start:end + 1]
     value: Any = json.loads(cleaned)
@@ -297,6 +331,7 @@ def _extract_json(text: str) -> Dict[str, Any]:
     return value
 
 
+# pylint: disable-next=too-many-locals  # one typed local per request step
 def _model_profile(identity: Dict[str, Any], peers: List[Dict[str, Any]], *,
                    model: str, api_key: str, upstream: str) -> Dict[str, Any]:
     peer_facts: List[Dict[str, Any]] = [
@@ -312,25 +347,34 @@ Only use supplied IDs. Return: name, description (<=160 chars), kind (<=24 chars
 (citizen|broker|business|civic), icon, connect_to, connect_from. Icon must be one of: \
 {", ".join(sorted(ICONS))}.\
 """
+    user_content: str = json.dumps({"new_site": identity, "existing_sites": peer_facts})
     payload: Dict[str, Any] = {
         "model": model,
         "stream": False,
         "messages": [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps({"new_site": identity, "existing_sites": peer_facts})},
+            {"role": "user", "content": user_content},
         ],
     }
     if not re.match(r"^gpt-5(?:[.-]|$)", model, flags=re.I):
         payload["temperature"] = 0.2
+    payload_json: str = json.dumps(payload)
+    payload_bytes: bytes = payload_json.encode("utf-8")
     request: urllib.request.Request = urllib.request.Request(
         f"{upstream.rstrip('/')}/chat/completions",
-        data=json.dumps(payload).encode("utf-8"), method="POST",
+        data=payload_bytes, method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
     )
     response: http.client.HTTPResponse
+    response_bytes: bytes = b""
+    response_text: str = ""
     with urllib.request.urlopen(request, timeout=180) as response:
-        body: Dict[str, Any] = json.loads(response.read().decode("utf-8"))
-    return _extract_json(body["choices"][0]["message"]["content"])
+        response_bytes = response.read()
+        response_text = response_bytes.decode("utf-8")
+        body: Dict[str, Any] = json.loads(response_text)
+    content: str = body["choices"][0]["message"]["content"]
+    profile: Dict[str, Any] = _extract_json(content)
+    return profile
 
 
 # pylint: disable-next=too-many-arguments,too-many-locals  # keyword-only model settings
@@ -374,14 +418,24 @@ def infer_profile(identity: Dict[str, Any], peers: List[Dict[str, Any]], *, mode
         connect_to = fallback["connect_to"]
     if not model_succeeded or "connect_from" not in proposed:
         connect_from = fallback["connect_from"]
+    proposed_name: Any = proposed.get("name") or fallback["name"]
+    name: str = _clean(proposed_name, 60)
+    proposed_description: Any = proposed.get("description") or fallback["description"]
+    description: str = _clean(proposed_description, 160)
+    proposed_kind: Any = proposed.get("kind") or fallback["kind"]
+    kind: str = _clean(proposed_kind, 24)
+    unique_to: Dict[str, None] = dict.fromkeys(connect_to)
+    ordered_to: List[str] = list(unique_to)
+    unique_from: Dict[str, None] = dict.fromkeys(connect_from)
+    ordered_from: List[str] = list(unique_from)
     return {
-        "name": _clean(proposed.get("name") or fallback["name"], 60),
-        "description": _clean(proposed.get("description") or fallback["description"], 160),
-        "kind": _clean(proposed.get("kind") or fallback["kind"], 24),
+        "name": name,
+        "description": description,
+        "kind": kind,
         "type": site_type,
         "icon": icon,
-        "connect_to": list(dict.fromkeys(connect_to))[:5],
-        "connect_from": list(dict.fromkeys(connect_from))[:3],
+        "connect_to": ordered_to[:5],
+        "connect_from": ordered_from[:3],
     }
 
 
@@ -410,16 +464,16 @@ def choose_position(sites: List[Dict[str, Any]]) -> Dict[str, Any]:
     y: int
     x, y = max(candidates, key=lambda point: (clearance(point), -point[1], -point[0]))
     addition_index: int = sum(1 for site in sites if not site.get("base", False))
+    highest_my_px: int = max((pos.get("my_px", 0) for pos in occupied), default=0)
     return {
         "x": x,
         "y": y,
         "mx": 25 if addition_index % 2 == 0 else 73,
-        "my_px": max(1390 + addition_index * 110,
-                     max((pos.get("my_px", 0) for pos in occupied), default=0) + 110),
+        "my_px": max(1390 + addition_index * 110, highest_my_px + 110),
     }
 
 
-# pylint: disable-next=too-many-arguments  # keyword-only URL settings
+# pylint: disable-next=too-many-arguments,too-many-locals  # keyword-only URL settings
 def augment_config(config: Dict[str, Any], network: str,
                    community: Dict[str, Any], *, base_domain: Optional[str] = None,
                    public_scheme: str = "http",
@@ -439,16 +493,19 @@ def augment_config(config: Dict[str, Any], network: str,
     sites: Dict[str, Dict[str, Any]] = {site["id"]: site for site in community.get("sites", [])}
     targets: List[str] = [target for source, target in community.get("relationships", [])
                           if source == network and target in sites]
+    result_tools: List[Any] = result.get("tools", []) or []
     agents: List[Dict[str, Any]] = [
-        item for item in (result.get("tools", []) or [])
+        item for item in result_tools
         if isinstance(item, dict) and "instructions" in item
         and "class" not in item and "toolbox" not in item
     ]
     if not agents or not targets:
         return result
     front: Dict[str, Any] = agents[0]
-    tools: List[str] = list(front.get("tools", []) or [])
-    links: Dict[str, str] = dict(result.get("links", {}) or {})
+    front_tools: List[str] = front.get("tools", []) or []
+    tools: List[str] = list(front_tools)
+    result_links: Dict[str, str] = result.get("links", {}) or {}
+    links: Dict[str, str] = dict(result_links)
     target: str
     for target in targets:
         if target not in tools:
@@ -487,9 +544,11 @@ def plan_addition(config: Dict[str, Any], hocon_path: Path, *, port: Optional[in
     :return: The draft community update.
     :raises ValueError: If the community file is invalid or the port is unavailable.
     """
-    cailville_dir = (cailville_dir or DEFAULT_CAILVILLE_DIR).resolve()
+    chosen_dir: Path = cailville_dir or DEFAULT_CAILVILLE_DIR
+    cailville_dir = chosen_dir.resolve()
     source_path: Path = cailville_dir / "community.base.json" if base_map else CailvilleMap.active_path(cailville_dir)
-    community: Dict[str, Any] = copy.deepcopy(load_community(source_path))
+    loaded: Dict[str, Any] = load_community(source_path)
+    community: Dict[str, Any] = copy.deepcopy(loaded)
     network: str = hocon_path.stem
     existing: Optional[Dict[str, Any]] = next((site for site in community["sites"] if site["id"] == network), None)
     peers: List[Dict[str, Any]] = [site for site in community["sites"] if site["id"] != network]
@@ -501,7 +560,14 @@ def plan_addition(config: Dict[str, Any], hocon_path: Path, *, port: Optional[in
     else:
         port_community: Dict[str, Any] = {**community, "sites": peers}
         selected_port = allocate_port(port_community, port)
-    position: Optional[Dict[str, Any]] = copy.deepcopy(existing.get("position")) if existing else choose_position(peers)
+    position: Optional[Dict[str, Any]] = None
+    if existing:
+        position = existing.get("position")
+        position = copy.deepcopy(position)
+    else:
+        position = choose_position(peers)
+    hocon_resolved: Path = hocon_path.resolve()
+    site_dir_resolved: Path = site_dir.resolve()
     site: Dict[str, Any] = {
         "id": network,
         "name": profile["name"],
@@ -510,13 +576,15 @@ def plan_addition(config: Dict[str, Any], hocon_path: Path, *, port: Optional[in
         "type": profile["type"],
         "icon": profile["icon"],
         "port": selected_port,
-        "hocon": str(hocon_path.resolve()),
-        "site_dir": str(site_dir.resolve()),
+        "hocon": str(hocon_resolved),
+        "site_dir": str(site_dir_resolved),
         "base": bool(existing and existing.get("base")),
         "position": position,
     }
     if studio:
-        site["studio"] = str(Path(studio).resolve())
+        studio_path: Path = Path(studio)
+        studio_resolved: Path = studio_path.resolve()
+        site["studio"] = str(studio_resolved)
     elif repo != DEFAULT_REPO or ref != DEFAULT_REF:
         site.update({"repo": repo, "ref": ref})
 
@@ -528,9 +596,10 @@ def plan_addition(config: Dict[str, Any], hocon_path: Path, *, port: Optional[in
     edges.update((network, target) for target in profile["connect_to"])
     edges.update((source, network) for source in profile["connect_from"])
     order: Dict[str, int] = {item["id"]: index for index, item in enumerate(community["sites"])}
-    community["relationships"] = [
-        list(edge) for edge in sorted(edges, key=lambda edge: (order.get(edge[0], 999), order.get(edge[1], 999)))
-    ]
+    sorted_edges: List[Tuple[str, str]] = sorted(
+        edges, key=lambda edge: (order.get(edge[0], 999), order.get(edge[1], 999))
+    )
+    community["relationships"] = [list(edge) for edge in sorted_edges]
     augmented: Dict[str, Any] = augment_config(config, network, community)
     return CommunityDraft(community, augmented, site, profile["connect_to"],
                           profile["connect_from"], cailville_dir)
@@ -551,6 +620,7 @@ def _map_payload(community: Dict[str, Any], *, base_domain: Optional[str] = None
     return {"version": 1, "sites": sites, "relationships": community.get("relationships", [])}
 
 
+# pylint: disable-next=too-many-locals  # one typed local per render step
 def render_map_html(html_path: Path, community: Dict[str, Any], *,
                     base_domain: Optional[str] = None, public_scheme: str = "http",
                     public_port: Optional[int] = None) -> None:
@@ -567,11 +637,10 @@ def render_map_html(html_path: Path, community: Dict[str, Any], *,
     text: str = html_path.read_text(encoding="utf-8")
     if DATA_START not in text or DATA_END not in text:
         raise ValueError(f"Cailville data markers are missing from {html_path}")
-    raw: str = json.dumps(
-        _map_payload(community, base_domain=base_domain, public_scheme=public_scheme,
-                     public_port=public_port),
-        indent=2, ensure_ascii=False,
-    ).replace("<", "\\u003c")
+    payload: Dict[str, Any] = _map_payload(community, base_domain=base_domain, public_scheme=public_scheme,
+                                           public_port=public_port)
+    payload_json: str = json.dumps(payload, indent=2, ensure_ascii=False)
+    raw: str = payload_json.replace("<", "\\u003c")
     replacement: str = f"""\
 {DATA_START}
   <script id="cailville-community-data" type="application/json">
@@ -579,7 +648,9 @@ def render_map_html(html_path: Path, community: Dict[str, Any], *,
   </script>
   {DATA_END}\
 """
-    pattern: re.Pattern[str] = re.compile(re.escape(DATA_START) + ".*?" + re.escape(DATA_END), re.S)
+    escaped_start: str = re.escape(DATA_START)
+    escaped_end: str = re.escape(DATA_END)
+    pattern: re.Pattern[str] = re.compile(escaped_start + ".*?" + escaped_end, re.S)
     updated: str
     count: int
     updated, count = pattern.subn(replacement, text, count=1)
@@ -598,12 +669,15 @@ def commit_addition(draft: CommunityDraft) -> None:
     """
     output: Path = draft.cailville_dir / "community.json"
     temp: Path = output.with_name(f".{output.name}.tmp")
-    temp.write_text(json.dumps(draft.community, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    community_json: str = json.dumps(draft.community, indent=2, ensure_ascii=False)
+    temp.write_text(community_json + "\n", encoding="utf-8")
     temp.replace(output)
     render_map_html(draft.cailville_dir / "cailville.html", draft.community)
     print(f"✅ Added {draft.site['name']} to Cailville on port {draft.site['port']}")
-    print("   calls → " + ", ".join(draft.connect_to))
-    print("   called by ← " + (", ".join(draft.connect_from) or "none"))
+    calls_text: str = ", ".join(draft.connect_to)
+    print("   calls → " + calls_text)
+    callers_text: str = ", ".join(draft.connect_from) or "none"
+    print("   called by ← " + callers_text)
 
 
 def reset_map(cailville_dir: Path = DEFAULT_CAILVILLE_DIR) -> None:
@@ -615,14 +689,20 @@ def reset_map(cailville_dir: Path = DEFAULT_CAILVILLE_DIR) -> None:
     cailville_dir = cailville_dir.resolve()
     community: Dict[str, Any] = load_community(cailville_dir / "community.base.json")
     output: Path = cailville_dir / "community.json"
-    output.write_text(json.dumps(community, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    community_json: str = json.dumps(community, indent=2, ensure_ascii=False)
+    output.write_text(community_json + "\n", encoding="utf-8")
     render_map_html(cailville_dir / "cailville.html", community)
     print(f"✅ Restored the base Cailville map ({len(community['sites'])} sites)")
 
 
 def _member_path(cailville_dir: Path, value: str) -> Path:
-    path: Path = Path(value).expanduser()
-    return path.resolve() if path.is_absolute() else (cailville_dir / path).resolve()
+    raw_path: Path = Path(value)
+    path: Path = raw_path.expanduser()
+    target: Path = path
+    if not path.is_absolute():
+        target = cailville_dir / path
+    resolved: Path = target.resolve()
+    return resolved
 
 
 # pylint: disable-next=too-many-locals
@@ -640,7 +720,8 @@ def prepare_runtime_sources(cailville_dir: Path, project_dir: Path, *,
     :param public_port: Optional public port for subdomain URLs.
     :return: Map of site ID to its written config path.
     """
-    community: Dict[str, Any] = load_community(CailvilleMap.active_path(cailville_dir))
+    active_path: Path = CailvilleMap.active_path(cailville_dir)
+    community: Dict[str, Any] = load_community(active_path)
     sites: Dict[str, Dict[str, Any]] = {site["id"]: site for site in community["sites"]}
     added: Set[str] = {site_id for site_id, site in sites.items() if not site.get("base", False)}
     derived: Set[str] = set(added)
@@ -656,13 +737,16 @@ def prepare_runtime_sources(cailville_dir: Path, project_dir: Path, *,
         if site.get("studio"):
             workspace = DependencyWorkspaceFactory.local(site["studio"])
         else:
-            workspace = DependencyWorkspaceFactory.github(site.get("repo", DEFAULT_REPO), site.get("ref", DEFAULT_REF))
+            repo_name: str = site.get("repo", DEFAULT_REPO)
+            ref_name: str = site.get("ref", DEFAULT_REF)
+            workspace = DependencyWorkspaceFactory.github(repo_name, ref_name)
         config: Dict[str, Any]
         config, _ = resolve_hocon(hocon, workspace)
         config = augment_config(config, site_id, community, base_domain=base_domain,
                                 public_scheme=public_scheme, public_port=public_port)
         destination: Path = output_dir / f"{site_id}.hocon"
-        destination.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        config_json: str = json.dumps(config, indent=2, ensure_ascii=False)
+        destination.write_text(config_json + "\n", encoding="utf-8")
         result[site_id] = destination
     return result
 
@@ -681,16 +765,16 @@ def write_steward_sites_file(cailville_dir: Path, project_dir: Path, *,
     :param public_port: Optional public port for subdomain URLs.
     :return: Path of the written file.
     """
-    community: Dict[str, Any] = load_community(CailvilleMap.active_path(cailville_dir))
+    active_path: Path = CailvilleMap.active_path(cailville_dir)
+    community: Dict[str, Any] = load_community(active_path)
     destination: Path = project_dir / ".nsdeploy" / "cailville" / "community-public-sites.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(
-        json.dumps(public_site_directory(
-            community, base_domain=base_domain, public_scheme=public_scheme,
-            public_port=public_port,
-        ), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
+    directory: Dict[str, str] = public_site_directory(
+        community, base_domain=base_domain, public_scheme=public_scheme,
+        public_port=public_port,
     )
+    directory_json: str = json.dumps(directory, indent=2, ensure_ascii=False)
+    destination.write_text(directory_json + "\n", encoding="utf-8")
     return destination
 
 
@@ -703,18 +787,21 @@ def write_active_private_manifest(cailville_dir: Path, project_dir: Path) -> Pat
     :return: Path of the written manifest.
     :raises ValueError: If the community map is malformed.
     """
-    community: Dict[str, Any] = load_community(CailvilleMap.active_path(cailville_dir))
+    active_path: Path = CailvilleMap.active_path(cailville_dir)
+    community: Dict[str, Any] = load_community(active_path)
     active: List[str] = [site["id"] for site in community["sites"]]
     return write_private_steward_manifest(
         project_dir / ".nsdeploy" / "cailville", active_networks=active
     )
 
 
+# pylint: disable-next=too-many-locals  # one typed local per step
 def write_runtime_link_files(cailville_dir: Path, project_dir: Path, *,
                              base_domain: str, public_scheme: str = "http",
                              public_port: Optional[int] = None) -> Dict[str, Path]:
     """Write subdomain-aware sidecars without changing checked-in port sidecars."""
-    community: Dict[str, Any] = load_community(CailvilleMap.active_path(cailville_dir))
+    active_path: Path = CailvilleMap.active_path(cailville_dir)
+    community: Dict[str, Any] = load_community(active_path)
     sites: Dict[str, Dict[str, Any]] = {site["id"]: site for site in community["sites"]}
     targets: Dict[str, List[str]] = {site_id: [] for site_id in sites}
     source: str
@@ -755,7 +842,8 @@ def emit_launch_rows(cailville_dir: Path, project_dir: Path, *,
     :param public_port: Optional public port for subdomain URLs.
     :raises ValueError: If network names map to duplicate subdomains.
     """
-    community: Dict[str, Any] = load_community(CailvilleMap.active_path(cailville_dir))
+    active_path: Path = CailvilleMap.active_path(cailville_dir)
+    community: Dict[str, Any] = load_community(active_path)
     runtime_sources: Dict[str, Path] = prepare_runtime_sources(
         cailville_dir, project_dir, base_domain=base_domain,
         public_scheme=public_scheme, public_port=public_port,
@@ -773,7 +861,8 @@ def emit_launch_rows(cailville_dir: Path, project_dir: Path, *,
     )
     if base_domain:
         slugs: List[str] = [SubdomainNames.network_slug(site["id"]) for site in community["sites"]]
-        if len(slugs) != len(set(slugs)):
+        unique_slugs: Set[str] = set(slugs)
+        if len(slugs) != len(unique_slugs):
             raise ValueError("Cailville network names produce duplicate subdomains")
     # Regenerate for both modes so returning to the default port launcher restores
     # port URLs after a prior subdomain run.
@@ -790,11 +879,13 @@ def emit_launch_rows(cailville_dir: Path, project_dir: Path, *,
         links: Optional[Path] = runtime_links.get(site_id)
         origin: str = site_origin(site, base_domain=base_domain, public_scheme=public_scheme,
                                   public_port=public_port)
-        print("\t".join((site_id, str(site["port"]), str(hocon), str(site_dir),
-                         str(studio), str(links) if links else "-", origin)))
+        row_fields: Tuple[str, ...] = (site_id, str(site["port"]), str(hocon), str(site_dir),
+                                       str(studio), str(links) if links else "-", origin)
+        row: str = "\t".join(row_fields)
+        print(row)
 
 
-# pylint: disable-next=too-many-branches,too-many-statements  # flat CLI option handling
+# pylint: disable-next=too-many-branches,too-many-statements,too-many-locals  # flat CLI option handling
 def run_cailville_command(argv: Optional[List[str]] = None) -> int:
     """
     Generate a site, add it to Cailville and optionally launch the whole demo.
@@ -827,14 +918,22 @@ def run_cailville_command(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub studio repo (default {DEFAULT_REPO})")
     parser.add_argument("--ref", default=DEFAULT_REF, help=f"Git ref (default {DEFAULT_REF})")
     parser.add_argument("--site-dir", default=None, help="editable source directory for the new public site")
-    parser.add_argument("--cailville-dir", default=str(DEFAULT_CAILVILLE_DIR), help=argparse.SUPPRESS)
+    default_cailville_dir: str = str(DEFAULT_CAILVILLE_DIR)
+    parser.add_argument("--cailville-dir", default=default_cailville_dir, help=argparse.SUPPRESS)
     args: argparse.Namespace = parser.parse_args(argv)
-    cailville_dir: Path = Path(args.cailville_dir).resolve()
+    cailville_arg: Path = Path(args.cailville_dir)
+    cailville_dir: Path = cailville_arg.resolve()
     if args.reset_map:
         reset_map(cailville_dir)
         return 0
     try:
-        hocon: Path = Path(args.hocon).expanduser().resolve() if args.hocon else latest_download_hocon()
+        hocon: Path
+        if args.hocon:
+            hocon = Path(args.hocon)
+            hocon = hocon.expanduser()
+            hocon = hocon.resolve()
+        else:
+            hocon = latest_download_hocon()
         if not hocon.is_file():
             raise ValueError(f"HOCON not found: {hocon}")
         current_path: Path = (cailville_dir / "community.base.json" if args.base_map
@@ -845,13 +944,17 @@ def run_cailville_command(argv: Optional[List[str]] = None) -> int:
         port: int
         port = args.port if args.port is not None else (int(existing["port"]) if existing else allocate_port(community))
     except ValueError as exc:
-        parser.error(str(exc))
+        message: str = str(exc)
+        parser.error(message)
 
     if not args.hocon:
         print(f"▶ Using newest Downloads HOCON: {hocon}")
     project_dir: Path = cailville_dir.parent
-    site_dir: Path
-    site_dir = Path(args.site_dir).expanduser().resolve() if args.site_dir else hocon.parent / "sites" / hocon.stem
+    site_dir: Path = hocon.parent / "sites" / hocon.stem
+    if args.site_dir:
+        site_dir = Path(args.site_dir)
+        site_dir = site_dir.expanduser()
+        site_dir = site_dir.resolve()
     out_dir: Path = project_dir / ".nsdeploy" / "cailville" / hocon.stem
     command: List[str] = [
         sys.executable, "-m", "nsdeploy", str(hocon),
@@ -883,8 +986,10 @@ def run_cailville_command(argv: Optional[List[str]] = None) -> int:
     if args.no_launch:
         print(f"\nPrepared Cailville. Launch later with {cailville_dir / 'launch_all.sh'}")
         return 0
-    return subprocess.call([str(cailville_dir / "launch_all.sh")], cwd=project_dir,
-                           env=os.environ.copy())
+    launch_script: str = str(cailville_dir / "launch_all.sh")
+    child_env: Dict[str, str] = os.environ.copy()
+    exit_code: int = subprocess.call([launch_script], cwd=project_dir, env=child_env)
+    return exit_code
 
 
 def _internal_main(argv: Optional[List[str]] = None) -> int:
@@ -905,20 +1010,32 @@ def _internal_main(argv: Optional[List[str]] = None) -> int:
     manifest.add_argument("--project-dir", required=True)
     args: argparse.Namespace = parser.parse_args(argv)
     if args.command == "launch-rows":
+        cailville_arg: Path = Path(args.cailville_dir)
+        cailville_dir: Path = cailville_arg.resolve()
+        project_arg: Path = Path(args.project_dir)
+        project_root: Path = project_arg.resolve()
         emit_launch_rows(
-            Path(args.cailville_dir).resolve(), Path(args.project_dir).resolve(),
+            cailville_dir, project_root,
             base_domain=args.base_domain, public_scheme=args.public_scheme,
             public_port=args.public_port,
         )
     elif args.command == "ports":
-        project_dir: Optional[Path] = Path(args.project_dir).resolve() if args.project_dir else None
+        project_dir: Optional[Path] = None
+        if args.project_dir:
+            project_dir = Path(args.project_dir)
+            project_dir = project_dir.resolve()
+        cailville_arg = Path(args.cailville_dir)
+        cailville_dir = cailville_arg.resolve()
+        active_ports: List[int] = cailville_ports(cailville_dir, project_dir)
         port: int
-        for port in cailville_ports(Path(args.cailville_dir).resolve(), project_dir):
+        for port in active_ports:
             print(port)
     elif args.command == "active-manifest":
-        write_active_private_manifest(
-            Path(args.cailville_dir).resolve(), Path(args.project_dir).resolve()
-        )
+        cailville_arg = Path(args.cailville_dir)
+        cailville_dir = cailville_arg.resolve()
+        project_arg = Path(args.project_dir)
+        project_root = project_arg.resolve()
+        write_active_private_manifest(cailville_dir, project_root)
     return 0
 
 

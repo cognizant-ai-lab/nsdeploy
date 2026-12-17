@@ -15,7 +15,10 @@ class Branding:
         :param network_name: The name, with `_` or `-` between words.
         :return: The display name, for example "Golden Travel" for "golden_travel".
         """
-        return network_name.replace("_", " ").replace("-", " ").title()
+        underscores_spaced: str = network_name.replace("_", " ")
+        spaced: str = underscores_spaced.replace("-", " ")
+        display_name: str = spaced.title()
+        return display_name
 
     @staticmethod
     def display(plan: DeploymentPlan, theme: ThemeSpec) -> str:
