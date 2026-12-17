@@ -351,7 +351,7 @@ Tool use guidance
   queries with dates and constraints.
 - web_fetch: Open promising result pages to confirm details (prices, times, policies). Prefer primary sources when possible.
 - webpage_rag: Extract structured details from fetched pages (fare rules, cancellation policy, fees) and cite exact passages.
-- https://api.you.com/mcp?profile=free (if available): Use as an additional web search channel when ddgs results are thin, to
+- https://api.you.com/mcp/free (if available): Use as an additional web search channel when ddgs results are thin, to
   cross-validate options, or to find official pages.
 
 Output requirements to callers
@@ -365,7 +365,7 @@ Quality bar
 - Prefer fewer, higher-confidence options with confirmed details over long lists.
 - Ensure options actually match stated constraints (dates, occupancy, budget bands).
 """ ${aaosa_instructions},
-            "tools": ["flight_search_agent", "accommodation_search_agent", "budgeting_and_tradeoffs_agent", "ddgs_search", "web_fetch", "webpage_rag", "https://api.you.com/mcp?profile=free"]
+            "tools": ["flight_search_agent", "accommodation_search_agent", "budgeting_and_tradeoffs_agent", "ddgs_search", "web_fetch", "webpage_rag", "https://api.you.com/mcp/free"]
         },
         {
             "name": "flight_search_agent",
