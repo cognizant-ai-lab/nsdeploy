@@ -5,7 +5,7 @@
 // (--ns-primary, --ns-bg, --ns-font, etc.) set on the host page; this module
 // imposes layout, not brand.
 
-import { ChatMessageType } from "./kernel.js";
+import { ChatMessageType } from "./agent-network.js";
 import {
   canUseByokCookie,
   deleteByokProfile,
@@ -944,7 +944,7 @@ export function mountApp(root, { engine, trace, manifest }) {
   const byokRouter = engine.byokRouter || "";
   const staticMode = manifest?.deployment?.mode === "static";
   // Without a visitor-chosen model, each agent sends its declared model, then the
-  // network's, or else the mock placeholder. Check the same model the runner sends.
+  // network's, or else the mock placeholder. Check the same model the engine sends.
   let everyAgentHasModel = true;
   // The front man and "agent" tools call a model; coded and toolbox tools do not.
   for (const spec of net?.config?.tools || []) {
@@ -1010,7 +1010,6 @@ export function mountApp(root, { engine, trace, manifest }) {
       key,
       model,
       router: portableByokRouter(router),
-      runner: false,
     };
   };
   const saveCurrentProfile = () => {

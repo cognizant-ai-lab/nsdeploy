@@ -8,7 +8,7 @@ class TestRuntimeUrlParams(unittest.TestCase):
     Guards the browser runtime against taking inference settings from the page URL.
 
     A link must not choose the key, the router that receives it, or the model billed to it. Apply keeps them for the
-    tab in session storage instead, and only the key is removed from the page URL. These checks read the runtime
+    tab in session storage instead. A page opened with a key in its URL refuses to start. These checks read the runtime
     source as text, because the repo has no JavaScript test harness for the boot code.
     """
 
@@ -84,9 +84,11 @@ class TestRuntimeUrlParams(unittest.TestCase):
 
     def test_page_url_keeps_router_and_model(self) -> None:
         """
-        Check that boot and Apply remove only the key from the page URL, so a host page keeps its own parameters.
+        Check that boot refuses a key in the page URL rather than editing the URL, and that Apply removes only the
+        key, so a host page keeps its own parameters.
         """
         with self.subTest(file_name="index.js"):
-            self.assertEqual(self.find_calls("index.js", r"\.delete\([^)]*\)"), ['.delete("key")'])
+            self.assertEqual(self.find_calls("index.js", r"\.delete\([^)]*\)"), [])
+            self.assertNotEqual(self.find_calls("index.js", r"API keys are not allowed in the page URL"), [])
         with self.subTest(file_name="ui.js"):
             self.assertEqual(self.find_calls("ui.js", r"\.delete\(\s*['\"`][^'\"`]*['\"`]\s*\)"), ['.delete("key")'])

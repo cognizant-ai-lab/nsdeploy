@@ -31,8 +31,7 @@ class BundleOptions:  # pylint: disable=too-many-instance-attributes; one attrib
                  action_caller_origins: Optional[List[str]] = None,
                  action_host_page: bool = False,
                  discovered_actions: Optional[Dict[str, Any]] = None,
-                 mock_llm: bool = False,
-                 ts_package: bool = True) -> None:
+                 mock_llm: bool = False) -> None:
         """
         Set the build options.
 
@@ -51,7 +50,6 @@ class BundleOptions:  # pylint: disable=too-many-instance-attributes; one attrib
         :param action_host_page: Whether the agent widget is embedded beside the native forms of a host page.
         :param discovered_actions: The catalog of discovered actions, if any.
         :param mock_llm: Whether the site defaults to the mock LLM router.
-        :param ts_package: Whether a static bundle loads the runtime on the neuro-san TS package.
         """
         self._mock_router: str = mock_router
         self._byok_router: str = byok_router
@@ -68,7 +66,6 @@ class BundleOptions:  # pylint: disable=too-many-instance-attributes; one attrib
         self._action_host_page: bool = action_host_page
         self._discovered_actions: Optional[Dict[str, Any]] = discovered_actions
         self._mock_llm: bool = mock_llm
-        self._ts_package: bool = ts_package
 
     def get_mock_router(self) -> str:
         """
@@ -189,11 +186,3 @@ class BundleOptions:  # pylint: disable=too-many-instance-attributes; one attrib
         :return: Whether the site defaults to the mock LLM router.
         """
         return self._mock_llm
-
-    def get_ts_package(self) -> bool:
-        """
-        Return the option `ts_package`.
-
-        :return: Whether a static bundle loads the runtime on the neuro-san TS package.
-        """
-        return self._ts_package

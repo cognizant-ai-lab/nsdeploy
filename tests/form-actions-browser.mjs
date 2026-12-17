@@ -221,7 +221,7 @@ try {
   const booted = await page.evaluate(async () => {
     document.querySelector("#host-search").action = "/search";
     const { boot } = await import("/runtime/index.js");
-    window.embedded = await boot("#app", { originUrl: location.origin + "/embedded", sandboxWorkerUrl: "/runtime/sandbox-worker.js" });
+    window.embedded = await boot("#app", { originUrl: location.origin + "/embedded" });
     return { count: embedded.engine.actions.entries.size, excluded: document.querySelector("#app").hasAttribute("data-nsdeploy-ui") };
   });
   assert.equal(booted.count, 1); assert.equal(booted.excluded, true);

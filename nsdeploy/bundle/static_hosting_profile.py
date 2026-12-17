@@ -105,7 +105,6 @@ class StaticHostingProfile(HostingProfile):
     const siteBase = new URL("./", window.location.href).href;
     boot("#app", {
       originUrl: siteBase,
-      sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
     }).then(async (runtime) => {
       try {
         const site = await import("./site.js");

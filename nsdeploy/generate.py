@@ -213,7 +213,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
                   action_pages: Optional[List[str]] = None, action_modules: Optional[List[str]] = None,
                   action_caller_origins: Optional[List[str]] = None, action_host_page: bool = False,
                   discovered_actions: Optional[Dict[str, Any]] = None,
-                  mock_llm: bool = False, ts_package: bool = True) -> Dict[str, Any]:
+                  mock_llm: bool = False) -> Dict[str, Any]:
     """Build the disposable static output from network data and editable site source."""
     theme = theme or ThemeSpec()
     options: BundleOptions = BundleOptions(
@@ -221,7 +221,7 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
         site_source_dir=site_source_dir, private_steward_sites=private_steward_sites, runtime_dir=runtime_dir,
         actions_file=actions_file, action_pages=action_pages, action_modules=action_modules,
         action_caller_origins=action_caller_origins, action_host_page=action_host_page,
-        discovered_actions=discovered_actions, mock_llm=mock_llm, ts_package=ts_package)
+        discovered_actions=discovered_actions, mock_llm=mock_llm)
     # The only test of static_bundle: every difference between the two kinds of site is a profile call.
     profile: HostingProfile = StaticHostingProfile() if static_bundle else ServedHostingProfile()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -343,11 +343,6 @@ def generate_site(plan: DeploymentPlan, out_dir: Path, mock_router: str, byok_ro
     if profile.copies_runtime():
         source_runtime: Path = (runtime_dir or DEFAULT_RUNTIME_DIR).resolve()
         shutil.copytree(source_runtime, out_dir / "runtime", dirs_exist_ok=True)
-        if ts_package:
-            # A static host has no launcher to redirect /runtime/index.js, so the
-            # bundle's copy of it loads the runtime on the neuro-san TS package instead.
-            (out_dir / "runtime" / "index.js").write_text(
-                'export * from "./ts-package/index.js";\n', encoding="utf-8")
     hosting_path: str
     hosting_text: str
     # Write each file that configures the web host.

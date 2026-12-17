@@ -4,9 +4,6 @@ import { ActionRegistry, actionBindings, validateData } from "../nsdeploy/runtim
 import { Engine } from "../nsdeploy/runtime/engine.js";
 import { parseAgentResponse } from "../nsdeploy/runtime/cruse.js";
 import { sameOriginAsset } from "../nsdeploy/runtime/action-transport.js";
-import { AgentNetwork } from "../nsdeploy/runtime/kernel.js";
-import { runAgent } from "../nsdeploy/runtime/runner.js";
-import { TraceBus } from "../nsdeploy/runtime/trace.js";
 import { randomUuid, sha256Hex } from "../nsdeploy/runtime/web-crypto.js";
 
 const scope = { base: "https://local.test", network: "local" };
@@ -48,37 +45,21 @@ test("proposals preserve bindings but reject forged references, executable field
 test("confirmation, duplicate clicks, partial failure and receipts are enforced by the engine", async () => {
   let calls = 0;
   const engine = new Engine({ originUrl: scope.base });
+  // The receipts go into the front man's history for the next turn.
+  engine.top = { network: { findFrontMan: () => "root" } };
+  engine.chatContext = { chat_histories: [{ origin: [{ tool: "root" }], messages: [] }] };
   const ref = engine.actions.register(scope, definition(async a => { calls++; return a; }));
   engine.rememberActionPresentation({ turnId: "turn", presentation: { components: [{ id: "a", kind: "action", action: ref, arguments: { count: 2 } }] } });
   const input = { turnId: "turn", componentId: "a" };
   assert.equal(await engine.submitActions(input), null); assert.equal(calls, 0);
   engine.onActionConfirm = async () => true;
   const [a, b] = await Promise.all([engine.submitActions(input), engine.submitActions(input)]);
-  assert.deepEqual(a, b); assert.equal(calls, 1); assert.match(engine.history[0].content, /succeeded/);
+  assert.deepEqual(a, b); assert.equal(calls, 1); assert.match(engine.chatContext.chat_histories[0].messages[0].text, /succeeded/);
   engine.resetHistory(); await assert.rejects(engine.submitActions(input), /expired/);
   const { registry, form } = fixture(async () => { throw new Error("Disconnected after POST"); });
   form.submit.actions.push(form.submit.actions[0]);
   const receipts = await registry.execute(registry.prepare(form, { quantity: 1 }), async () => true, "request");
   assert.deepEqual(receipts.map(r => r.status), ["unknown", "not_started"]);
-});
-
-test("a peer cannot propose caller capabilities; a parent can retain a child's validated proposal", async () => {
-  const { registry, ref } = fixture();
-  const peerScope = { base: "https://peer.test", network: "peer" };
-  const peerRef = registry.register(peerScope, definition(async a => a));
-  const network = new AgentNetwork({ cruse: { version: 1 }, tools: [{ name: "root", instructions: "Help", tools: ["child"] }, { name: "child", instructions: "Help", tools: [] }] }, "peer");
-  const ctx = { network, actions: registry, baseOrigin: peerScope.base, displayOrigin: "peer.test", trace: new TraceBus(), slyData: {}, frontMan: "root", composition: {},
-    llm: { chat: async () => ({ content: '```cruse-ui\n' + JSON.stringify({ kind: "action", action: ref, arguments: { count: 1 } }) + '\n```', toolCalls: [] }) } };
-  const forged = await runAgent(ctx, "child", "Help", null, []);
-  assert.equal(forged.presentation, null);
-  assert.match(forged.presentationIssues[0], /not available/);
-  const parentScope = new Set();
-  ctx.allowedActionRefs = parentScope;
-  ctx.llm.chat = async () => ({ content: '```cruse-ui\n' + JSON.stringify({ kind: "action", action: peerRef, arguments: { count: 1 } }) + '\n```', toolCalls: [] });
-  const valid = await runAgent(ctx, "child", "Help", null, []);
-  assert.equal(valid.presentation.components[0].action, peerRef);
-  assert.equal(parentScope.has(peerRef), true);
-  assert.equal(parentScope.has(ref), false);
 });
 
 test("timeouts are unknown, abort the adapter signal and do not start later operations", async () => {

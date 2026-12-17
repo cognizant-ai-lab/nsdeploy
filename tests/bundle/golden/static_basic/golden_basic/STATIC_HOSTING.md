@@ -15,8 +15,4 @@ Action JavaScript and bridge pages do not need CORS: they load on their owning o
 
 For same-origin actions, this origin must also serve the real application and its backend. Use explicit --action-page routes, --action-host-page when embedding the widget, or registered JavaScript modules. Build-time --action-site discovery can instead call existing public external forms/APIs that already allow CORS from this agent origin. Review discovered-actions.json; OPTIONS checks do not verify execution. External requests omit credentials. A themed agent page does not create business capabilities. The host must allow approved callers to frame action-bridge.html (CSP frame-ancestors / X-Frame-Options); a user-opened popup is the fallback. Writes require the owning-site popup confirmation. Authenticated iframe reads may be restricted by browser cookie policy; use top-level actions when needed.
 
-Serve `runtime/sandbox-worker.js` with:
-
-    Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
-
 Real BYOK calls go directly from the browser to the router selected in settings, so that router must allow browser CORS. External MCP servers are also contacted directly and must allow browser CORS. Python tools and the public MCP facade are not included. Unresolved links are stored in this browser's local storage.

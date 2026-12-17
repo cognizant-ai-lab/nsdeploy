@@ -168,5 +168,5 @@ class BundleCases:
             else:
                 no_cruse: bool = case == "static_no_cruse_mock_llm"
                 generate_site(plan, out_dir, mock_router, byok_router, site_base, cruse=not no_cruse,
-                              static_bundle=static_bundle, mock_llm=no_cruse, ts_package=not no_cruse)
+                              static_bundle=static_bundle, mock_llm=no_cruse)
         return out_dir

@@ -3,15 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:runner": "node scripts/bundle-runner.mjs",
     "test": "node tests/runtime_regression.mjs && node --test tests/*.test.mjs",
     "test:browser": "playwright test -c tests/browser"
   },
   "devDependencies": {
-    "@langchain/core": "1.2.12",
-    "@langchain/openai": "1.5.13",
     "@playwright/test": "1.62.1",
-    "@types/node": "26.6.3",
-    "esbuild": "0.28.2"
+    "@types/node": "26.6.3"
   }
 }

@@ -19,7 +19,7 @@ class TestStaticHostingProfile(unittest.TestCase):
         profile: StaticHostingProfile = StaticHostingProfile()
         self.assertEqual(profile.site_path("demo.network.json"), "./demo.network.json")
         self.assertIn('import { boot } from "./runtime/index.js";', profile.boot_script())
-        self.assertIn("sandboxWorkerUrl", profile.boot_script())
+        self.assertNotIn("sandboxWorkerUrl", profile.boot_script())
 
     def test_external_mcp_servers_are_called_directly(self) -> None:
         """

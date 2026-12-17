@@ -10,10 +10,8 @@ class StaticHostingFiles:
     Builds the optional hosting files of a static bundle: `_headers`, `.htaccess` and `STATIC_HOSTING.md`.
 
     The bundle loads on a plain server without them. The headers are needed when another domain fetches the
-    published agent files, and to keep the hard CSP boundary of the coded-tool worker.
+    published agent files.
     """
-
-    WORKER_CSP: str = "default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'"
 
     @staticmethod
     def build(network_name: str, site_base: str = "") -> Dict[str, str]:
@@ -57,8 +55,7 @@ class StaticHostingFiles:
         # Allow any origin to fetch each public data file.
         for path in public_files:
             text += f"{prefix}/{path}\n  Access-Control-Allow-Origin: *\n"
-        text += f"{prefix}/runtime/sandbox-worker.js\n"
-        return text + f"  Content-Security-Policy: {StaticHostingFiles.WORKER_CSP}\n"
+        return text
 
     @staticmethod
     def htaccess(public_files: List[str]) -> str:
@@ -78,9 +75,6 @@ class StaticHostingFiles:
   <FilesMatch "^({"|".join(names)})$">
     Header always set Access-Control-Allow-Origin "*"
   </FilesMatch>
-  <Files "sandbox-worker.js">
-    Header always set Content-Security-Policy "{StaticHostingFiles.WORKER_CSP}"
-  </Files>
 </IfModule>
 """
 
@@ -126,10 +120,6 @@ capabilities. The host must allow approved callers to frame action-bridge.html \
 (CSP frame-ancestors / X-Frame-Options); a user-opened popup is the fallback. \
 Writes require the owning-site popup confirmation. Authenticated iframe reads \
 may be restricted by browser cookie policy; use top-level actions when needed.
-
-Serve `runtime/sandbox-worker.js` with:
-
-    Content-Security-Policy: {StaticHostingFiles.WORKER_CSP}
 
 Real BYOK calls go directly from the browser to the router selected in settings, \
 so that router must allow browser CORS. External MCP servers are also contacted \

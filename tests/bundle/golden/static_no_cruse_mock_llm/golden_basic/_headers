@@ -10,5 +10,3 @@
   Access-Control-Allow-Origin: *
 /golden/.well-known/nsdeploy-agent.json
   Access-Control-Allow-Origin: *
-/golden/runtime/sandbox-worker.js
-  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'

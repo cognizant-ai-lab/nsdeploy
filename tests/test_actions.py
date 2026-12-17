@@ -40,7 +40,6 @@ class ActionBundleTests(unittest.TestCase):
             self.assertIn("NONE configured", log.getvalue())
             headers: str = (out / "_headers").read_text()
             self.assertIn("/agents/example/example.network.json\n  Access-Control-Allow-Origin: *", headers)
-            self.assertIn("/agents/example/runtime/sandbox-worker.js\n  Content-Security-Policy:", headers)
             self.assertNotIn("/*", headers)
             self.assertNotIn("actions.js", headers)
             self.assertNotIn("action-bridge.html", headers)

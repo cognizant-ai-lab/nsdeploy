@@ -6,6 +6,6 @@ import { test } from "node:test";
 test("a page with a key in its URL refuses to start", async () => {
   globalThis.document = { querySelector: () => ({ setAttribute() {} }) };
   globalThis.location = { search: "?key=sk-test-not-a-real-key", origin: "http://127.0.0.1", pathname: "/", hash: "" };
-  const { boot } = await import("../nsdeploy/runtime/ts-package/index.js");
+  const { boot } = await import("../nsdeploy/runtime/index.js");
   await assert.rejects(boot("#app"), /API keys are not allowed in the page URL/);
 });

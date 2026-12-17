@@ -2,12 +2,13 @@
 //
 // A business's index.html imports `boot` and points it at its origin. boot loads
 // the origin's published network, compiles it, mounts the themeable UI, and is
-// ready to run — entirely in the browser, with no agent server.
+// ready to run, entirely in the browser, with no agent server. The agents run on
+// neuro-san's own loop, from the neuro-san TS package (see engine.js).
 
 export { Engine } from "./engine.js";
 export { TraceBus } from "./trace.js";
 export { mountApp } from "./ui.js";
-export { AgentNetwork, validateNetwork, ChatMessageType } from "./kernel.js";
+export { AgentNetwork, validateNetwork, ChatMessageType } from "./agent-network.js";
 export { parseHocon } from "./hocon.js";
 export { ActionRegistry } from "./actions.js";
 
@@ -24,19 +25,14 @@ export async function boot(rootSelector = "#app", opts = {}) {
   const params = new URLSearchParams(location.search);
   // Key, router and model come from the hosting page (opts), the setup applied in
   // this tab or the saved BYOK profile, never from the URL, so a link cannot choose
-  // where the key is sent or which model it pays for. A key in the URL is removed
-  // from the address bar so it does not stay in history. Router and model stay,
-  // because a host page may use those names for its own parameters.
-  const ignoredParams = [];
-  // Note each setting found in the URL. Its value is never read or logged.
-  for (const name of ["key", "router", "model"]) {
-    if (params.has(name)) ignoredParams.push(name);
-  }
+  // where the key is sent or which model it pays for. Keys are not allowed in the URL
+  // at all, since URLs end up in logs and history, so a page opened with one refuses
+  // to start. Router and model in the URL are ignored, because a host page may use
+  // those names for its own parameters.
   if (params.has("key")) {
-    params.delete("key");
-    const qs = params.toString();
-    try { history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash); } catch {}
+    throw new Error("API keys are not allowed in the page URL. Remove it from the link and set the key in AI model settings.");
   }
+  const ignoredParams = ["router", "model"].filter((name) => params.has(name));
   if (ignoredParams.length) {
     const names = ignoredParams.join(", ");
     console.warn(`Inference settings in the page URL are ignored (${names}). Set them in AI model settings.`);
@@ -47,20 +43,14 @@ export async function boot(rootSelector = "#app", opts = {}) {
   const engine = new Engine({
     originUrl: siteBase,
     trace,
-    sandboxWorkerUrl: opts.sandboxWorkerUrl || "/runtime/sandbox-worker.js",
     byokKey: opts.byokKey || tabSetup.key,
     routerOverride: opts.router || tabSetup.router,
     modelOverride: opts.model || tabSetup.model,
+    // 48, as on main. The browser test raises it to check every agent a network can
+    // reach, since nsdeploy's mock LLM calls every tool.
+    maxAgentCalls: opts.maxAgentCalls ?? globalThis.__nsdeployMaxAgentCalls ?? 48,
   });
-  // Select the agent loop: ?runner=langchain drives the LLM via LangChain.js
-  // (neuro-san-web owns the loop). 'langgraph' kept as an alias for older links.
-  // A saved setup's runner flag is ignored, because the panel has no setting to turn it off.
-  const runnerChoice = opts.runner || params.get("runner") || "";
   const { manifest } = await engine.loadTop();
-  if (manifest?.deployment?.mode !== "static"
-      && (runnerChoice === "langchain" || runnerChoice === "langgraph")) {
-    await engine.enableLangChain();
-  }
   mountApp(root, { engine, trace, manifest });
   {
     const status = document.createElement("details");

@@ -23,8 +23,7 @@ class TestStaticHostingFiles(unittest.TestCase):
         files: Dict[str, str] = StaticHostingFiles.build("demo", "https://host.example.test/agents/")
         headers: str = files.get("_headers")
         self.assertIn("/agents/demo.network.json\n  Access-Control-Allow-Origin: *\n", headers)
-        self.assertIn(f"/agents/runtime/sandbox-worker.js\n  Content-Security-Policy: {StaticHostingFiles.WORKER_CSP}",
-                      headers)
+        self.assertNotIn("Content-Security-Policy", headers)
         self.assertIn("Publish this directory at `/agents`", files.get("STATIC_HOSTING.md"))
 
     def test_htaccess_matches_the_escaped_file_names(self) -> None:

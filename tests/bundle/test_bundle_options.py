@@ -10,13 +10,12 @@ class TestBundleOptions(unittest.TestCase):
     Tests the read-only build options of a site bundle.
     """
 
-    def test_defaults_build_a_cruse_site_on_byok_and_the_ts_package(self) -> None:
+    def test_defaults_build_a_cruse_site_on_byok(self) -> None:
         """
-        Check that the defaults turn CRUSE and the TS-package runtime on, and the mock LLM off.
+        Check that the defaults turn CRUSE on and the mock LLM off.
         """
         options: BundleOptions = BundleOptions()
         self.assertTrue(options.get_cruse())
-        self.assertTrue(options.get_ts_package())
         self.assertFalse(options.get_mock_llm())
         self.assertFalse(options.get_action_host_page())
         self.assertEqual(options.get_site_base(), "")
@@ -35,7 +34,7 @@ class TestBundleOptions(unittest.TestCase):
             private_steward_sites={"peer": "https://peer.example.test"}, runtime_dir=Path("runtime"),
             actions_file=Path("actions.js"), action_pages=["/book"], action_modules=["./booking.js"],
             action_caller_origins=["https://caller.example.test"], action_host_page=True,
-            discovered_actions={"version": 1}, mock_llm=True, ts_package=False)
+            discovered_actions={"version": 1}, mock_llm=True)
         self.assertEqual(options.get_mock_router(), "browser://mock")
         self.assertEqual(options.get_byok_router(), "https://api.example.test/v1")
         self.assertEqual(options.get_site_base(), "https://site.example.test")
@@ -51,4 +50,3 @@ class TestBundleOptions(unittest.TestCase):
         self.assertTrue(options.get_action_host_page())
         self.assertEqual(options.get_discovered_actions(), {"version": 1})
         self.assertTrue(options.get_mock_llm())
-        self.assertFalse(options.get_ts_package())
