@@ -34,7 +34,7 @@ from typing import Optional
 from typing import Set
 from typing import Tuple
 
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
 
 PROMPT_VERSION: str = "13"
 CACHE_DIR: Path = Path.home() / ".cache" / "nsdeploy" / "themes"
@@ -302,8 +302,8 @@ def _clean_welcome(val: Any) -> Optional[Dict[str, Any]]:
 
 def _identity(plan: DeploymentPlan) -> Dict[str, Any]:
     """The design-relevant facts we send to the LLM (no secrets / sly_data)."""
-    meta: Dict[str, Any] = plan.config.get("metadata", {}) or {}
-    front_fn: Dict[str, Any] = next((a.get("function", {}) for a in plan.agents if a.get("name") == plan.front_man), {})
+    meta: Dict[str, Any] = plan.metadata()
+    front_fn: Dict[str, Any] = plan.front_man_function()
     return {
         "network": plan.network_name,
         "description": (front_fn.get("description") or meta.get("description") or "").strip()[:600],
@@ -313,119 +313,123 @@ def _identity(plan: DeploymentPlan) -> Dict[str, Any]:
     }
 
 
-_WELCOME_SHAPE: str = ('{"message":"...","widget":{"title":"...","icon":"📝","schema":{"type":"object",'
-                       '"properties":{"field":{"type":"string","title":"...","description":"..."}},'
-                       '"required":["field"]},"submitLabel":"..."}}')
+_WELCOME_SHAPE: str = """\
+{"message":"...","widget":{"title":"...","icon":"📝","schema":{"type":"object",\
+"properties":{"field":{"type":"string","title":"...","description":"..."}},\
+"required":["field"]},"submitLabel":"..."}}\
+"""
 
-_SYSTEM_PROMPT: str = (
-    "You are a world-class web/brand designer. Design a STRIKING, one-of-a-kind landing "
-    "page for this agent network — its layout, typography, color and mood must feel "
-    "unmistakably of its domain (a sports assistant electric and bold; a recipe app warm "
-    "and editorial; a banking tool precise fintech; a travel app expansive and scenic).\n"
-    "Commit to ONE confident layout ARCHETYPE and execute it fully. Do NOT default to the "
-    "safe shell of 'a brand/logo bar on top, a tagline under it, then a panel' — that "
-    "predictable, recolored-template look is exactly what to avoid. Choose an archetype "
-    "that fits the domain and build it for real, e.g.: a SPLIT-SCREEN (bold art/type on "
-    "one half, the assistant on the other); a FULL-BLEED hero or photo-gradient with the "
-    "assistant as a floating console card; an EDITORIAL/magazine spread with columns, "
-    "rules and pull-quotes; a BENTO/dashboard of feature tiles around the assistant; a "
-    "left- or right-RAIL identity strip; or a domain motif (boarding pass, menu card, "
-    "scoreboard, dossier, receipt). Use asymmetry, layered gradients, large display type, "
-    "CSS-only decorative shapes/patterns, section dividers and a footer so it feels truly "
-    "DESIGNED, not merely themed — and visibly different from any other network.\n\n"
-    "Reply in EXACTLY this format, with these three markers and nothing else "
-    "(no prose, no code fences):\n"
-    "===META=== (STRICT, valid JSON on ONE line — inside every text value avoid the \" "
-    "character and never use a raw line break; use plain words or single quotes instead)\n"
-    "{a JSON object: \"brand\"(<=5 words), \"icon\"(one emoji), \"tagline\"(<=10 words), "
-    "\"hero\"(one sentence), \"font\"(a web-safe CSS font stack), \"radius\"(int 6-28), "
-    "\"colors\":{\"primary\",\"accent\",\"bg\",\"bg_tint\",\"fg\",\"muted\",\"border\",\"msgbg\",\"panelbg\"} as #hex, "
-    f"and optionally \"welcome\":{_WELCOME_SHAPE} collecting the USER'S OWN intake details}}\n"
-    "The welcome form is an OPTIONAL starting point. Users can ignore it and type their "
-    "request, or supplement/correct submitted information through chat. You may make "
-    "these equally valid paths clear in the welcome message, nearby helper copy, or "
-    "visual treatment (for example: Use the form, or tell us what you need below. You can "
-    "add details in chat anytime.). Do not imply that unsent form drafts have been received. "
-    "Keep the welcome widget available and the chat input easy to discover.\n"
-    "===STYLE===\n"
-    "a COMPLETE CSS stylesheet for the page — backgrounds/gradients, layout (grid/flex), "
-    "the hero, typography, decorative effects, responsiveness. BOLDLY restyle the "
-    "assistant itself so it reads as part of your design: .ns-header, .ns-title, .ns-chat, "
-    ".ns-msgs, .ns-msg, .ns-msg.user, .ns-msg.user.ns-steering-message, .ns-inputbar, "
-    ".ns-inputbar[data-turn-active='true'], .ns-input, .ns-send, .ns-send-steering, .ns-agents, .ns-turn-status, "
-    ".ns-turn-status-spinner, .ns-turn-status-text, .ns-graph, .ns-log, "
-    ".ns-settings, .ns-settings summary, .ns-settings-body, .ns-widget, .ns-w-btn, "
-    ".ns-presentation, .ns-rich. CRUSE responses may contain "
-    "formatted reports, comparison tables, charts, visual HTML or optional forms; allow "
-    "these varied response surfaces to read clearly in the assistant area. "
-    "Give surfaces your borders/shadows/fills, bubbles their shape, "
-    "and buttons your accent. The runtime owns the INTERNAL behavior of every .ns-* "
-    "component: do not set display, position, grid placement, width, height, min-height, "
-    "or overflow on .ns-* classes. Control placement and sizing with your own wrappers and "
-    "the [data-ns-slot] elements instead. Never apply pill-like styling to the whole "
-    ".ns-dev, .ns-agents, .ns-graph, or .ns-log container. The assistant supplies its own "
-    "compact brand bar and Developer toggle, so do not add a duplicate logo/name nav bar. "
-    "Lead with domain atmosphere and let .ns-header blend into it. CSS ONLY — "
-    "gradients/shapes/shadows/emoji; NO @import, NO "
-    "url() except data: or https: images.\n"
-    "===BODY===\n"
-    "the HTML body contents. Include exactly one composed runtime root with these FOUR "
-    "empty mount slots, each exactly once:\n"
-    "<div id=\"app\" data-ns-layout=\"composed\">\n"
-    "  <div data-ns-slot=\"header\"></div>\n"
-    "  <main data-ns-slot=\"chat\"></main>\n"
-    "  <aside data-ns-slot=\"agents\"></aside>\n"
-    "  <div data-ns-slot=\"settings\"></div>\n"
-    "</div>\n"
-    "This is a placement contract, NOT a required shape: add your own wrappers inside "
-    "#app, position the four slots anywhere, and choose the relationship that "
-    "best fits the domain. The chat is the primary work surface and must remain comfortably "
-    "usable (roughly 360px minimum width and 480px minimum height). The agents slot may be "
-    "an inline rail, a panel below the chat, a floating overlay, or a native CSS-styled "
-    "<details><summary>Agents working</summary>...slot...</details> pull-out. The settings "
-    "slot contains the BYOK/model/router controls. YOU choose where and how it appears: "
-    "a quiet footer panel, a utility rail, or preferably a native disclosure such as "
-    "<details class='model-settings'><summary aria-label='Model settings'>⚙</summary>"
-    "<div data-ns-slot='settings'></div></details>. Put the empty settings slot inside "
-    "that wrapper; do not create settings fields yourself. Make the control discoverable "
-    "but secondary to chat. The runtime automatically opens it when an API key is required. "
-    "The runtime "
-    "shows one transient .ns-turn-status line inside the chat while agents work, then removes "
-    "it when the final answer appears. Style that line, its .ns-turn-status-spinner, and its "
-    ".ns-turn-status-text as part of the conversation rather than as a separate activity log. "
-    "The line's data-status-type attribute identifies turn.started, agent.*, and tool.* updates "
-    "if their visual treatments should differ, including turn.steering.* when the user adds guidance. "
-    "While a turn runs, the chat input remains available for steering: .ns-inputbar gets "
-    "data-turn-active='true' and .ns-steering-active, the send button gets .ns-send-steering, "
-    "and accepted guidance appears as .ns-msg.user.ns-steering-message with "
-    "data-input-kind='steering'. Style these states so adding an update feels available but does "
-    "not compete with the main conversation. On narrow "
-    "screens, stack the surfaces or collapse the agents slot so the page never scrolls "
-    "sideways. Do not force overflow:hidden on html, body, #app, the chat slot, or the "
-    "agents slot; page scrolling and CRUSE forms must remain reachable. Keep every slot "
-    "EMPTY and do not nest one slot inside another. Do not build chat messages, inputs, "
-    "agent cards, settings fields, or developer "
-    "tools yourself — the runtime inserts them. Use your own class names for wrappers; "
-    "names beginning with ns- belong to the runtime. Plain presentational HTML only: "
-    "NO <script>, NO on* handlers, NO <iframe>/<form>/<svg>.\n\n"
-    "AESTHETICS — honor these so the result is tasteful and READABLE, never garish:\n"
-    "- Harmony: choose ONE coherent palette (analogous or a single complementary pair) "
-    "plus neutrals. Pick colors that genuinely look good TOGETHER; avoid clashing, "
-    "vibrating combos (e.g. saturated red beside saturated green/blue).\n"
-    "- Restraint: keep page \"bg\" and the chat surfaces \"msgbg\"/\"panelbg\" calm and "
-    "low-saturation (near-white or a deep neutral) — use your vivid \"primary\"/\"accent\" "
-    "as ACCENTS (buttons, hero, borders, the user-bubble gradient), NOT as large fills "
-    "behind reading text. Do NOT flood the conversation/message area with a saturated "
-    "color; the chat must read like a calm document, with the brand color as trim.\n"
-    "- Contrast/readability: body text must hit WCAG AA (~4.5:1) against whatever sits "
-    "behind it. Ensure \"fg\" on \"bg\", on \"msgbg\" and on \"panelbg\" are all clearly "
-    "legible; \"muted\" stays readable too; any text you place on \"primary\"/\"accent\" "
-    "must contrast with it. If unsure, make backgrounds lighter/darker until text is "
-    "comfortable to read.\n"
-    "Rules: self-contained (no external fonts/scripts/images); the body MUST contain "
-    "exactly one #app with data-ns-layout=\"composed\" and exactly one empty header, chat, "
-    "agents, and settings slot inside it."
-)
+_SYSTEM_PROMPT: str = f"""\
+You are a world-class web/brand designer. Design a STRIKING, one-of-a-kind landing \
+page for this agent network — its layout, typography, color and mood must feel \
+unmistakably of its domain (a sports assistant electric and bold; a recipe app warm \
+and editorial; a banking tool precise fintech; a travel app expansive and scenic).
+Commit to ONE confident layout ARCHETYPE and execute it fully. Do NOT default to the \
+safe shell of 'a brand/logo bar on top, a tagline under it, then a panel' — that \
+predictable, recolored-template look is exactly what to avoid. Choose an archetype \
+that fits the domain and build it for real, e.g.: a SPLIT-SCREEN (bold art/type on \
+one half, the assistant on the other); a FULL-BLEED hero or photo-gradient with the \
+assistant as a floating console card; an EDITORIAL/magazine spread with columns, \
+rules and pull-quotes; a BENTO/dashboard of feature tiles around the assistant; a \
+left- or right-RAIL identity strip; or a domain motif (boarding pass, menu card, \
+scoreboard, dossier, receipt). Use asymmetry, layered gradients, large display type, \
+CSS-only decorative shapes/patterns, section dividers and a footer so it feels truly \
+DESIGNED, not merely themed — and visibly different from any other network.
+
+Reply in EXACTLY this format, with these three markers and nothing else \
+(no prose, no code fences):
+===META=== (STRICT, valid JSON on ONE line — inside every text value avoid the " \
+character and never use a raw line break; use plain words or single quotes instead)
+{{a JSON object: "brand"(<=5 words), "icon"(one emoji), "tagline"(<=10 words), \
+"hero"(one sentence), "font"(a web-safe CSS font stack), "radius"(int 6-28), \
+"colors":{{"primary","accent","bg","bg_tint","fg","muted","border","msgbg","panelbg"}} as #hex, \
+and optionally "welcome":{_WELCOME_SHAPE} collecting the USER'S OWN intake details}}
+The welcome form is an OPTIONAL starting point. Users can ignore it and type their \
+request, or supplement/correct submitted information through chat. You may make \
+these equally valid paths clear in the welcome message, nearby helper copy, or \
+visual treatment (for example: Use the form, or tell us what you need below. You can \
+add details in chat anytime.). Do not imply that unsent form drafts have been received. \
+Keep the welcome widget available and the chat input easy to discover.
+===STYLE===
+a COMPLETE CSS stylesheet for the page — backgrounds/gradients, layout (grid/flex), \
+the hero, typography, decorative effects, responsiveness. BOLDLY restyle the \
+assistant itself so it reads as part of your design: .ns-header, .ns-title, .ns-chat, \
+.ns-msgs, .ns-msg, .ns-msg.user, .ns-msg.user.ns-steering-message, .ns-inputbar, \
+.ns-inputbar[data-turn-active='true'], .ns-input, .ns-send, .ns-send-steering, .ns-agents, .ns-turn-status, \
+.ns-turn-status-spinner, .ns-turn-status-text, .ns-graph, .ns-log, \
+.ns-settings, .ns-settings summary, .ns-settings-body, .ns-widget, .ns-w-btn, \
+.ns-presentation, .ns-rich. CRUSE responses may contain \
+formatted reports, comparison tables, charts, visual HTML or optional forms; allow \
+these varied response surfaces to read clearly in the assistant area. \
+Give surfaces your borders/shadows/fills, bubbles their shape, \
+and buttons your accent. The runtime owns the INTERNAL behavior of every .ns-* \
+component: do not set display, position, grid placement, width, height, min-height, \
+or overflow on .ns-* classes. Control placement and sizing with your own wrappers and \
+the [data-ns-slot] elements instead. Never apply pill-like styling to the whole \
+.ns-dev, .ns-agents, .ns-graph, or .ns-log container. The assistant supplies its own \
+compact brand bar and Developer toggle, so do not add a duplicate logo/name nav bar. \
+Lead with domain atmosphere and let .ns-header blend into it. CSS ONLY — \
+gradients/shapes/shadows/emoji; NO @import, NO \
+url() except data: or https: images.
+===BODY===
+the HTML body contents. Include exactly one composed runtime root with these FOUR \
+empty mount slots, each exactly once:
+<div id="app" data-ns-layout="composed">
+  <div data-ns-slot="header"></div>
+  <main data-ns-slot="chat"></main>
+  <aside data-ns-slot="agents"></aside>
+  <div data-ns-slot="settings"></div>
+</div>
+This is a placement contract, NOT a required shape: add your own wrappers inside \
+#app, position the four slots anywhere, and choose the relationship that \
+best fits the domain. The chat is the primary work surface and must remain comfortably \
+usable (roughly 360px minimum width and 480px minimum height). The agents slot may be \
+an inline rail, a panel below the chat, a floating overlay, or a native CSS-styled \
+<details><summary>Agents working</summary>...slot...</details> pull-out. The settings \
+slot contains the BYOK/model/router controls. YOU choose where and how it appears: \
+a quiet footer panel, a utility rail, or preferably a native disclosure such as \
+<details class='model-settings'><summary aria-label='Model settings'>⚙</summary>\
+<div data-ns-slot='settings'></div></details>. Put the empty settings slot inside \
+that wrapper; do not create settings fields yourself. Make the control discoverable \
+but secondary to chat. The runtime automatically opens it when an API key is required. \
+The runtime \
+shows one transient .ns-turn-status line inside the chat while agents work, then removes \
+it when the final answer appears. Style that line, its .ns-turn-status-spinner, and its \
+.ns-turn-status-text as part of the conversation rather than as a separate activity log. \
+The line's data-status-type attribute identifies turn.started, agent.*, and tool.* updates \
+if their visual treatments should differ, including turn.steering.* when the user adds guidance. \
+While a turn runs, the chat input remains available for steering: .ns-inputbar gets \
+data-turn-active='true' and .ns-steering-active, the send button gets .ns-send-steering, \
+and accepted guidance appears as .ns-msg.user.ns-steering-message with \
+data-input-kind='steering'. Style these states so adding an update feels available but does \
+not compete with the main conversation. On narrow \
+screens, stack the surfaces or collapse the agents slot so the page never scrolls \
+sideways. Do not force overflow:hidden on html, body, #app, the chat slot, or the \
+agents slot; page scrolling and CRUSE forms must remain reachable. Keep every slot \
+EMPTY and do not nest one slot inside another. Do not build chat messages, inputs, \
+agent cards, settings fields, or developer \
+tools yourself — the runtime inserts them. Use your own class names for wrappers; \
+names beginning with ns- belong to the runtime. Plain presentational HTML only: \
+NO <script>, NO on* handlers, NO <iframe>/<form>/<svg>.
+
+AESTHETICS — honor these so the result is tasteful and READABLE, never garish:
+- Harmony: choose ONE coherent palette (analogous or a single complementary pair) \
+plus neutrals. Pick colors that genuinely look good TOGETHER; avoid clashing, \
+vibrating combos (e.g. saturated red beside saturated green/blue).
+- Restraint: keep page "bg" and the chat surfaces "msgbg"/"panelbg" calm and \
+low-saturation (near-white or a deep neutral) — use your vivid "primary"/"accent" \
+as ACCENTS (buttons, hero, borders, the user-bubble gradient), NOT as large fills \
+behind reading text. Do NOT flood the conversation/message area with a saturated \
+color; the chat must read like a calm document, with the brand color as trim.
+- Contrast/readability: body text must hit WCAG AA (~4.5:1) against whatever sits \
+behind it. Ensure "fg" on "bg", on "msgbg" and on "panelbg" are all clearly \
+legible; "muted" stays readable too; any text you place on "primary"/"accent" \
+must contrast with it. If unsure, make backgrounds lighter/darker until text is \
+comfortable to read.
+Rules: self-contained (no external fonts/scripts/images); the body MUST contain \
+exactly one #app with data-ns-layout="composed" and exactly one empty header, chat, \
+agents, and settings slot inside it.\
+"""
 
 
 def _extract_json(content: str) -> Dict[str, Any]:

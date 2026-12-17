@@ -1,0 +1,19 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "golden_basic",
+  "front_man": "front",
+  "transport": "streamable-http",
+  "endpoint": "http://127.0.0.1:8080/mcp",
+  "tool": "invoke_network",
+  "reachability": "open-web",
+  "trust": "caller-controlled",
+  "llm_credentials": {
+    "mode": "caller-byok",
+    "required": true,
+    "transport": "http-headers",
+    "authorization_header": "X-Nsdeploy-BYOK-Authorization",
+    "model_header": "X-Nsdeploy-BYOK-Model",
+    "propagation": "public-mcp-hops"
+  },
+  "deny_list": []
+}

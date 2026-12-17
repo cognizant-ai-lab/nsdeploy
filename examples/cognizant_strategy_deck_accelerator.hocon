@@ -254,7 +254,7 @@ Communication format
 - Start with: Scope recap, top findings (3–7 bullets), then the claims log.
 - End with: Confidence level (High/Med/Low), gaps, and next research actions.
 """ ${aaosa_instructions},
-            "tools": ["ddgs_search", "web_fetch", "webpage_rag", "https://api.you.com/mcp?profile=free"]
+            "tools": ["ddgs_search", "web_fetch", "webpage_rag", "https://api.you.com/mcp/free"]
         },
         {
             "name": "design_brand_lead",

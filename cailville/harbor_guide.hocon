@@ -88,7 +88,7 @@ Constraints:
 - When multiple services are involved (lodging + dining + transport), ensure dependencies are checked (timing, travel time,
   capacity) via booking_and_routing_coordinator before presenting as “booked.”
 """ ${aaosa_instructions},
-            "tools": ["experience_planner", "booking_and_routing_coordinator", "customer_support_desk", "payments_and_quotes_desk", "partner_operations_manager", "content_seo_manager", "https://api.you.com/mcp?profile=free"]
+            "tools": ["experience_planner", "booking_and_routing_coordinator", "customer_support_desk", "payments_and_quotes_desk", "partner_operations_manager", "content_seo_manager", "https://api.you.com/mcp/free"]
         },
         {
             "name": "experience_planner",

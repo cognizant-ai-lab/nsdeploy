@@ -252,7 +252,9 @@ class NetworkSummary(BaseModel):
     )
     front_man: str = ""
     agent_count: int = 0
-    hostable_tools: List[str] = Field(default_factory=list)
+    ignored_python_tools: List[str] = Field(
+        default_factory=list,
+        description="Python coded tools the network declares, which nsdeploy does not run and drops")
     external_mcps: List[str] = Field(default_factory=list)
     missing_tools: List[str] = Field(default_factory=list)
     demo_mode_agents: List[str] = Field(default_factory=list)
@@ -477,7 +479,6 @@ class GraphNode(BaseModel):
     front_man: str = ""
     agent_count: int = 0
     description: str = ""
-    hosted_tools: int = 0
     open_slots: int = Field(default=0, description="unlinked agent-network references")
     external_links: int = Field(
         default=0, description="resolved links pointing outside this service")

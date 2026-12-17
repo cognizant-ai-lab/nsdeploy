@@ -268,7 +268,7 @@ Quality bar
 - Avoid hidden track unless access is explicitly designed.
 - Ensure every operational feature has adequate lead length and clearance.
 """ ${aaosa_instructions},
-            "tools": ["clearance_and_grades_engineer", "openai_code_interpreter", "ddgs_search", "web_fetch", "https://api.you.com/mcp?profile=free"]
+            "tools": ["clearance_and_grades_engineer", "openai_code_interpreter", "ddgs_search", "web_fetch", "https://api.you.com/mcp/free"]
         },
         {
             "name": "clearance_and_grades_engineer",

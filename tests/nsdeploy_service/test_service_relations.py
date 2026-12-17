@@ -349,8 +349,12 @@ class LlmStrategyTest(unittest.TestCase):
     def test_tolerates_a_fenced_code_block(self) -> None:
         """Tolerates a fenced code block."""
         def chat(_system: str, _user: str) -> str:
-            return ('```json\n{"relations": [{"source": "d_orders", '
-                    '"target": "d_ship", "reason": "r"}]}\n```')
+            return """\
+```json
+{"relations": [{"source": "d_orders", \
+"target": "d_ship", "reason": "r"}]}
+```\
+"""
 
         edges: List[SuggestedRelation]
         strategy: str

@@ -1024,7 +1024,7 @@ When unsure:
 - Ask targeted clarification questions (time period, store hours, promo details) and provide a best-effort interim view with
   assumptions clearly stated.
 """ ${aaosa_instructions},
-            "tools": ["marketing_and_community_outreach_manager", "analytics_and_forecasting_manager", "ddgs_search", "web_fetch", "openai_code_interpreter", "https://api.you.com/mcp?profile=free"]
+            "tools": ["marketing_and_community_outreach_manager", "analytics_and_forecasting_manager", "ddgs_search", "web_fetch", "openai_code_interpreter", "https://api.you.com/mcp/free"]
         },
 ]
 }

@@ -8,7 +8,6 @@ from typing import Optional
 
 from typing_extensions import override
 
-from nsdeploy.interfaces.dependency_layout import DependencyLayout
 from nsdeploy.interfaces.dependency_source import DependencySource
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 
@@ -74,19 +73,6 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
     def include_base(self) -> Path:
         """
         The directory pyhocon parses a network against.
-
-        :return: The mirror directory.
-        """
-        return self._mirror
-
-    @override
-    def import_root(self) -> Path:
-        """
-        The directory to put on `sys.path` so coded tools can be imported.
-
-        The same directory as the include base today, because a coded tool is found
-        under `coded_tools/` inside the mirror. They are separate methods because the
-        two requirements are separate: one is pyhocon's, one is Python's.
 
         :return: The mirror directory.
         """
@@ -196,27 +182,6 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         target.parent.mkdir(parents=True, exist_ok=True)
         self._write(target, raw)
         return target
-
-    @override
-    def ensure_coded_tool(self, module_file: str) -> bool:
-        """
-        Make one coded-tool module importable under the import root.
-
-        More than materializing it: Python imports a module through its package, so
-        the package marker is written whether or not the tool itself is found. An
-        empty `coded_tools` package is harmless; a module without one is unreachable.
-
-        :param module_file: The module's file name, such as `web_fetch.py`.
-        :return: True when the module is importable, False when there is no such tool.
-        :raises OSError: If the module cannot be written.
-        """
-        marker: Path = self._mirror / DependencyLayout.CODED_TOOLS / "__init__.py"
-        if not self._inside(marker):
-            return False
-        if not marker.exists():
-            marker.parent.mkdir(parents=True, exist_ok=True)
-            self._write(marker, b"")
-        return self.materialize(DependencyLayout.coded_tool_path(module_file)) is not None
 
     def _load(self) -> List[str]:
         """

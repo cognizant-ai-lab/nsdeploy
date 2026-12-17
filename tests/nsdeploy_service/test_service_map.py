@@ -187,7 +187,7 @@ class GraphProjectionTest(unittest.TestCase):
             "url": f"http://127.0.0.1:{dep.port}",
             "network_json": json.dumps({
                 "front_man": f"{name}_boss", "agent_count": 3,
-                "hostable_tools": ["t1"], "link_slots": [],
+                "ignored_python_tools": ["t1"], "link_slots": [],
                 "links": [{"reference": r, "target": t, "callers": ["c"]}
                           for r, t in links],
             }),

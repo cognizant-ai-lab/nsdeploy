@@ -2,7 +2,6 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from typing import Dict
 from typing import Literal
@@ -10,8 +9,10 @@ import urllib.request
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
-from nsdeploy.generate import _index_html
-from nsdeploy.generate import _theme_css
+from nsdeploy.bundle.page_builder import PageBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.theme_css import ThemeCss
+from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.theme import DEFAULT_THEME_MODEL
 from nsdeploy.theme import PROMPT_VERSION
 from nsdeploy.theme import ThemeSpec
@@ -71,16 +72,22 @@ class ThemeChatTests(unittest.TestCase):
 
     def test_custom_prompt_is_appended_and_part_of_cache_identity(self) -> None:
         """Check custom prompt is appended and part of cache identity."""
-        plan: SimpleNamespace = SimpleNamespace(
+        plan: DeploymentPlan = DeploymentPlan(
             config={"metadata": {"description": "A test network"}},
             network_name="test_network",
             front_man="front",
             agents=[{"name": "front", "function": {"description": "Helps users"}}],
         )
-        response: str = ('===META===\n{"brand":"Test"}\n===STYLE===\n.page { color: navy; }\n===BODY===\n'
-                         '<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>'
-                         '<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>'
-                         '<div data-ns-slot="settings"></div></div>\n')
+        response: str = """\
+===META===
+{"brand":"Test"}
+===STYLE===
+.page { color: navy; }
+===BODY===
+<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>\
+<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>\
+<div data-ns-slot="settings"></div></div>
+"""
         tmp: str
         chat: MagicMock
         with tempfile.TemporaryDirectory() as tmp, \
@@ -98,16 +105,22 @@ class ThemeChatTests(unittest.TestCase):
 
     def test_fresh_generated_layout_must_place_settings(self) -> None:
         """Check fresh generated layout must place settings."""
-        plan: SimpleNamespace = SimpleNamespace(
+        plan: DeploymentPlan = DeploymentPlan(
             config={"metadata": {"description": "A test network"}},
             network_name="test_network",
             front_man="front",
             agents=[{"name": "front", "function": {"description": "Helps users"}}],
         )
-        response: str = ('===META===\n{"brand":"Test"}\n===STYLE===\n.page { color: navy; }\n===BODY===\n'
-                         '<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>'
-                         '<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>'
-                         '</div>\n')
+        response: str = """\
+===META===
+{"brand":"Test"}
+===STYLE===
+.page { color: navy; }
+===BODY===
+<div id="app" data-ns-layout="composed"><div data-ns-slot="header"></div>\
+<main data-ns-slot="chat"></main><aside data-ns-slot="agents"></aside>\
+</div>
+"""
         tmp: str
         with tempfile.TemporaryDirectory() as tmp, \
                 patch("nsdeploy.theme.CACHE_DIR", Path(tmp)), \
@@ -191,8 +204,8 @@ class ThemeLayoutTests(unittest.TestCase):
                 </div>
             """,
         })
-        page: str = _index_html(spec, "Test network")
-        css: str = _theme_css(spec)
+        page: str = PageBuilder.build(spec, "Test network", ServedHostingProfile())
+        css: str = ThemeCss.build(spec)
 
         self.assertIn('<link rel="stylesheet" href="/theme.css"', page)
         self.assertIn('import("/site.js")', page)
@@ -255,10 +268,10 @@ class ThemeLayoutTests(unittest.TestCase):
     def test_legacy_empty_mount_remains_supported(self) -> None:
         """Check legacy empty mount remains supported."""
         spec: ThemeSpec = ThemeSpec.coerce({"body": '<div class="frame"><div id="app"></div></div>'})
-        page: str = _index_html(spec, "Legacy network")
+        page: str = PageBuilder.build(spec, "Legacy network", ServedHostingProfile())
 
         self.assertIn('<div id="app"></div>', page)
-        self.assertIn('#app:not([data-ns-layout="composed"])', _theme_css(spec))
+        self.assertIn('#app:not([data-ns-layout="composed"])', ThemeCss.build(spec))
 
     def test_fixed_editable_layout_keeps_default_full_viewport_shell(self) -> None:
         """Check fixed editable layout keeps default full viewport shell."""
@@ -267,7 +280,7 @@ class ThemeLayoutTests(unittest.TestCase):
             "style": ".site-note { color: green; }",
         })
 
-        css: str = _theme_css(spec)
+        css: str = ThemeCss.build(spec)
         self.assertIn(".site-note { color: green; }", css)
         self.assertIn("#app{height:100vh;overflow:hidden}", css)
         self.assertNotIn('#app:not([data-ns-layout="composed"])', css)

@@ -1,7 +1,7 @@
 """Port allocation for deployed sites.
 
 A deployed nsdeploy site owns a whole port: launcher.serve() binds its own
-ThreadingHTTPServer and every generated URL is root-absolute (/_mcp/<i>/mcp, /v1,
+ThreadingHTTPServer and every generated URL is root-absolute (/ext-mcp/<i>/mcp, /v1,
 /byok/v1, /mcp, /runtime/*), so sites cannot be multiplexed behind one listener on
 a path prefix. The service therefore hands each deployment a dedicated port.
 """

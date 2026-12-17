@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Golden Basic</title>
+  <link rel="stylesheet" href="/theme.css" />
+</head>
+<body>
+<div id="app">Loading Golden Basic...</div>
+  <script type="module">
+    import { boot } from "/runtime/index.js";
+    boot("#app").then(async (runtime) => {
+      try {
+        const site = await import("/site.js");
+        await site.customize?.({ root: document.querySelector("#app"), runtime });
+      } catch (e) {
+        console.error("Site customization error", e);
+      }
+    }).catch((e) => {
+      const a = document.querySelector("#app"); if (a) a.textContent = "Boot error: " + e.message;
+      console.error(e);
+    });
+  </script>
+</body>
+</html>

@@ -152,13 +152,13 @@ POST /deployments
   ├─ validate name + size, reserve a port from the pool, write <work>/<id>/<name>.hocon
   ├─ spawn: python -m nsdeploy <hocon> --port <p> --site-url <url> --out … --site-dir …
   ├─ poll until the port listens AND GET / returns 200        → status: ready
-  └─ each deployment also owns: 1 FastMCP host per hostable tool + 1 public MCP facade
+  └─ each deployment also owns: 1 public MCP facade
 ```
 
 Three design constraints drove this shape, all of them properties of nsdeploy itself:
 
 1. **A site owns a whole port.** `launcher.serve()` binds its own `ThreadingHTTPServer`
-   and every generated route is root-absolute (`/_mcp/<i>/mcp`, `/v1`, `/byok/v1`, `/mcp`,
+   and every generated route is root-absolute (`/ext-mcp/<i>/mcp`, `/v1`, `/byok/v1`, `/mcp`,
    `/runtime/*`). Sites cannot be multiplexed behind one listener on a path prefix, so
    `https://host/d/<id>/` routing will not work — use a port or a subdomain per deployment.
 2. **`serve()` blocks and exposes no shutdown handle,** so it cannot be called in-process
@@ -170,8 +170,7 @@ Three design constraints drove this shape, all of them properties of nsdeploy it
    why the service allocates the port first and never rewrites the origin afterwards.
 
 Builds are asynchronous because they are slow by nature: nsdeploy fetches the network's
-includes and coded-tool sources from GitHub and may `pip install` a tool's dependencies
-before it can serve. Expect **~20s warm**, considerably longer on a cold cache.
+includes from GitHub before it can serve. Expect **~20s warm**, considerably longer on a cold cache.
 
 ## API
 
@@ -216,8 +215,8 @@ network:
     "mcp_facade": "http://127.0.0.1:8100/mcp"
   },
   "network": { "front_man": "travel_concierge_orchestrator", "agent_count": 10,
-               "hostable_tools": ["ddgs_search", "wikimedia_media_search"] },
-  "warnings": ["2 tool reference(s) could not be resolved and were dropped …"]
+               "ignored_python_tools": ["ddgs_search", "wikimedia_media_search"] },
+  "warnings": ["2 Python coded tool(s) are not supported and were dropped …"]
 }
 ```
 
@@ -335,7 +334,7 @@ everything (see [config.py](nsdeploy_service/config.py)).
 | `AUTOPUBLISH` | `on` | put a new deployment on the map the moment it is created; `off` restores the draft → publish workflow |
 | `TTL_SECONDS` | `0` | auto-stop after N seconds; `0` (the default) keeps deployments up until stopped |
 | `MAX_DEPLOYMENTS` | `60` | live ceiling; must be <= the port pool, and <= the map grid (88 slots) or pins stack |
-| `MAX_CONCURRENT_BUILDS` | `2` | throttles GitHub fetches and `pip install`s |
+| `MAX_CONCURRENT_BUILDS` | `2` | throttles GitHub fetches |
 | `BUILD_TIMEOUT_SECONDS` | `600` | readiness deadline |
 | `MAX_HOCON_BYTES` | `524288` | upload cap |
 | `MAP_REFRESH_SECONDS` | `60` | how often the Map tab re-polls `/graph`; the console never waits longer than 60s |
@@ -351,15 +350,15 @@ everything (see [config.py](nsdeploy_service/config.py)).
 | `ENV_FILE` | `<repo root>/.env` | where credentials are read from and `POST /settings` writes; put it on a volume in a container, or saved settings are lost on restart |
 <!-- pyml enable md013 -->
 
-**Site processes do not get the service's secrets.** A site runs code from the uploaded network, so the service
+**Site processes do not get the service's secrets.** A site is built and served from an uploaded network, so the service
 starts it without its own credentials (`NSDEPLOY_SERVICE_*` names ending in `_TOKEN`, `_KEY`, `_SECRET` or
 `_PASSWORD`) and without LLM-provider keys (`OPENAI_*`, `ANTHROPIC_*`, `*_API_KEY`, … — the names nsdeploy keeps
 from its `/mcp` facade). Everything else, such as `PATH`, proxy and TLS settings, is passed on. `SITE_ENV_ALLOW`
-passes a listed provider variable through, for a coded tool that reads one; the service's own credentials are
+passes a listed provider variable through, such as a key that theming needs; the service's own credentials are
 never passed. `THEME` needs `OPENAI_API_KEY` in that list, because theming runs inside the site's build; without
 it nsdeploy prints `--theme set but no key` and uses the default look, and the service warns at start-up and on
-`/health`. Any uploaded network can read a listed variable, through a `${NAME}` substitution in its HOCON or
-through its coded tools, so list a key only when everyone who may upload may also see that key. This is not
+`/health`. Any uploaded network can read a listed variable, through a `${NAME}` substitution in its HOCON,
+so list a key only when everyone who may upload may also see that key. This is not
 isolation: a site still runs as the service's OS user and can read the files that user can, such as `.env`.
 
 **Deployments are long-lived and records are persisted.** Organizations, deployment
@@ -394,7 +393,7 @@ probe follows that address. TLS trust is configured automatically by
 slim base image cannot fail every GitHub fetch with CERTIFICATE_VERIFY_FAILED.
 
 **The constraint: one deployment owns one port.** `launcher.serve()` binds its own
-listener and every generated route is root-absolute (`/_mcp/<i>/mcp`, `/v1`,
+listener and every generated route is root-absolute (`/ext-mcp/<i>/mcp`, `/v1`,
 `/byok/v1`, `/mcp`, `/runtime/*`), and the public origin is baked into the bundle at
 build time. So sites cannot be multiplexed behind one listener on a path prefix.
 
@@ -463,7 +462,7 @@ for the sites as well as the API.
 
 The remaining alternative, if you want per-site isolation as well, is giving each
 deployment **its own Container App** — replace `Supervisor._spawn`, the single seam,
-with an Azure API call. That also contains the arbitrary-code-execution exposure.
+with an Azure API call. That also isolates each deployment's process.
 
 **Already deployed sites must be rebuilt, not restarted**, after changing any
 `PUBLIC_*` value: the old origin is inside the existing bundle.
@@ -499,11 +498,11 @@ live record reconciles to `stopped` and needs **Restart**. On ephemeral storage 
 uploaded HOCON is lost too, and then even Restart cannot rebuild it.
 
 **Egress.** A cold build fetches from `api.github.com` and
-`raw.githubusercontent.com` and may `pip install` a tool's dependencies. Either
+`raw.githubusercontent.com`. Either
 allow that egress or pre-seed `STUDIO` (or a warm `~/.cache/nsdeploy`) into the
 image, which is faster and removes the dependency on GitHub at request time.
 
-**Still open before this faces anyone else:** the arbitrary-code-execution problem
+**Still open before this faces anyone else:** the isolation problem
 below. An uploaded HOCON runs as the service, and on Azure that identity may hold a
 managed identity or mounted secrets. Isolate each deployment before accepting
 uploads from anyone you do not trust.
@@ -513,15 +512,13 @@ uploads from anyone you do not trust.
 The local defaults are safe **only because they are on loopback**. One thing must be
 settled before this is reachable by anyone else:
 
-> **An uploaded HOCON is arbitrary code execution.** nsdeploy resolves a network by
-> importing the Python classes it names and `pip install`ing their missing dependencies
-> ([`resolve.py::_import_with_autoinstall`](nsdeploy/resolve.py#L299), with
-> `AUTO_INSTALL_TOOL_DEPS = True` as a module constant and no environment override). Tool
-> subprocesses also inherit the site's environment — a gap nsdeploy itself flags in
-> [`launcher.py::spawn_mcp_servers`](nsdeploy/launcher.py). The service keeps its own credentials, and provider
-> keys not listed in `SITE_ENV_ALLOW`, out of that environment (see Configuration), but the code still runs as
-> the service's OS user. Accepting uploads from untrusted callers therefore means running untrusted code with the
-> service's privileges.
+> **An uploaded HOCON runs with the service's privileges.** nsdeploy ignores Python coded
+> tools, so a build imports none of a network's classes and installs no packages for it. A
+> deployment still runs as the service's OS user: it can read the files that user can read,
+> and an uploaded HOCON can read any variable listed in `SITE_ENV_ALLOW` through a `${NAME}`
+> substitution. The service keeps its own credentials, and provider keys not listed in
+> `SITE_ENV_ALLOW`, out of that environment (see Configuration). Accepting uploads from
+> untrusted callers therefore still needs each deployment isolated.
 
 So the hosted phase is a containerisation and routing exercise, roughly:
 
