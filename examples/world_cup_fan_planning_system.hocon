@@ -176,7 +176,7 @@ Quality bar
 - Make multi-city routing realistic: include minimum transfer times and same-day travel warnings.
 - Keep recommendations actionable and easy to paste into an itinerary or budgeting document.
 """ ${aaosa_instructions},
-            "tools": ["openai_code_interpreter", "ddgs_search", "web_fetch", "https://api.you.com/mcp?profile=free"]
+            "tools": ["openai_code_interpreter", "ddgs_search", "web_fetch", "https://api.you.com/mcp/free"]
         },
         {
             "name": "social_and_local_experience_lead",
@@ -229,7 +229,7 @@ Quality bar
 - Favor fewer, higher-confidence recommendations over long lists.
 - Always offer at least one low-cost and one accessible option per city when feasible, and provide rainy-day or heat-day backups.
 """ ${aaosa_instructions},
-            "tools": ["ddgs_search", "web_fetch", "https://api.you.com/mcp?profile=free"]
+            "tools": ["ddgs_search", "web_fetch", "https://api.you.com/mcp/free"]
         },
         {
             "name": "budget_planner",

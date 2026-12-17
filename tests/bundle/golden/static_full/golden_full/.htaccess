@@ -1,0 +1,5 @@
+<IfModule mod_headers.c>
+  <FilesMatch "^(agent\-manifest\.json|golden_full\.network\.json|links\.json|agent\-mcp\.json|nsdeploy\.json|nsdeploy\-agent\.json)$">
+    Header always set Access-Control-Allow-Origin "*"
+  </FilesMatch>
+</IfModule>

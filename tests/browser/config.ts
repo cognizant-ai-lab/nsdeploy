@@ -33,7 +33,7 @@ export const MOCK_AGENT_LIMIT: number = 1000;
 /** The airline example's address. */
 export const AIRLINE: string = "http://127.0.0.1:8192";
 
-/** The travel agent system, which has its own MCP tools and You.com's behind its proxy. */
+/** The travel agent system, which calls You.com's MCP server through its /ext-mcp proxy. */
 export const MCP_SITE: string = "8120";
 
 /**

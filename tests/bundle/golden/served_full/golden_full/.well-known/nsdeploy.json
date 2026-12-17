@@ -1,0 +1,35 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "golden_full",
+      "front_man": "front",
+      "aliases": [
+        "golden_full",
+        "front"
+      ],
+      "url": "http://127.0.0.1:8080/golden_full"
+    }
+  ],
+  "imports": [
+    {
+      "network": "golden_full",
+      "reference": "partner",
+      "callers": [
+        "front"
+      ],
+      "status": "linked",
+      "target": "https://partner.example.test/partner_net"
+    },
+    {
+      "network": "golden_full",
+      "reference": "pending_peer",
+      "callers": [
+        "planner"
+      ],
+      "status": "pending"
+    }
+  ],
+  "site": "http://127.0.0.1:8080",
+  "links_endpoint": "/_nsdeploy/links"
+}

@@ -9,8 +9,8 @@ from nsdeploy.interfaces.dependency_source import DependencySource
 class EmptyDependencySource(DependencySource):
     """A dependency source that holds nothing, for a network that needs nothing.
 
-    A self-contained `.hocon` names no registry, includes no other file and imports no
-    coded tool. Such a build needs no external dependencies, and this is the source it is given.
+    A self-contained `.hocon` names no registry and includes no other file. Such a build needs
+    no external dependencies, and this is the source it is given.
 
     It exists so that "no dependency source" is a value rather than an absent one. The
     alternative is an optional source, which puts a `None` check in front of every

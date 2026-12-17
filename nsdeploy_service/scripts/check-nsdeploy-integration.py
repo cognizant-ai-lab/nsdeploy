@@ -42,11 +42,11 @@ SELF_CONTAINED: list[tuple[str, str]] = [
 # --- stdout strings summarize_build() scrapes --------------------------------
 # Mirrors nsdeploy_service/supervisor.py::_SECTIONS and _EXT_MCP_RE.
 REPORT_MARKERS: list[tuple[str, str, str]] = [
-    ("nsdeploy/resolve.py", "Hostable tools", "hostable_tools names"),
-    ("nsdeploy/resolve.py", "DEMO-MODE agents", "demo_mode_agents names"),
-    ("nsdeploy/resolve.py", "Missing tools", "missing_tools names"),
+    ("nsdeploy/deployment_report.py", "Ignored Python coded tools", "ignored_python_tools names"),
+    ("nsdeploy/deployment_report.py", "DEMO-MODE agents", "demo_mode_agents names"),
+    ("nsdeploy/deployment_report.py", "Missing tools", "missing_tools names"),
     ("nsdeploy/launcher.py", "External MCP (proxied):", "external_mcps URLs"),
-    ("nsdeploy/resolve.py", "→", "bullet arrow separator"),
+    ("nsdeploy/deployment_report.py", "→", "bullet arrow separator"),
 ]
 
 # --- names imported in process ----------------------------------------------
@@ -54,14 +54,14 @@ REPORT_MARKERS: list[tuple[str, str, str]] = [
 # restyles a built bundle without a rebuild, and bundler.py builds a static bundle,
 # which is a build product with no process to supervise. Each import is at module
 # level, so a rename upstream stops the service at start-up rather than mid-request.
-# The last two entries are keyword arguments rather than imports: both are passed by
-# name, so a rename upstream is a TypeError on the first build, not at start-up.
+# The last entry is a keyword argument rather than an import: it is passed by name,
+# so a rename upstream is a TypeError on the first build, not at start-up.
 IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/generate.py", "def generate_site", "bundler generates the static bundle"),
-    ("nsdeploy/generate.py", "def _theme_css", "themespec writes a build's own stylesheet"),
+    ("nsdeploy/bundle/theme_css.py", "class ThemeCss", "themespec writes a build's own stylesheet"),
     ("nsdeploy/resolve.py", "def resolve_hocon", "bundler resolves the uploaded HOCON"),
     ("nsdeploy/resolve.py", "def build_plan", "bundler classifies the resolved config"),
-    ("nsdeploy/resolve.py", "class DeploymentPlan", "the plan bundler reads front_man from"),
+    ("nsdeploy/deployment_plan.py", "class DeploymentPlan", "the plan bundler reads front_man from"),
     ("nsdeploy/dependency_workspace_factory.py", "class DependencyWorkspaceFactory",
      "the factory bundler selects a workspace from"),
     ("nsdeploy/dependency_workspace_factory.py", "def github", "bundler resolves includes from the repo"),
@@ -81,8 +81,6 @@ IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/site_source.py", "def load_site_theme", "themespec reads the editable source"),
     ("nsdeploy/site_source.py", "def site_source_exists",
      "themespec tests for an editable source"),
-    ("nsdeploy/resolve.py", "include_python_tools",
-     "the switch that keeps tool autoinstall out of the API process"),
     ("nsdeploy/generate.py", "static_bundle", "generate_site's static-bundle mode"),
 ]
 
@@ -90,9 +88,9 @@ IN_PROCESS: list[tuple[str, str, str]] = [
 BUNDLE: list[tuple[str, str, str]] = [
     ("nsdeploy/generate.py", "agent-manifest.json", "manifest filename"),
     ("nsdeploy/generate.py", ".network.json", "network JSON filename"),
-    ("nsdeploy/generate.py", "agent_mcp", "front_man lives under manifest.agent_mcp"),
-    ("nsdeploy/generate.py", "nsdeploy-link/v1", "linking protocol version"),
-    ("nsdeploy/generate.py", "nsdeploy-agent-mcp/v1", "agent-mcp protocol version"),
+    ("nsdeploy/bundle/manifest_builder.py", "agent_mcp", "front_man lives under manifest.agent_mcp"),
+    ("nsdeploy/bundle/linking_metadata.py", "nsdeploy-link/v1", "linking protocol version"),
+    ("nsdeploy/bundle/agent_mcp_metadata.py", "nsdeploy-agent-mcp/v1", "agent-mcp protocol version"),
     ("nsdeploy/steward.py", "class PublicAgentMcpGateway",
      "class path baked into every generated steward HOCON"),
 ]

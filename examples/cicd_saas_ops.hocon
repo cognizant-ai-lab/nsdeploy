@@ -462,7 +462,7 @@ Operating principles
 - Prefer actionable guidance and measurable next steps; set expectations and follow through.
 - Document everything needed for handoff so engineering/SRE can act without re-asking basic questions.
 """ ${aaosa_instructions},
-            "tools": ["ddgs_search", "https://api.you.com/mcp?profile=free"]
+            "tools": ["ddgs_search", "https://api.you.com/mcp/free"]
         },
         {
             "name": "ddgs_search",

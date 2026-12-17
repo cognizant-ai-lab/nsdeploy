@@ -1,8 +1,8 @@
 """
 Launch the deployed site: one static origin that serves the generated site + the
 neuro-san-web runtime, an OpenAI-compatible MOCK LLM router and a BYOK pass-through
-proxy (both same-origin under /v1 and /byok/v1), plus one MCP server subprocess per
-hostable tool. No neuro-san server is involved.
+proxy (both same-origin under /v1 and /byok/v1), plus the public MCP facade
+subprocess. No neuro-san server is involved, and no Python coded tool runs.
 """
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import re
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
@@ -37,8 +36,7 @@ from nsdeploy.byok import BYOK_AUTH_HEADER
 from nsdeploy.byok import BYOK_MODEL_HEADER
 from nsdeploy.commerce.service import CommerceSite
 from nsdeploy.commerce.service import from_plan
-from nsdeploy.resolve import DeploymentPlan
-from nsdeploy.resolve import HostableTool
+from nsdeploy.deployment_plan import DeploymentPlan
 
 # The vendored neuro-san-web browser runtime (self-contained ES modules) ships inside
 # the package as data so editable and regular installs both find it. Overridable via
@@ -149,7 +147,7 @@ def _responses_to_chat(body: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List
 
 # pylint: disable-next=too-many-arguments,too-many-positional-arguments,too-many-statements  # closure-based handler
 def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: List[str],
-                 local_mcps: Optional[List[str]] = None, facade_mcp: Optional[str] = None,
+                 facade_mcp: Optional[str] = None,
                  commerce: Optional[CommerceSite] = None) -> Type[BaseHTTPRequestHandler]:
     """
     Build the HTTP request handler class for the deployed site origin.
@@ -158,14 +156,11 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
     :param upstream: OpenAI-compatible upstream base URL for the BYOK proxy.
     :param runtime_dir: Directory holding the neuro-san-web browser runtime.
     :param ext_mcps: External MCP server URLs proxied under /ext-mcp/<i>/mcp.
-    :param local_mcps: Private local MCP server URLs proxied under /_mcp/<i>/mcp.
     :param facade_mcp: URL of the public MCP facade proxied under /mcp.
     :param commerce: Optional commerce service that handles /commerce requests.
     :return: A BaseHTTPRequestHandler subclass bound to these settings.
     """
     ext_mcp_re: re.Pattern[str] = re.compile(r"^/ext-mcp/(\d+)/mcp$")
-    local_mcp_re: re.Pattern[str] = re.compile(r"^/_mcp/(\d+)/mcp$")
-    local_mcps = local_mcps or []
     facade_mcp = facade_mcp or ""
     link_lock: threading.Lock = threading.Lock()
 
@@ -215,10 +210,7 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
                 return self._save_link(raw)
             if path == "/mcp" and facade_mcp:
                 return self._mcp_proxy(facade_mcp, raw, "public facade", "POST")
-            m: Optional[re.Match[str]] = local_mcp_re.match(path)
-            if m:
-                return self._local_mcp_proxy(int(m.group(1)), raw, "POST")
-            m = ext_mcp_re.match(path)
+            m: Optional[re.Match[str]] = ext_mcp_re.match(path)
             if m:
                 return self._ext_mcp_proxy(int(m.group(1)), raw, "POST")
             self._send(404, b"not found", "text/plain")
@@ -233,10 +225,7 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
             path: str = self.path.split("?")[0]
             if path == "/mcp" and facade_mcp:
                 return self._mcp_proxy(facade_mcp, b"", "public facade", "DELETE")
-            m: Optional[re.Match[str]] = local_mcp_re.match(path)
-            if m:
-                return self._local_mcp_proxy(int(m.group(1)), b"", "DELETE")
-            m = ext_mcp_re.match(path)
+            m: Optional[re.Match[str]] = ext_mcp_re.match(path)
             if m:
                 return self._ext_mcp_proxy(int(m.group(1)), b"", "DELETE")
             self._send(404, b"not found", "text/plain")
@@ -481,12 +470,7 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
                     break
                 self.wfile.write(chunk)
 
-        # --- same-origin proxies to private local/external MCP servers -------------
-        def _local_mcp_proxy(self, index: int, raw: bytes, method: str) -> None:
-            if index < 0 or index >= len(local_mcps):
-                return self._send(404, b"unknown local MCP", "text/plain")
-            return self._mcp_proxy(local_mcps[index], raw, "local", method)
-
+        # --- same-origin proxies to external MCP servers --------------------------
         def _ext_mcp_proxy(self, index: int, raw: bytes, method: str) -> None:
             if index < 0 or index >= len(ext_mcps):
                 return self._send(404, b"unknown external MCP", "text/plain")
@@ -574,10 +558,7 @@ def make_handler(site_dir: Path, upstream: str, runtime_dir: Path, ext_mcps: Lis
                 return commerce.handle(self)
             if path == "/mcp" and facade_mcp:
                 return self._mcp_proxy(facade_mcp, b"", "public facade", "GET")
-            m: Optional[re.Match[str]] = local_mcp_re.match(path)
-            if m:
-                return self._local_mcp_proxy(int(m.group(1)), b"", "GET")
-            m = ext_mcp_re.match(path)
+            m: Optional[re.Match[str]] = ext_mcp_re.match(path)
             if m:
                 return self._ext_mcp_proxy(int(m.group(1)), b"", "GET")
             if path == "/byok/v1/models":
@@ -684,53 +665,9 @@ def _stop_process(proc: subprocess.Popen) -> None:
         proc.wait()
 
 
-def spawn_mcp_servers(plan: DeploymentPlan, studio_root: Path, python_exe: str) -> List[Tuple[subprocess.Popen, int]]:
-    """Start one FastMCP server per tool on an available private runtime port."""
-    bindings: List[Tuple[subprocess.Popen, int]] = []
-    # NOTE: tool subprocesses currently inherit the full host environment (some studio
-    # coded tools construct provider clients from it). Tightening this to scrubbed_env()
-    # is tracked separately together with the affected tools.
-    env: Dict[str, str] = dict(os.environ)
-    repo_root: str = str(Path(__file__).resolve().parents[1])
-    env["PYTHONPATH"] = os.pathsep.join([repo_root, str(studio_root), env.get("PYTHONPATH", "")])
-    try:
-        index: int
-        tool: HostableTool
-        for index, tool in enumerate(plan.hostable_tools):
-            last_error: Optional[Exception] = None
-            attempt: int
-            for attempt in range(5):
-                port: int = _free_tcp_port()
-                spec: Dict[str, Any] = {"name": tool.name, "module": tool.module, "class_name": tool.class_name,
-                                        "description": tool.description, "parameters": tool.parameters, "port": port}
-                spec_file: Path = Path(tempfile.gettempdir()) / (
-                    f"nsdeploy_{os.getpid()}_{index}_{attempt}.json")
-                spec_file.write_text(json.dumps(spec), encoding="utf-8")
-                # pylint: disable-next=consider-using-with  # long-lived subprocess owned by the caller
-                proc: subprocess.Popen = subprocess.Popen(
-                    [python_exe, "-m", "nsdeploy.mcp_host", "--studio", str(studio_root),
-                     "--spec", str(spec_file)], env=env, cwd=repo_root,
-                )
-                try:
-                    _wait_for_listener(proc, port)
-                    bindings.append((proc, port))
-                    break
-                # pylint: disable-next=broad-exception-caught  # any startup failure triggers a retry
-                except Exception as exc:
-                    last_error = exc
-                    _stop_process(proc)
-            else:
-                raise RuntimeError(f"Could not start MCP tool {tool.name}: {last_error}")
-    except Exception:
-        for proc, _ in bindings:
-            _stop_process(proc)
-        raise
-    return bindings
-
-
 class Launcher:
     """
-    Serves a generated site on loopback, with its MCP tool servers and public facade.
+    Serves a generated site on loopback, with its public MCP facade.
 
     `serve` is the entry point. It starts the subprocesses, serves until interrupted,
     and then stops every subprocess it started.
@@ -742,17 +679,16 @@ class Launcher:
     @staticmethod
     # A top-level entry point wiring every server.
     # pylint: disable-next=too-many-arguments,too-many-locals,too-many-statements
-    def serve(site_dir: Path, plan: DeploymentPlan, studio_root: Path, *, port: int = 8080,
+    def serve(site_dir: Path, plan: DeploymentPlan, *, port: int = 8080,
               site_base: Optional[str] = None,
               upstream: str = "https://api.openai.com/v1", python_exe: Optional[str] = None,
               runtime_dir: Optional[Path] = None, ext_mcps: Optional[List[str]] = None,
               facade_upstream: Optional[str] = None, mock_llm: bool = False) -> None:
         """
-        Start the MCP tool servers and the public facade, then serve the site until interrupted.
+        Start the public facade, then serve the site until interrupted.
 
         :param site_dir: Directory holding the generated site files.
         :param plan: The resolved deployment plan.
-        :param studio_root: Root of the studio that provides the coded tools.
         :param port: Loopback port the site origin listens on.
         :param site_base: Public base URL of the site, when it differs from the loopback address.
         :param upstream: OpenAI-compatible upstream base URL for the BYOK proxy.
@@ -769,17 +705,15 @@ class Launcher:
             raise SystemExit(f"error: the browser runtime is not built ({generated} is missing). "
                              "Run `npm install && npm run build` in runtime-build/ first.")
         ext_mcps = ext_mcps or []
-        bindings: List[Tuple[subprocess.Popen, int]] = spawn_mcp_servers(plan, studio_root, python_exe)
         facade_proc: Optional[subprocess.Popen] = None
         try:
-            local_mcps: List[str] = [f"http://127.0.0.1:{private_port}/mcp" for _, private_port in bindings]
             facade_port: int = _free_tcp_port()
             facade_upstream = facade_upstream or os.environ.get("NSDEPLOY_FACADE_UPSTREAM") or upstream
             repo_root: str = str(Path(__file__).resolve().parents[1])
             # The facade runs the network for MCP callers with *their* BYOK credentials, so it
             # must not even be able to see the host's provider credentials.
             env: Dict[str, str] = scrubbed_env(os.environ)
-            env["PYTHONPATH"] = os.pathsep.join([repo_root, str(studio_root), env.get("PYTHONPATH", "")])
+            env["PYTHONPATH"] = os.pathsep.join([repo_root, env.get("PYTHONPATH", "")])
             # pylint: disable-next=consider-using-with  # stopped in the finally block below
             facade_proc = subprocess.Popen(
                 _facade_command(python_exe, site_dir, plan, port, facade_port, facade_upstream,
@@ -788,7 +722,7 @@ class Launcher:
             )
             _wait_for_listener(facade_proc, facade_port)
             commerce: Optional[CommerceSite] = from_plan(plan, site_dir, site_base or f"http://127.0.0.1:{port}")
-            handler: Type[BaseHTTPRequestHandler] = make_handler(site_dir, upstream, runtime_dir, ext_mcps, local_mcps,
+            handler: Type[BaseHTTPRequestHandler] = make_handler(site_dir, upstream, runtime_dir, ext_mcps,
                                                                  f"http://127.0.0.1:{facade_port}/mcp", commerce)
             httpd: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", port), handler)
             url: str = (site_base or f"http://127.0.0.1:{port}").rstrip("/") + "/"
@@ -799,18 +733,12 @@ class Launcher:
             print(f"    LLM default: {llm_default}  ·  BYOK upstream → {upstream}")
             print(f"    Public MCP facade: /mcp  →  127.0.0.1:{facade_port}  ·  LLM: caller BYOK → {facade_upstream}"
                   f"  ·  steward: {plan.network_name}_private_steward.hocon")
-            if plan.hostable_tools:
-                print("    MCP tool servers (same-origin proxy → private subprocess):")
-                i: int
-                tool: HostableTool
-                private_port: int
-                for i, (tool, (_, private_port)) in enumerate(zip(plan.hostable_tools, bindings)):
-                    print(f"      • {tool.name}  →  /_mcp/{i}/mcp  →  127.0.0.1:{private_port}")
+            i: int
             target: str
             for i, target in enumerate(ext_mcps):
                 print(f"    External MCP (proxied): /ext-mcp/{i}/mcp  →  {target}")
             if plan.link_slots:
-                pending: int = len(set(plan.link_slots) - set(plan.links))
+                pending: int = len(plan.pending_links())
                 print(f"    Linker: {pending} pending agent-network link(s); outbound bindings stay on this site")
             print("    Ctrl-C to stop.\n")
             try:
@@ -822,6 +750,3 @@ class Launcher:
         finally:
             if facade_proc is not None:
                 _stop_process(facade_proc)
-            proc: subprocess.Popen
-            for proc, _ in bindings:
-                _stop_process(proc)

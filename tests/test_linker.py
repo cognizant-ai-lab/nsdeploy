@@ -5,22 +5,22 @@ from pathlib import Path
 from typing import Any
 from typing import Dict
 
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.manifest_builder import ManifestBuilder
+from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.generate import build_manifest
 from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.generate import generate_site
-from nsdeploy.generate import rewrite_config
 from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import NetworkDescription
 from nsdeploy.linker import describe_config
 from nsdeploy.linker import load_link_file
 from nsdeploy.linker import write_link_file
+from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.resolve import DEMO_MODE_MARKER
-from nsdeploy.resolve import DeploymentPlan
-from nsdeploy.resolve import HostableTool
 from nsdeploy.resolve import build_plan
-from nsdeploy.theme import ThemeSpec
 
 
 class LinkerTests(unittest.TestCase):
@@ -44,11 +44,12 @@ class LinkerTests(unittest.TestCase):
                 "tools": ["airline_reservations"],
             }]
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
         self.assertEqual(plan.missing_tools, [])
         self.assertEqual(plan.link_slots, {"airline_reservations": ["travel_concierge"]})
 
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(deployed["tools"][0]["tools"], ["airline_reservations"])
         self.assertIn("airline_reservations", deployed["link_slots"])
 
@@ -62,8 +63,9 @@ class LinkerTests(unittest.TestCase):
                 "tools": ["airline_reservations"],
             }],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(
             deployed["tools"][0]["tools"],
             ["http://127.0.0.1:8092/link_demo_airline"],
@@ -80,20 +82,18 @@ class LinkerTests(unittest.TestCase):
                 "tools": [remote],
             }],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "greenbank_farm", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "greenbank_farm", [], self.source)
 
         self.assertEqual(plan.external_networks, [remote])
         self.assertEqual(plan.external_mcps, [])
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8094", cruse=False)
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8094", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(deployed["tools"][0]["tools"], [remote])
 
-        manifest: Dict[str, Any] = build_manifest(
-            plan, deployed,
-            "http://127.0.0.1:8094/v1",
-            "http://127.0.0.1:8094/byok/v1",
-            "http://127.0.0.1:8094",
-            ThemeSpec(),
-        )
+        manifest_options: BundleOptions = BundleOptions(mock_router="http://127.0.0.1:8094/v1",
+                                                        byok_router="http://127.0.0.1:8094/byok/v1",
+                                                        site_base="http://127.0.0.1:8094")
+        manifest: Dict[str, Any] = ManifestBuilder.build(plan, manifest_options, ServedHostingProfile())
         self.assertIn("http://127.0.0.1:8093", manifest["allowed_peers"])
         self.assertEqual(manifest["llm_router"]["base_url"], "http://127.0.0.1:8094/byok/v1")
         self.assertFalse(manifest["llm_router"]["mock"])
@@ -106,15 +106,10 @@ class LinkerTests(unittest.TestCase):
             config={"tools": [{"name": "front", "instructions": "Help."}]},
             front_man="front",
         )
-        config: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
-        manifest: Dict[str, Any] = build_manifest(
-            plan, config,
-            "http://127.0.0.1:8091/v1",
-            "http://127.0.0.1:8091/byok/v1",
-            "http://127.0.0.1:8091",
-            ThemeSpec(),
-            mock_llm=True,
-        )
+        options: BundleOptions = BundleOptions(mock_router="http://127.0.0.1:8091/v1",
+                                               byok_router="http://127.0.0.1:8091/byok/v1",
+                                               site_base="http://127.0.0.1:8091", mock_llm=True)
+        manifest: Dict[str, Any] = ManifestBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(manifest["llm_router"]["base_url"], "http://127.0.0.1:8091/v1")
         self.assertEqual(manifest["llm_router"]["mock_router"], "http://127.0.0.1:8091/v1")
         self.assertTrue(manifest["llm_router"]["mock"])
@@ -129,23 +124,33 @@ class LinkerTests(unittest.TestCase):
                 "tools": [remote],
             }],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "demo", [], self.source)
+        plan: DeploymentPlan = build_plan(config, "demo", [], self.source)
 
         self.assertEqual(plan.external_mcps, [remote])
         self.assertEqual(plan.external_networks, [])
 
-    def test_static_plan_skips_python_tool_resolution(self) -> None:
-        """Check static plan skips python tool resolution."""
+    def test_python_coded_tools_are_ignored_with_a_warning(self) -> None:
+        """Check that class and toolbox entries are ignored with a warning and dropped from the deployed network."""
         config: Dict[str, Any] = {"tools": [
-            {"name": "front", "instructions": "Help.", "tools": ["private_search"]},
-            {"name": "private_search", "class": "missing.Search"},
+            {"name": "front", "instructions": "Help.", "tools": ["private_search", "web", "call_agent", "helper"]},
+            {"name": "private_search", "class": "search.Search"},
+            {"name": "web", "toolbox": "web_fetch"},
+            {"name": "call_agent", "toolbox": "call_agent"},
+            {"name": "helper", "instructions": "Assist."},
         ]}
-        plan: DeploymentPlan = build_plan(
-            config, {}, "portable", [], self.source, include_python_tools=False,
-        )
-        self.assertEqual(plan.hostable_tools, [])
+        logs: Any
+        with self.assertLogs("nsdeploy.resolve", level="WARNING") as logs:
+            plan: DeploymentPlan = build_plan(config, "portable", [], self.source)
+        self.assertEqual(plan.ignored_python_tools, ["private_search", "web"])
+        self.assertEqual(plan.omitted_tools, ["call_agent"])
         self.assertEqual(plan.missing_tools, [])
-        self.assertEqual(plan.omitted_tools, ["private_search"])
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("private_search (class search.Search)", logs.output[0])
+        self.assertIn("web (toolbox web_fetch)", logs.output[1])
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
+        self.assertEqual([item["name"] for item in deployed["tools"]], ["front", "helper"])
+        self.assertEqual(deployed["tools"][0]["tools"], ["helper"])
 
     def test_unlinked_demo_leaf_remains_as_local_fallback(self) -> None:
         """Check unlinked demo leaf remains as local fallback."""
@@ -163,8 +168,9 @@ class LinkerTests(unittest.TestCase):
                 },
             ],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
 
         self.assertEqual(plan.demo_link_fallbacks, ["link_demo_airline"])
         self.assertEqual(plan.replaced_agents, [])
@@ -189,8 +195,9 @@ class LinkerTests(unittest.TestCase):
                 },
             ],
         }
-        plan: DeploymentPlan = build_plan(config, {}, "travel_agency", [], self.source)
-        deployed: Dict[str, Any] = rewrite_config(plan, "http://127.0.0.1:8091", cruse=False)
+        plan: DeploymentPlan = build_plan(config, "travel_agency", [], self.source)
+        options: BundleOptions = BundleOptions(site_base="http://127.0.0.1:8091", cruse=False)
+        deployed: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
 
         self.assertEqual(plan.replaced_agents, ["link_demo_airline"])
         self.assertEqual([item["name"] for item in deployed["tools"]], ["travel_concierge"])
@@ -234,21 +241,20 @@ class LinkerTests(unittest.TestCase):
         desc: NetworkDescription = describe_config(config, "travel_agency")
         self.assertEqual(desc.imports, {"link_demo_airline": ["travel_concierge"]})
 
-    def test_hosted_tool_uses_same_origin_proxy_and_manifest_allows_it(self) -> None:
-        """Check hosted tool uses same origin proxy and manifest allows it."""
-        tool: HostableTool = HostableTool("search", "x.Search", "coded_tools.x", "Search", "Search", {})
+    def test_an_ignored_python_tool_is_dropped_and_the_site_is_not_a_peer(self) -> None:
+        """Check that an ignored Python tool is dropped and the site does not list itself as a peer."""
         plan: DeploymentPlan = DeploymentPlan(
-            network_name="demo", config={"tools": []}, front_man="front",
-            hostable_tools=[tool],
+            network_name="demo", config={"tools": [{"name": "front", "instructions": "Help.", "tools": ["search"]}]},
+            front_man="front", ignored_python_tools=["search"],
         )
         site: str = "http://127.0.0.1:8091"
-        plan.config = {
-            "tools": [{"name": "front", "instructions": "Help.", "tools": ["search"]}]
-        }
-        config: Dict[str, Any] = rewrite_config(plan, site, cruse=False)
-        self.assertEqual(config["tools"][0]["tools"], [f"{site}/_mcp/0/mcp"])
-        manifest: Dict[str, Any] = build_manifest(plan, config, f"{site}/v1", f"{site}/byok/v1", site, ThemeSpec())
-        self.assertIn(site, manifest["allowed_peers"])
+        options: BundleOptions = BundleOptions(site_base=site, cruse=False)
+        config: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
+        self.assertEqual(config["tools"][0]["tools"], [])
+        manifest_options: BundleOptions = BundleOptions(mock_router=f"{site}/v1", byok_router=f"{site}/byok/v1",
+                                                        site_base=site)
+        manifest: Dict[str, Any] = ManifestBuilder.build(plan, manifest_options, ServedHostingProfile())
+        self.assertNotIn(site, manifest["allowed_peers"])
         self.assertEqual(manifest["peer_policy"]["mode"], "open")
         self.assertEqual(manifest["agent_mcp"]["endpoint"], f"{site}/mcp")
         self.assertEqual(manifest["agent_mcp"]["llm_credentials"]["mode"], "caller-byok")
@@ -296,9 +302,6 @@ class LinkerTests(unittest.TestCase):
 
     def test_static_bundle_is_self_contained_and_omits_server_features(self) -> None:
         """Check static bundle is self contained and omits server features."""
-        python_tool: HostableTool = HostableTool(
-            "search", "x.Search", "coded_tools.x", "Search", "Search", {},
-        )
         direct_mcp: str = "https://tools.example/mcp"
         plan: DeploymentPlan = DeploymentPlan(
             network_name="portable",
@@ -307,7 +310,7 @@ class LinkerTests(unittest.TestCase):
                 "tools": ["search", direct_mcp],
             }]},
             front_man="front",
-            hostable_tools=[python_tool],
+            ignored_python_tools=["search"],
             external_mcps=[direct_mcp],
         )
         out: Path = self.root / "portable"

@@ -586,7 +586,7 @@ Quality bar
 - Messaging should be clear, neighborly, and action-oriented with specific CTAs and next steps.
 - Ensure every campaign has a tracking approach (unique link, keyword, intake form field, or message tag).
 """ ${aaosa_instructions},
-            "tools": ["main_street_exchange", "ddgs_search", "web_fetch", "https://api.you.com/mcp?profile=free"]
+            "tools": ["main_street_exchange", "ddgs_search", "web_fetch", "https://api.you.com/mcp/free"]
         },
         {
             "name": "municipal_procurement_liaison",

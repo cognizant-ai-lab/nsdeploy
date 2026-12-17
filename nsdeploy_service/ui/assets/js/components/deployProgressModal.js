@@ -72,19 +72,11 @@ function humanizeLogLine(line) {
   const text = raw.trim();
   if (!text) return '';
 
-  // Milestones first, so the ones nsdeploy prints indented (its pip-install notice)
-  // still survive the indentation filter below.
-  if (/^…?installing dependency/i.test(text)) {
-    const name = text.match(/'([^']+)'/);
-    return name
-      ? `Installing ${name[1]}, a package one of your tools needs…`
-      : 'Installing a package one of your tools needs…';
-  }
+  // Milestones first.
   if (/^▶\s*Resolving/i.test(text)) return 'Reading your network definition…';
   if (/^Network:/i.test(text)) return 'Network definition understood.';
-  if (/Hostable tools/i.test(text)) return 'Working out which tools can be hosted…';
+  if (/Ignored Python coded tools/i.test(text)) return 'Skipping Python coded tools, which are not supported…';
   if (/^✅\s*Generated site/i.test(text)) return 'Site generated. Starting it up…';
-  if (/MCP tool servers/i.test(text)) return 'Starting a tool server for each hosted tool…';
   if (/is live:/i.test(text)) return 'The site is up — checking it answers…';
   if (/DEMO-MODE agents/i.test(text)) return 'Noting which agents are not grounded yet…';
 
@@ -298,7 +290,7 @@ export function showDeployProgress(view, { onSettled } = {}) {
   // Nothing else — there is no decision to make here, so there is nothing to read.
   function paintBuilding() {
     render(body, `
-      ${loaderArt({ agents: network?.agent_count, tools: network?.hostable_tools?.length })}
+      ${loaderArt({ agents: network?.agent_count, tools: network?.external_mcps?.length })}
       ${pips(status)}
       <p class="lnow">${esc(activity || 'Setting things up…')}</p>
       <p class="lclock">${esc(clockLabel())}</p>

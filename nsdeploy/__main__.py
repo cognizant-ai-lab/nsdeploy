@@ -1,11 +1,11 @@
 """
 nsdeploy — take a neuro-san(-studio) agent-network HOCON, check its dependencies,
-host its tools as MCP servers, generate a static site, and serve the network as a
-website. No neuro-san server; the browser runtime runs the agents.
+generate a static site, and serve the network as a website. No neuro-san server; the
+browser runtime runs the agents. Python coded tools are not supported: they are
+ignored with a warning.
 
-By default the tool files it needs (aaosa.hocon, toolbox_info.hocon, coded-tool
-sources, …) are pulled from the public neuro-san-studio GitHub repo — no local studio
-checkout required. Use --studio to point at a local checkout instead.
+By default the files a network includes (aaosa.hocon, …) are pulled from the public
+neuro-san-studio GitHub repo — no local studio checkout required. Use --studio to point at a local checkout instead.
 
 Usage:
     python -m nsdeploy <network.hocon> [--repo R --ref REF | --studio DIR]
@@ -27,6 +27,7 @@ from typing import Dict
 from typing import List
 from typing import Optional
 
+from nsdeploy.actions.action_discovery import ActionDiscovery
 from nsdeploy.actions.action_lock import ActionLock
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
@@ -38,10 +39,9 @@ from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.launcher import Launcher
 from nsdeploy.linker import load_deploy_links
 from nsdeploy.linker import run_link_command
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.deployment_report import DeploymentReport
 from nsdeploy.resolve import build_plan
-from nsdeploy.resolve import format_report
-from nsdeploy.resolve import load_toolbox_info
 from nsdeploy.resolve import resolve_hocon
 from nsdeploy.site_source import load_site_theme
 from nsdeploy.site_source import seed_site_source
@@ -95,7 +95,7 @@ def main() -> int:
     ap: argparse.ArgumentParser = argparse.ArgumentParser(prog="nsdeploy", description=__doc__)
     ap.add_argument("hocon", help="path to the agent-network HOCON")
     ap.add_argument("--studio", default=None, help="local neuro-san-studio checkout (overrides GitHub)")
-    ap.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub repo for tool files (default {DEFAULT_REPO})")
+    ap.add_argument("--repo", default=DEFAULT_REPO, help=f"GitHub repo for included files (default {DEFAULT_REPO})")
     ap.add_argument("--ref", default=DEFAULT_REF, help=f"git ref/branch/tag (default {DEFAULT_REF})")
     ap.add_argument("--port", type=int, default=8080, help="site port (default 8080)")
     ap.add_argument("--site-url", default=None,
@@ -170,7 +170,7 @@ def main() -> int:
     ap.add_argument("--no-serve", action="store_true", help="generate the site but don't launch")
     ap.add_argument("--static-bundle", action="store_true",
                     help="emit a self-contained static webroot (direct-CORS "
-                         "BYOK/MCP, no Python tools or public MCP facade)")
+                         "BYOK/MCP, no public MCP facade)")
     ap.add_argument("--mock-llm", action="store_true",
                     help="developer mode: make the deterministic keyless mock LLM the default")
     args: argparse.Namespace = ap.parse_args()
@@ -206,7 +206,7 @@ def main() -> int:
         print(f"▶ Resolving {hocon_path.name} (studio: {args.studio}) …\n")
     else:
         workspace = DependencyWorkspaceFactory.github(args.repo, args.ref)
-        print(f"▶ Resolving {hocon_path.name} (tools from github:{args.repo}@{args.ref}) …\n")
+        print(f"▶ Resolving {hocon_path.name} (includes from github:{args.repo}@{args.ref}) …\n")
 
     network_name: str = hocon_path.stem
     site_dir: Path = (Path(args.site_dir).resolve() if args.site_dir
@@ -218,10 +218,9 @@ def main() -> int:
                                          or args.action_refresh or args.action_allow or args.action_include_all
                                          or action_lock.exists()):
         try:
-            discovered_actions = ActionLock.prepare(action_lock, args.action_site, args.action_spec,
-                                                    args.site_url or "", args.action_refresh,
-                                                    args.action_include_all, args.action_allow,
-                                                    args.action_max_pages)
+            lock: ActionLock = ActionLock(action_lock, args.action_site, args.action_spec)
+            discovery: ActionDiscovery = ActionDiscovery(lock, args.site_url or "", args.action_max_pages)
+            discovered_actions = discovery.discover(args.action_refresh, args.action_include_all, args.action_allow)
         except (ValueError, OSError) as exc:
             ap.error(str(exc))
     try:
@@ -279,13 +278,9 @@ def main() -> int:
             return 2
     if cailville_draft is not None:
         private_steward_sites.update(cailville.public_site_directory(cailville_draft.community))
-    toolbox_info: Dict[str, Any] = {} if args.static_bundle else load_toolbox_info(workspace)
-    plan: DeploymentPlan = build_plan(
-        config, toolbox_info, network_name, missing_includes, workspace,
-        include_python_tools=not args.static_bundle,
-    )
+    plan: DeploymentPlan = build_plan(config, network_name, missing_includes, workspace)
 
-    print(format_report(plan, static_bundle=args.static_bundle))
+    print(DeploymentReport.generate_report(plan, static_bundle=args.static_bundle))
     print()
 
     if not plan.front_man:
@@ -378,10 +373,6 @@ def main() -> int:
     bundle_label: str = "static bundle" if args.static_bundle else "site"
     print(f"✅ Generated {bundle_label} → {out_dir}" + ("" if args.no_cruse else "  (+CRUSE generative UI)"))
     if args.static_bundle:
-        omitted_tools: List[str] = sorted({tool.name for tool in plan.hostable_tools} | set(plan.omitted_tools))
-        if omitted_tools:
-            omitted: str = ", ".join(omitted_tools)
-            print(f"   static bundle: omitted Python tools: {omitted}")
         if plan.external_mcps:
             print("   static bundle: external MCP servers will be called directly and must allow CORS")
         print("   static bundle: public MCP facade and private steward are not included")
@@ -399,8 +390,7 @@ def main() -> int:
         print("   (static output: not launching)" if args.static_bundle else "   (--no-serve: not launching)")
         return 0
 
-    # The import root holds the (materialized) coded-tool sources the MCP hosts import.
-    Launcher.serve(out_dir, plan, workspace.import_root(), port=args.port, site_base=site_base,
+    Launcher.serve(out_dir, plan, port=args.port, site_base=site_base,
                    upstream=args.upstream,
                    runtime_dir=runtime_dir, ext_mcps=plan.external_mcps,
                    facade_upstream=args.facade_upstream, mock_llm=args.mock_llm)

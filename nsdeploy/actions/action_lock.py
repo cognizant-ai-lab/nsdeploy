@@ -8,84 +8,107 @@ from typing import Sequence
 from typing import Set
 from typing import Union
 
-from nsdeploy.actions.action_discovery import ActionDiscovery
-from nsdeploy.actions.public_url import PublicUrl
-
 
 class ActionLock:
     """
     Keeps the discovered-actions lock file: the publisher-reviewed record of which actions a site offers.
 
-    The first build discovers the actions and writes the lock. Later builds reuse the lock, so the
-    actions do not change unless the publisher asks for a refresh. An action is offered only when
-    the publisher has enabled it, in the lock or on the command line.
+    One instance stands for one lock file and the sources it must match, the start URL and the
+    OpenAPI specification given for this build. The instance holds the lock document, either loaded
+    from the file or recorded from a fresh discovery (see `ActionDiscovery`). An action is offered
+    only when the publisher has enabled it, in the lock or on the command line.
     """
 
     VERSION: int = 1
 
-    @staticmethod
-    # pylint: disable-next=too-many-arguments,too-many-positional-arguments
-    def prepare(lock_path: Union[str, Path], site: Optional[str] = None, spec: Optional[str] = None,
-                site_url: str = "", refresh: bool = False, include_all: bool = False,
-                allow: Sequence[str] = (), max_pages: int = 6) -> Dict[str, Any]:
+    def __init__(self, lock_path: Union[str, Path], site: Optional[str] = None, spec: Optional[str] = None) -> None:
         """
-        Load or (re)discover the action lock, apply enablement choices and write it back.
+        Prepare the lock for one build.
 
         :param lock_path: The path of the discovered-actions lock file.
-        :param site: The public start URL for discovery.
-        :param spec: Optional OpenAPI JSON path or URL.
-        :param site_url: The publishing site URL used for CORS probes.
-        :param refresh: Whether to rediscover even if a lock file exists.
-        :param include_all: Whether to enable every discovered action.
-        :param allow: Names of actions to enable.
-        :param max_pages: The maximum number of pages to visit during discovery.
-        :return: The lock document.
-        :raises ValueError: On an invalid lock, changed source, unknown names, or no enabled actions.
+        :param site: The public start URL given for this build, or None.
+        :param spec: The OpenAPI JSON path or URL given for this build, or None.
         """
-        path: Path = Path(lock_path)
-        doc: Dict[str, Any] = {}
-        if path.exists() and not refresh:
-            doc = ActionLock._load(path, site, spec)
-        else:
-            if not site:
-                raise ValueError("--action-site is required for initial discovery or refresh.")
-            doc = ActionDiscovery.discover(site, spec, site_url, max_pages)
-        actions: List[Dict[str, Any]] = doc.get("actions")
-        ActionLock._enable(actions, include_all, allow)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        count: int = ActionLock._enabled_count(actions)
-        print(f"   discovered actions: {count}/{len(actions)} enabled; review {path}")
-        issue: Dict[str, Any]
-        # Show each discovery note, so the publisher sees what was left out.
-        for issue in doc.get("issues", []):
-            print(f"   discovery note: {issue.get('source')}: {issue.get('reason')}")
-        if not count:
-            raise ValueError(f"No discovered actions enabled. Review {path}, set selected enabled fields to true, "
-                             "or use --action-allow NAME. --action-include-all enables all supported candidates "
-                             "for a test site.")
-        site_origin: Optional[str] = PublicUrl.origin(site_url) if site_url else None
-        if doc.get("siteOrigin") != site_origin:
-            print("   WARNING: publishing origin differs from the discovery checks; browser CORS needs verification.")
-        return doc
+        self._path: Path = Path(lock_path)
+        self._site: Optional[str] = site
+        self._spec: Optional[str] = spec
+        self._doc: Dict[str, Any] = {}
 
-    @staticmethod
-    def _load(path: Path, site: Optional[str], spec: Optional[str]) -> Dict[str, Any]:
+    def get_site(self) -> Optional[str]:
         """
-        Read an existing lock and check that it was made from the same sources.
+        Get the start URL given for this build.
 
-        :param path: The lock file path.
-        :param site: The start URL given for this build, or None.
-        :param spec: The OpenAPI path or URL given for this build, or None.
-        :return: The lock document.
+        :return: The public start URL, or None.
+        """
+        return self._site
+
+    def get_spec(self) -> Optional[str]:
+        """
+        Get the OpenAPI specification given for this build.
+
+        :return: The OpenAPI JSON path or URL, or None.
+        """
+        return self._spec
+
+    def exists(self) -> bool:
+        """
+        Tell whether the lock file exists.
+
+        :return: True if the lock file exists.
+        """
+        return self._path.exists()
+
+    def load(self) -> None:
+        """
+        Read the existing lock file and check that it was made from the sources given for this build.
+
         :raises ValueError: If the lock is invalid or a given source differs from the recorded one.
+        :raises OSError: If the lock file cannot be read.
         """
-        doc: Dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        doc: Dict[str, Any] = json.loads(self._path.read_text(encoding="utf-8"))
+        # A valid lock has the current version and a list of actions.
         if doc.get("version") != ActionLock.VERSION or not isinstance(doc.get("actions"), list):
             raise ValueError("Invalid discovered-actions lock file.")
-        if (site and site != doc.get("source")) or (spec and str(spec) != doc.get("spec")):
+        # Each source given for this build must match the source the lock was made from.
+        if (self._site and self._site != doc.get("source")) or (self._spec and str(self._spec) != doc.get("spec")):
             raise ValueError("Action source changed; use --action-refresh to rediscover and review.")
-        return doc
+        self._doc = doc
+
+    def record(self, doc: Dict[str, Any]) -> None:
+        """
+        Replace the lock document with the result of a fresh discovery.
+
+        :param doc: The discovery lock document, as returned by `ActionDiscovery.discover_without_action_lock()`.
+        """
+        self._doc = doc
+
+    def review(self, include_all: bool, allow: Sequence[str]) -> Dict[str, Any]:
+        """
+        Apply the publisher's enablement choices, write the lock file and report what is enabled.
+
+        Call this after `load()` or `record()` has set the lock document.
+
+        :param include_all: Whether to enable every discovered action.
+        :param allow: Names of actions to enable.
+        :return: The lock document.
+        :raises ValueError: On unknown names in allow, or when no action is enabled.
+        :raises OSError: If the lock file cannot be written.
+        """
+        actions: List[Dict[str, Any]] = self._doc.get("actions")
+        ActionLock._enable(actions, include_all, allow)
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        self._path.write_text(json.dumps(self._doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        count: int = ActionLock._enabled_count(actions)
+        print(f"   discovered actions: {count}/{len(actions)} enabled; review {self._path}")
+        issue: Dict[str, Any]
+        # Show each discovery note, so the publisher sees what was left out.
+        for issue in self._doc.get("issues", []):
+            print(f"   discovery note: {issue.get('source')}: {issue.get('reason')}")
+        if not count:
+            raise ValueError(f"No discovered actions enabled. Review {self._path}, set selected enabled fields to "
+                             "true, or use --action-allow NAME. --action-include-all enables all supported "
+                             "candidates for a test site.")
+        return self._doc
 
     @staticmethod
     def _enable(actions: List[Dict[str, Any]], include_all: bool, allow: Sequence[str]) -> None:
@@ -107,6 +130,7 @@ class ActionLock:
             raise ValueError("Unknown --action-allow names: " + ", ".join(sorted(unknown)))
         # Enabling only adds: an action enabled in the lock stays enabled.
         for action in actions:
+            # Enable every action with --action-include-all; otherwise enable only the --action-allow names.
             if include_all or action.get("name") in allow:
                 action["enabled"] = True
 
