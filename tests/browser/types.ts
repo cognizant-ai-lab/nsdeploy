@@ -1,5 +1,7 @@
 // The shapes the browser tests read and pass around.
 
+import type { Page } from "@playwright/test";
+
 /** An example site the tests start themselves. */
 export interface Example {
   /** The network's HOCON, relative to the repository root. */
@@ -84,6 +86,8 @@ export interface Answers {
   readonly tab?: TabSettings;
   /** The chat should ask for a key instead of starting a run, so don't wait for one. */
   readonly expectKeyPrompt?: boolean;
+  /** Called with the new page before it loads, to add a test's own mocks and listeners. */
+  readonly prepare?: (page: Page) => Promise<void>;
 }
 
 /** What a visitor sets in the tab's AI model settings. Empty means not set. */
