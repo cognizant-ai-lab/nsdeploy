@@ -52,10 +52,12 @@ def authorization_for_key(api_key: str) -> str:
     :param api_key: The raw API key, optionally already prefixed with "Bearer ".
     :return: The authorization value, or an empty string when no key is given.
     """
-    value: str = str(api_key or "").strip()
+    key_text: str = str(api_key or "")
+    value: str = key_text.strip()
     if not value:
         return ""
-    if value.lower().startswith("bearer "):
+    lowered: str = value.lower()
+    if lowered.startswith("bearer "):
         return value
     return f"Bearer {value}"
 
@@ -72,8 +74,9 @@ def byok_headers(api_key: str, model: str = "") -> dict[str, str]:
     if not authorization:
         return {}
     headers: dict[str, str] = {BYOK_AUTH_HEADER: authorization}
-    if model.strip():
-        headers[BYOK_MODEL_HEADER] = model.strip()
+    model_name: str = model.strip()
+    if model_name:
+        headers[BYOK_MODEL_HEADER] = model_name
     return headers
 
 
@@ -106,17 +109,23 @@ def _credentials_from_scope(scope: Mapping[str, Any]) -> ByokCredentials:
     values: dict[str, str] = {}
     raw_name: bytes
     raw_value: bytes
+    decoded_name: str = ""
     for raw_name, raw_value in scope.get("headers", []) or []:
         try:
-            name: str = raw_name.decode("latin-1").lower()
+            decoded_name = raw_name.decode("latin-1")
+            name: str = decoded_name.lower()
             value: str = raw_value.decode("latin-1")
         except (AttributeError, UnicodeDecodeError):
             continue
         values[name] = value
-    return ByokCredentials(
-        authorization=values.get(BYOK_AUTH_HEADER.lower(), "").strip(),
-        model=values.get(BYOK_MODEL_HEADER.lower(), "").strip(),
-    )
+    auth_key: str = BYOK_AUTH_HEADER.lower()
+    auth_text: str = values.get(auth_key, "")
+    authorization: str = auth_text.strip()
+    model_key: str = BYOK_MODEL_HEADER.lower()
+    model_text: str = values.get(model_key, "")
+    model: str = model_text.strip()
+    credentials: ByokCredentials = ByokCredentials(authorization=authorization, model=model)
+    return credentials
 
 
 class ByokContextMiddleware:
@@ -129,7 +138,8 @@ class ByokContextMiddleware:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
-        token: contextvars.Token[Optional[ByokCredentials]] = _CURRENT_BYOK.set(_credentials_from_scope(scope))
+        credentials: ByokCredentials = _credentials_from_scope(scope)
+        token: contextvars.Token[Optional[ByokCredentials]] = _CURRENT_BYOK.set(credentials)
         try:
             await self.app(scope, receive, send)
         finally:

@@ -5,6 +5,7 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
+from urllib.parse import SplitResult
 from urllib.parse import urlsplit
 
 from nsdeploy.bundle.bundle_file import BundleFile
@@ -57,9 +58,12 @@ class ActionsComponent:
         :raises ValueError: If an action page, module or caller origin is malformed.
         """
         discovered: Optional[Dict[str, Any]] = options.get_discovered_actions()
-        discovery: Dict[str, Any] = action_discovery_config(
-            options.get_action_pages(), options.get_action_modules(), options.get_action_caller_origins(),
-            options.get_action_host_page(), bool(discovered))
+        pages: Optional[List[str]] = options.get_action_pages()
+        modules: Optional[List[str]] = options.get_action_modules()
+        caller_origins: Optional[List[str]] = options.get_action_caller_origins()
+        host_page: bool = options.get_action_host_page()
+        has_catalog: bool = bool(discovered)
+        discovery: Dict[str, Any] = action_discovery_config(pages, modules, caller_origins, host_page, has_catalog)
         section: Optional[Dict[str, Any]] = None
         if discovery:
             section = {"version": 1, "bridge": ActionsComponent.BRIDGE}
@@ -84,17 +88,26 @@ class ActionsComponent:
         """
         files: List[BundleFile] = []
         discovered: Optional[Dict[str, Any]] = options.get_discovered_actions()
+        catalog_text: str = ""
+        adapter_source: Optional[Path] = None
+        adapter_bytes: bytes = b""
         if discovered:
-            files.append(BundleFile("discovered-actions.json", json.dumps(discovered, indent=2)))
+            catalog_text = json.dumps(discovered, indent=2)
+            catalog_file: BundleFile = BundleFile("discovered-actions.json", catalog_text)
+            files.append(catalog_file)
         if ActionsComponent.has_adapter(options):
-            files.append(BundleFile("actions.js", ActionsComponent.action_source(options).read_bytes()))
+            adapter_source = ActionsComponent.action_source(options)
+            adapter_bytes = adapter_source.read_bytes()
+            adapter_file: BundleFile = BundleFile("actions.js", adapter_bytes)
+            files.append(adapter_file)
         if section is not None:
-            files.append(BundleFile("action-bridge.html", """\
+            bridge_file: BundleFile = BundleFile("action-bridge.html", """\
 <!doctype html><html><head><meta charset="utf-8"><title>Review site action</title>\
 <meta name="viewport" content="width=device-width,initial-scale=1"></head>\
 <body><p>Site action connection. You may sign in on this site in another tab, then return here.</p>\
 <script type="module" src="./runtime/action-bridge.js"></script></body></html>\
-"""))
+""")
+            files.append(bridge_file)
         return files
 
     @staticmethod
@@ -115,13 +128,16 @@ class ActionsComponent:
         pages: List[str] = options.get_action_pages() or []
         modules: List[str] = options.get_action_modules() or []
         enabled_count: int = 0
+        catalog: Dict[str, Any] = discovered or {}
+        catalog_actions: List[Dict[str, Any]] = catalog.get("actions", [])
         action: Dict[str, Any]
         # Count the discovered operations that are explicitly enabled.
-        for action in (discovered or {}).get("actions", []):
+        for action in catalog_actions:
             if action.get("enabled") is True:
                 enabled_count += 1
+        has_adapter: bool = ActionsComponent.has_adapter(options)
         notes: List[str] = [
-            "browser actions: " + ("adapter; " if ActionsComponent.has_adapter(options) else "")
+            "browser actions: " + ("adapter; " if has_adapter else "")
             + (f"{enabled_count} discovered operation(s); " if discovered else "")
             + f"{len(pages)} form page(s), {len(modules)} existing module(s); "
             + "capabilities checked on the owning origin at runtime"]
@@ -142,11 +158,14 @@ class ActionsComponent:
         :return: One warning line for each such action page.
         """
         warnings: List[str] = []
-        generated_path: str = urlsplit(options.get_site_base()).path.rstrip("/")
+        site_base: str = options.get_site_base()
+        site_url: SplitResult = urlsplit(site_base)
+        generated_path: str = site_url.path.rstrip("/")
         page: str
         # Compare each action page with the path of the generated page.
         for page in options.get_action_pages() or []:
-            path: str = urlsplit(page).path.rstrip("/")
+            page_url: SplitResult = urlsplit(page)
+            path: str = page_url.path.rstrip("/")
             if path in (generated_path, generated_path + "/index.html") and not re.search(r"<form\b", index_html, re.I):
                 warnings.append(f"WARNING: --action-page {page} targets the generated agent page, which has no "
                                 "native forms. Point discovery at an existing application route on this origin.")

@@ -28,8 +28,11 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from typing import Any
 from typing import Dict
+from typing import ItemsView
 from typing import List
 from typing import Optional
+from typing import Tuple
+from urllib.parse import ParseResult
 from urllib.parse import urlparse
 
 from pyhocon import ConfigFactory
@@ -70,8 +73,12 @@ def _prefetch_includes(text: str, workspace: DependencyWorkspace, missing: List[
         if rel.startswith(("http://", "https://")):
             continue
         candidates: List[str] = []
+        joined: str = ""
+        normalized: str = ""
         if parent_dir and not rel.startswith("/"):
-            candidates.append(posixpath.normpath(posixpath.join(parent_dir, rel)))
+            joined = posixpath.join(parent_dir, rel)
+            normalized = posixpath.normpath(joined)
+            candidates.append(normalized)
         if rel not in candidates:
             candidates.append(rel)
         found: bool = False
@@ -85,8 +92,9 @@ def _prefetch_includes(text: str, workspace: DependencyWorkspace, missing: List[
             if path is None:
                 continue
             found = True
-            _prefetch_includes(path.read_text(encoding="utf-8"), workspace, missing, seen,
-                               parent_dir=posixpath.dirname(logical))
+            child_text: str = path.read_text(encoding="utf-8")
+            child_dir: str = posixpath.dirname(logical)
+            _prefetch_includes(child_text, workspace, missing, seen, parent_dir=child_dir)
             break
         if not found:
             missing.append(f"Cannot include file {rel} (not found in {workspace.identity()}).")
@@ -99,7 +107,8 @@ def resolve_hocon(hocon_path: Path, workspace: DependencyWorkspace) -> tuple[Dic
     Returns (config_dict, missing_includes). Missing includes are non-fatal (e.g. an
     absent llm_config.hocon just means the runtime falls back to its default model).
     """
-    return _parse_hocon_content(hocon_path.read_text(encoding="utf-8"), workspace)
+    content: str = hocon_path.read_text(encoding="utf-8")
+    return _parse_hocon_content(content, workspace)
 
 
 def _parse_hocon_content(content: str, workspace: DependencyWorkspace) -> tuple[Dict[str, Any], List[str]]:
@@ -117,13 +126,20 @@ def _parse_hocon_content(content: str, workspace: DependencyWorkspace) -> tuple[
     handler: _IncludeCapture = _IncludeCapture()
     pyhocon_logger: logging.Logger = logging.getLogger("pyhocon.config_parser")
     pyhocon_logger.addHandler(handler)
+    sink: io.StringIO
+    include_base: Path
+    basedir: str = ""
     try:
-        with redirect_stderr(io.StringIO()):
-            cfg: ConfigTree = ConfigFactory.parse_string(content, basedir=str(workspace.include_base()))
+        sink = io.StringIO()
+        with redirect_stderr(sink):
+            include_base = workspace.include_base()
+            basedir = str(include_base)
+            cfg: ConfigTree = ConfigFactory.parse_string(content, basedir=basedir)
     finally:
         pyhocon_logger.removeHandler(handler)
     missing.extend(m for m in captured if m not in missing)
-    config: Dict[str, Any] = cfg.as_plain_ordered_dict() if hasattr(cfg, "as_plain_ordered_dict") else dict(cfg)
+    has_plain: bool = hasattr(cfg, "as_plain_ordered_dict")
+    config: Dict[str, Any] = cfg.as_plain_ordered_dict() if has_plain else dict(cfg)
     return config, missing
 
 
@@ -145,7 +161,9 @@ def _agent_prefix(ref: str) -> str:
     stem: str = ref.strip("/")
     if stem.endswith(".hocon"):
         stem = stem[:-6]
-    return re.sub(r"[^A-Za-z0-9_]+", "_", stem).strip("_") or "embedded"
+    replaced: str = re.sub(r"[^A-Za-z0-9_]+", "_", stem)
+    trimmed: str = replaced.strip("_")
+    return trimmed or "embedded"
 
 
 def _is_llm_agent(entry: Dict[str, Any]) -> bool:
@@ -160,6 +178,7 @@ def _find_front_man(config: Dict[str, Any]) -> str:
     return ""
 
 
+# pylint: disable-next=too-many-statements
 def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWorkspace,
                                  missing_includes: List[str]) -> Dict[str, str]:
     """Fetch slash-referenced registry HOCONs and inline their agents.
@@ -170,7 +189,7 @@ def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWo
     aliases: Dict[str, str] = {}
     expanded: set[str] = set()
 
-    def expand_ref(ref: str) -> Optional[str]:  # pylint: disable=too-many-return-statements
+    def expand_ref(ref: str) -> Optional[str]:  # pylint: disable=too-many-return-statements,too-many-locals
         if ref in aliases:
             return aliases[ref]
         rel_path: Optional[str] = _network_ref_to_rel_path(ref)
@@ -185,7 +204,8 @@ def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWo
 
         child_config: Dict[str, Any]
         child_missing: List[str]
-        child_config, child_missing = _parse_hocon_content(path.read_text(encoding="utf-8"), workspace)
+        child_text: str = path.read_text(encoding="utf-8")
+        child_config, child_missing = _parse_hocon_content(child_text, workspace)
         missing_includes.extend(m for m in child_missing if m not in missing_includes)
         child_aliases: Dict[str, str] = expand_embedded_network_refs(child_config, workspace, missing_includes)
 
@@ -216,13 +236,17 @@ def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWo
                     mapped_refs.append(tool_ref)
             if "tools" in agent:
                 agent["tools"] = mapped_refs
-            config.setdefault("tools", []).append(agent)
+            config_tools: List[Dict[str, Any]] = config.setdefault("tools", [])
+            config_tools.append(agent)
 
         aliases[ref] = name_map[front_man]
         return aliases[ref]
 
     entry: Dict[str, Any]
-    for entry in list(config.get("tools", []) or []):
+    tools_value: Any = config.get("tools", [])
+    top_tools: List[Dict[str, Any]] = tools_value or []
+    tool_snapshot: List[Dict[str, Any]] = list(top_tools)
+    for entry in tool_snapshot:
         if not _is_llm_agent(entry):
             continue
         mapped_refs: List[Any] = []
@@ -236,7 +260,9 @@ def expand_embedded_network_refs(config: Dict[str, Any], workspace: DependencyWo
 
 
 def _is_demo_mode(agent: Dict[str, Any]) -> bool:
-    return DEMO_MODE_MARKER in (agent.get("instructions") or "")
+    instructions_value: Any = agent.get("instructions")
+    instructions: str = instructions_value or ""
+    return DEMO_MODE_MARKER in instructions
 
 
 def _is_demo_leaf(agent: Dict[str, Any]) -> bool:
@@ -250,7 +276,8 @@ def _is_url(ref: Any) -> bool:
 
 def _looks_like_mcp(url: str) -> bool:
     """A URL pointing at an MCP server — by path (ignoring any query string)."""
-    path: str = urlparse(url).path.lower()
+    parsed: ParseResult = urlparse(url)
+    path: str = parsed.path.lower()
     return path.endswith("/mcp") or "/mcp/" in path or path.endswith("/sse")
 
 
@@ -259,8 +286,14 @@ def _configured_links(config: Dict[str, Any]) -> Dict[str, str]:
     links: Dict[str, str] = {}
     ref: Any
     value: Any
-    for ref, value in (config.get("links", {}) or {}).items():
-        url: Any = value if isinstance(value, str) else (value or {}).get("url")
+    links_value: Any = config.get("links", {})
+    links_map: Dict[Any, Any] = links_value or {}
+    for ref, value in links_map.items():
+        url: Any = value
+        entry: Dict[str, Any] = {}
+        if not isinstance(value, str):
+            entry = value or {}
+            url = entry.get("url")
         if isinstance(ref, str) and isinstance(url, str) and _is_url(url):
             links[ref] = url.rstrip("/")
     return links
@@ -303,14 +336,20 @@ def build_plan(config: Dict[str, Any], network_name: str, missing_includes: List
     }
     referenced_demo_leaves: Dict[str, set[str]] = {}
     owner: Dict[str, Any]
+    leaf_owners: set[str] = set()
+    owner_name: str = ""
     for owner in tools:
         if not _is_llm_agent(owner):
             continue
         ref: Any
         for ref in owner.get("tools", []) or []:
             if ref in demo_leaf_names and ref != owner.get("name"):
-                referenced_demo_leaves.setdefault(ref, set()).add(owner.get("name", ""))
-    replaced_demo_leaves: set[str] = set(configured_links) & set(referenced_demo_leaves)
+                leaf_owners = referenced_demo_leaves.setdefault(ref, set())
+                owner_name = owner.get("name", "")
+                leaf_owners.add(owner_name)
+    linked_names: set[str] = set(configured_links)
+    demo_names: set[str] = set(referenced_demo_leaves)
+    replaced_demo_leaves: set[str] = linked_names & demo_names
 
     def resolve_leaf(name: str, spec: Dict[str, Any]) -> None:
         """Classify a non-agent tool entry as omitted, an ignored Python coded tool, or missing."""
@@ -342,12 +381,20 @@ def build_plan(config: Dict[str, Any], network_name: str, missing_includes: List
 
     # Walk agent tool references to catch URL/MCP refs and references to leaves.
     agent: Dict[str, Any]
+    is_mcp: bool = False
+    url_targets: set[str] = set()
+    link_callers: set[str] = set()
+    caller_name: str = ""
     for agent in plan.agents:
         for ref in agent.get("tools", []) or []:
             if _is_url(ref):
-                (external_mcp if _looks_like_mcp(ref) else external_networks).add(ref)
+                is_mcp = _looks_like_mcp(ref)
+                url_targets = external_mcp if is_mcp else external_networks
+                url_targets.add(ref)
             elif ref in referenced_demo_leaves:
-                referenced_links.setdefault(ref, set()).add(agent.get("name", ""))
+                link_callers = referenced_links.setdefault(ref, set())
+                caller_name = agent.get("name", "")
+                link_callers.add(caller_name)
             elif ref in agent_names:
                 continue  # sub-agent
             elif ref in specs_by_name:
@@ -355,7 +402,9 @@ def build_plan(config: Dict[str, Any], network_name: str, missing_includes: List
             else:
                 # Undefined names are intentional, linkable agent-network slots.
                 if isinstance(ref, str):
-                    referenced_links.setdefault(ref, set()).add(agent.get("name", ""))
+                    link_callers = referenced_links.setdefault(ref, set())
+                    caller_name = agent.get("name", "")
+                    link_callers.add(caller_name)
                 else:
                     referenced_missing.add(str(ref))
 
@@ -364,11 +413,17 @@ def build_plan(config: Dict[str, Any], network_name: str, missing_includes: List
     plan.omitted_tools = sorted(referenced_omitted)
     plan.external_mcps = sorted(external_mcp)
     plan.external_networks = sorted(external_networks)
+    link_items: ItemsView[str, set[str]] = referenced_links.items()
+    sorted_links: List[Tuple[str, set[str]]] = sorted(link_items)
     plan.link_slots = {
         ref: sorted(name for name in callers if name)
-        for ref, callers in sorted(referenced_links.items())
+        for ref, callers in sorted_links
     }
     plan.links = {ref: configured_links[ref] for ref in plan.link_slots if ref in configured_links}
-    plan.demo_link_fallbacks = sorted(set(referenced_demo_leaves) - set(plan.links))
-    plan.replaced_agents = sorted(set(referenced_demo_leaves) & set(plan.links))
+    demo_leaf_set: set[str] = set(referenced_demo_leaves)
+    plan_link_names: set[str] = set(plan.links)
+    fallback_names: set[str] = demo_leaf_set - plan_link_names
+    plan.demo_link_fallbacks = sorted(fallback_names)
+    replaced_names: set[str] = demo_leaf_set & plan_link_names
+    plan.replaced_agents = sorted(replaced_names)
     return plan

@@ -53,13 +53,18 @@ class SubdomainGateway:
         parser.add_argument("--port", type=int, default=8080, help="single gateway port (default 8080)")
         args: argparse.Namespace = parser.parse_args(argv)
         table: Optional[GatewayRoutes] = None
+        parsed_routes: Dict[str, str] = {}
         try:
-            table = GatewayRoutes(args.base_domain, GatewayRoutes.parse(args.route))
+            parsed_routes = GatewayRoutes.parse(args.route)
+            table = GatewayRoutes(args.base_domain, parsed_routes)
         except ValueError as exc:
+            message: str = str(exc)
             # Exits the process with a usage message.
-            parser.error(str(exc))
+            parser.error(message)
 
-        handler: Callable[..., GatewayHandler] = SubdomainGateway.make_handler(table.get_domain(), table.get_routes())
+        domain: str = table.get_domain()
+        table_routes: Dict[str, str] = table.get_routes()
+        handler: Callable[..., GatewayHandler] = SubdomainGateway.make_handler(domain, table_routes)
         server: ThreadingHTTPServer = ThreadingHTTPServer((args.bind, args.port), handler)
         print(f"\n🌐  nsdeploy subdomain gateway: http://{args.bind}:{args.port}")
         routes: Dict[str, str] = table.get_routes()

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Iterator
 from typing import List
 from typing import Optional
 
@@ -26,12 +27,20 @@ class SiteSourceFiles:
         if site_source_dir:
             assets: Path = site_source_dir / "assets"
             if assets.is_dir():
+                asset_tree: Iterator[Path] = assets.rglob("*")
+                sorted_paths: List[Path] = sorted(asset_tree)
                 path: Path
                 # Copy each regular file of the asset tree.
-                for path in sorted(assets.rglob("*")):
+                for path in sorted_paths:
                     if path.is_file():
-                        files.append(BundleFile("assets/" + path.relative_to(assets).as_posix(), path.read_bytes()))
-            if (site_source_dir / "site.js").is_file():
-                site_js = (site_source_dir / "site.js").read_text(encoding="utf-8")
-        files.append(BundleFile("site.js", site_js))
+                        relative_path: Path = path.relative_to(assets)
+                        relative: str = relative_path.as_posix()
+                        asset_bytes: bytes = path.read_bytes()
+                        asset_file: BundleFile = BundleFile("assets/" + relative, asset_bytes)
+                        files.append(asset_file)
+            site_js_path: Path = site_source_dir / "site.js"
+            if site_js_path.is_file():
+                site_js = site_js_path.read_text(encoding="utf-8")
+        site_file: BundleFile = BundleFile("site.js", site_js)
+        files.append(site_file)
         return files

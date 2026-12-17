@@ -32,8 +32,10 @@ class BundleWriter:
         path: Path = self._out_dir / relative
         if not path.is_file():
             return {}
+        text: str = ""
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            text = path.read_text(encoding="utf-8")
+            return json.loads(text)
         except (OSError, ValueError):
             return {}
 
@@ -55,4 +57,5 @@ class BundleWriter:
         for bundle_file in output.get_files():
             path: Path = self._out_dir / bundle_file.get_path()
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(bundle_file.get_content())
+            content: bytes = bundle_file.get_content()
+            path.write_bytes(content)

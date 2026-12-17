@@ -38,6 +38,7 @@ class GatewayRoutes:
         routes: Dict[str, str] = {}
         owners: Dict[str, str] = {}
         value: str
+        stripped_target: str
         # Each assignment adds one subdomain to the table.
         for value in values:
             network: str
@@ -51,7 +52,8 @@ class GatewayRoutes:
             owner: Optional[str] = owners.get(slug)
             if owner is not None and owner != network:
                 raise ValueError(f"network names {owner!r} and {network!r} both map to subdomain {slug!r}")
-            parsed: urllib.parse.SplitResult = urllib.parse.urlsplit(target.strip())
+            stripped_target = target.strip()
+            parsed: urllib.parse.SplitResult = urllib.parse.urlsplit(stripped_target)
             # pylint: disable-next=too-many-boolean-expressions  # flat validation list
             if (parsed.scheme not in {"http", "https"} or not parsed.hostname
                     or parsed.username or parsed.password or parsed.query or parsed.fragment):
@@ -59,7 +61,7 @@ class GatewayRoutes:
             if parsed.path not in {"", "/"}:
                 raise ValueError(f"route backend must not contain a path, got: {target}")
             owners[slug] = network
-            routes[slug] = target.strip().rstrip("/")
+            routes[slug] = stripped_target.rstrip("/")
         if not routes:
             raise ValueError("at least one --route is required")
         return routes
@@ -88,8 +90,10 @@ class GatewayRoutes:
         :return: The backend origin, or None if the host is not a routed subdomain of the base domain.
         """
         host: str = ""
+        host_parts: urllib.parse.SplitResult
         try:
-            host = urllib.parse.urlsplit(f"//{raw_host}").hostname or ""
+            host_parts = urllib.parse.urlsplit(f"//{raw_host}")
+            host = host_parts.hostname or ""
         except ValueError:
             return None
         suffix: str = f".{self._domain}"

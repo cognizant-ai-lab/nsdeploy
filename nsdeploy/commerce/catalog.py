@@ -46,9 +46,15 @@ def default_trip() -> Dict[str, Any]:
     :return: The default trip fields.
     """
     today: date = date.today()
-    arrival: date = today + timedelta(days=7 - today.weekday() + 4)
-    return {"destination": "Cailville", "arrival": arrival.isoformat(),
-            "departure": (arrival + timedelta(days=1)).isoformat(),
+    weekday: int = today.weekday()
+    offset: timedelta = timedelta(days=7 - weekday + 4)
+    arrival: date = today + offset
+    one_day: timedelta = timedelta(days=1)
+    departure: date = arrival + one_day
+    arrival_text: str = arrival.isoformat()
+    departure_text: str = departure.isoformat()
+    return {"destination": "Cailville", "arrival": arrival_text,
+            "departure": departure_text,
             "travelers": 2, "amenities": ["parking", "wifi"]}
 
 
@@ -71,7 +77,8 @@ def validate_trip(trip: Any) -> Dict[str, Any]:
         raise ValueError("Dates must use YYYY-MM-DD.")
     arrival: date
     departure: date
-    arrival, departure = date.fromisoformat(trip["arrival"]), date.fromisoformat(trip["departure"])
+    arrival = date.fromisoformat(trip["arrival"])
+    departure = date.fromisoformat(trip["departure"])
     if (arrival.isoformat() != trip["arrival"] or departure.isoformat() != trip["departure"]
             or arrival < date.today() or departure - arrival != timedelta(days=1)):
         raise ValueError("Choose exactly one night, arriving today or later.")

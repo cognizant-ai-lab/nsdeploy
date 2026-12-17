@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from typing import Any
 from typing import Optional
 
 from nsdeploy.dependency_sources.github_dependency_source import GithubDependencySource
@@ -38,11 +39,17 @@ class DependencyWorkspaceFactory:
         :param cache_dir: The mirror directory; defaults to one per checkout under `~/.cache/nsdeploy`.
         :return: The workspace over the checkout.
         """
-        checkout: Path = Path(path).resolve()
-        digest: str = hashlib.sha256(str(checkout).encode("utf-8")).hexdigest()[:12]
+        path_arg: Path = Path(path)
+        checkout: Path = path_arg.resolve()
+        checkout_text: str = str(checkout)
+        checkout_bytes: bytes = checkout_text.encode("utf-8")
+        hasher: Any = hashlib.sha256(checkout_bytes)
+        hex_digest: str = hasher.hexdigest()
+        digest: str = hex_digest[:12]
         default_cache: Path = Path.home() / ".cache" / "nsdeploy" / f"local_{checkout.name}_{digest}"
         mirror: Path = Path(cache_dir) if cache_dir else default_cache
-        return DependencyWorkspaceFactory._workspace(LocalDependencySource(checkout), mirror)
+        source: DependencySource = LocalDependencySource(checkout)
+        return DependencyWorkspaceFactory._workspace(source, mirror)
 
     @staticmethod
     def github(repo: str = DEFAULT_REPO, ref: str = DEFAULT_REF,
@@ -58,11 +65,15 @@ class DependencyWorkspaceFactory:
         :param cache_dir: The mirror directory; defaults to one per repository and ref under `~/.cache/nsdeploy`.
         :return: The workspace over the repository.
         """
-        default_cache: Path = Path.home() / ".cache" / "nsdeploy" / DependencyWorkspaceFactory._mirror_name(repo, ref)
-        mirror: Path = (Path(cache_dir) if cache_dir else default_cache).resolve()
+        home: Path = Path.home()
+        mirror_name: str = DependencyWorkspaceFactory._mirror_name(repo, ref)
+        default_cache: Path = home / ".cache" / "nsdeploy" / mirror_name
+        chosen_mirror: Path = Path(cache_dir) if cache_dir else default_cache
+        mirror: Path = chosen_mirror.resolve()
         # No token: a repository is read in processes that run uploaded code, and this
         # source has always read the public repository anonymously.
-        return DependencyWorkspaceFactory._workspace(GithubDependencySource(repo, ref), mirror)
+        source: DependencySource = GithubDependencySource(repo, ref)
+        return DependencyWorkspaceFactory._workspace(source, mirror)
 
     @staticmethod
     def _mirror_name(repo: str, ref: str) -> str:
@@ -80,7 +91,10 @@ class DependencyWorkspaceFactory:
         """
         exact: str = f"{repo}@{ref}"
         readable: str = re.sub(r"[^A-Za-z0-9._@-]", "_", exact)
-        digest: str = hashlib.sha256(exact.encode("utf-8")).hexdigest()[:12]
+        exact_bytes: bytes = exact.encode("utf-8")
+        hasher: Any = hashlib.sha256(exact_bytes)
+        hex_digest: str = hasher.hexdigest()
+        digest: str = hex_digest[:12]
         # Keep the ASCII directory component within the common 255-byte filesystem limit.
         return f"{readable[:255 - len(digest) - 1]}_{digest}"
 

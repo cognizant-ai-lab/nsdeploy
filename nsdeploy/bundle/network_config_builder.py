@@ -22,7 +22,7 @@ class NetworkConfigBuilder:
     """
 
     @staticmethod
-    # pylint: disable-next=too-many-branches,too-many-locals
+    # pylint: disable-next=too-many-branches,too-many-locals,too-many-statements
     def build(plan: DeploymentPlan, options: BundleOptions, profile: HostingProfile) -> Dict[str, Any]:
         """
         Build the deployed network config from a deployment plan.
@@ -36,9 +36,11 @@ class NetworkConfigBuilder:
         ext_url: Dict[str, str] = {}
         index: int
         url: str
+        site_base: str = ""
         # Map each external MCP URL to its deployed URL.
         for index, url in enumerate(plan.external_mcps):
-            ext_url[url] = profile.external_mcp_url(url, index, options.get_site_base())
+            site_base = options.get_site_base()
+            ext_url[url] = profile.external_mcp_url(url, index, site_base)
         drop: Set[str] = set(plan.missing_tools)
         drop.update(plan.omitted_tools)
         drop.update(plan.ignored_python_tools)
@@ -58,21 +60,30 @@ class NetworkConfigBuilder:
             agent: Dict[str, Any] = copy.deepcopy(entry)
             mapped: List[str] = []
             ref: str
+            deployed_ref: Optional[str] = None
             # Map each tool reference of the agent to its deployed form.
             for ref in agent.get("tools", []) or []:
                 if ref in ext_url:
-                    mapped.append(ext_url.get(ref))
+                    deployed_ref = ext_url.get(ref)
+                    mapped.append(deployed_ref)
                 elif ref in plan.links:
-                    mapped.append(plan.links.get(ref))
+                    deployed_ref = plan.links.get(ref)
+                    mapped.append(deployed_ref)
                 elif ref in drop:
                     continue  # missing, omitted or ignored Python tool
                 else:
                     mapped.append(ref)  # sub-agent or unresolved link-slot reference
             if "tools" in agent:
                 agent["tools"] = mapped
+            raw_instructions: Optional[str] = None
+            instructions_text: str = ""
+            directive: str = ""
             if options.get_cruse():  # augment instructions so the agent emits generative-UI widgets
-                instructions: str = (agent.get("instructions", "") or "").rstrip()
-                agent["instructions"] = instructions + "\n\n" + CruseDirective.build()
+                raw_instructions = agent.get("instructions", "")
+                instructions_text = raw_instructions or ""
+                instructions: str = instructions_text.rstrip()
+                directive = CruseDirective.build()
+                agent["instructions"] = instructions + "\n\n" + directive
             new_tools.append(agent)
         config["tools"] = new_tools
         link_slots: Dict[str, Any] = {}

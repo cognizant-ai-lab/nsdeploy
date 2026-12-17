@@ -1,6 +1,7 @@
 import json
 from typing import Any
 from typing import Dict
+from typing import Optional
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.deployment_plan import DeploymentPlan
@@ -26,7 +27,10 @@ class LinksFile:
         :param previous: The parsed earlier `links.json`, or an empty dictionary.
         :return: The file.
         """
-        old: Dict[str, Any] = (previous.get("networks") or {}).get(plan.network_name) or {}
+        previous_networks: Optional[Dict[str, Any]] = previous.get("networks")
+        networks: Dict[str, Any] = previous_networks or {}
+        previous_bindings: Optional[Dict[str, Any]] = networks.get(plan.network_name)
+        old: Dict[str, Any] = previous_bindings or {}
         bindings: Dict[str, str] = {}
         ref: str
         url: Any
@@ -36,4 +40,5 @@ class LinksFile:
                 bindings[ref] = url
         bindings.update(plan.links)
         document: Dict[str, Any] = {"version": 1, "networks": {plan.network_name: bindings}}
-        return BundleFile(LinksFile.PATH, json.dumps(document, indent=2))
+        text: str = json.dumps(document, indent=2)
+        return BundleFile(LinksFile.PATH, text)

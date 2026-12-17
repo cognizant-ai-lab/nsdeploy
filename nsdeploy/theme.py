@@ -76,7 +76,9 @@ def _sanitize_css(css: str) -> str:
     css = re.sub(r"(javascript|vbscript)\s*:", "", css, flags=re.I)
 
     def _url(m: re.Match[str]) -> str:
-        inner: str = m.group(1).strip().strip("\"'")
+        group: str = m.group(1)
+        stripped: str = group.strip()
+        inner: str = stripped.strip("\"'")
         ok: bool = (inner.startswith("data:image/") or inner.startswith("https://") or
                     inner.startswith("/assets/") or inner.startswith("./assets/") or
                     inner.startswith("assets/") or inner == "" or inner.lower() == "none")
@@ -99,8 +101,12 @@ class _HtmlSanitizer(HTMLParser):
         parts: List[str] = []
         name: str
         val: Optional[str]
+        raw_name: str = ""
+        unescaped: str = ""
+        trimmed: str = ""
         for name, val in attrs:
-            name = (name or "").lower()
+            raw_name = name or ""
+            name = raw_name.lower()
             val = val or ""
             if name.startswith("on"):
                 continue
@@ -111,7 +117,9 @@ class _HtmlSanitizer(HTMLParser):
                 if css.strip():
                     parts.append(f' style="{_htmlmod.escape(css, quote=True)}"')
             elif name == "src":  # img only; allow inline data images or https
-                v: str = _htmlmod.unescape(val).strip().lower()
+                unescaped = _htmlmod.unescape(val)
+                trimmed = unescaped.strip()
+                v: str = trimmed.lower()
                 if v.startswith("data:image/") or v.startswith("https://"):
                     parts.append(f' src="{_htmlmod.escape(val, quote=True)}"')
             elif name in _GLOBAL_ATTRS or name.startswith("aria-") or name.startswith("data-"):
@@ -135,20 +143,26 @@ class _HtmlSanitizer(HTMLParser):
             # Preserve the first #app and its sanitized children. New composed themes
             # place empty runtime slots inside it; legacy themes still emit an empty
             # #app and are populated with the fixed shell by the runtime.
-            if self._is_app(attrs):
-                self.out.append("<" + tag + self._attrs(attrs) + ">")
+            is_app: bool = self._is_app(attrs)
+            attr_text: str = self._attrs(attrs)
+            if is_app:
+                self.out.append("<" + tag + attr_text + ">")
                 self.app_seen = True
                 return
-            self.out.append("<" + tag + self._attrs(attrs) + (" />" if tag in _VOID_TAGS else ">"))
+            self.out.append("<" + tag + attr_text + (" />" if tag in _VOID_TAGS else ">"))
 
     def handle_startendtag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
         if self.skip:
             return
-        if self._is_app(attrs):
-            self.out.append("<" + tag + self._attrs(attrs) + "></" + tag + ">")
+        is_app: bool = self._is_app(attrs)
+        attr_text: str = ""
+        if is_app:
+            attr_text = self._attrs(attrs)
+            self.out.append("<" + tag + attr_text + "></" + tag + ">")
             self.app_seen = True
         elif tag in _ALLOWED_TAGS and tag != "style":
-            self.out.append("<" + tag + self._attrs(attrs) + " />")
+            attr_text = self._attrs(attrs)
+            self.out.append("<" + tag + attr_text + " />")
 
     def handle_endtag(self, tag: str) -> None:
         if self.skip:
@@ -164,10 +178,13 @@ class _HtmlSanitizer(HTMLParser):
             self.out.append("</" + tag + ">")
 
     def handle_data(self, data: str) -> None:
+        cleaned: str = ""
         if self.in_style:
-            self.out.append(_sanitize_css(data))
+            cleaned = _sanitize_css(data)
+            self.out.append(cleaned)
         elif not self.skip:
-            self.out.append(_htmlmod.escape(data, quote=False))
+            cleaned = _htmlmod.escape(data, quote=False)
+            self.out.append(cleaned)
 
 
 def _sanitize_html(s: str) -> str:
@@ -176,7 +193,8 @@ def _sanitize_html(s: str) -> str:
     p: _HtmlSanitizer = _HtmlSanitizer()
     p.feed(s[:_MAX_HTML * 2])
     p.close()
-    return "".join(p.out)[:_MAX_HTML]
+    joined: str = "".join(p.out)
+    return joined[:_MAX_HTML]
 
 
 def _valid_composed_layout(body: str) -> bool:
@@ -230,33 +248,49 @@ class ThemeSpec:  # pylint: disable=too-many-instance-attributes
         return asdict(self)
 
     @classmethod
+    # pylint: disable-next=too-many-locals
     def coerce(cls, data: Dict[str, Any]) -> "ThemeSpec":
         """Build a ThemeSpec from untrusted data, validating/sanitizing every field
         and falling back to defaults for anything missing or invalid."""
         spec: ThemeSpec = cls()
         if not isinstance(data, dict):
             return spec
-        spec.brand = _clean_text(data.get("brand"), 60)
-        spec.icon = _clean_text(data.get("icon"), 8)
-        spec.tagline = _clean_text(data.get("tagline"), 120)
-        spec.hero = _clean_text(data.get("hero"), 280)
-        spec.font = _clean_font(data.get("font"))
-        spec.radius = _clean_radius(data.get("radius"))
+        brand_value: Any = data.get("brand")
+        spec.brand = _clean_text(brand_value, 60)
+        icon_value: Any = data.get("icon")
+        spec.icon = _clean_text(icon_value, 8)
+        tagline_value: Any = data.get("tagline")
+        spec.tagline = _clean_text(tagline_value, 120)
+        hero_value: Any = data.get("hero")
+        spec.hero = _clean_text(hero_value, 280)
+        font_value: Any = data.get("font")
+        spec.font = _clean_font(font_value)
+        radius_value: Any = data.get("radius")
+        spec.radius = _clean_radius(radius_value)
         colors: Dict[str, str] = dict(DEFAULT_COLORS)
         key: Any
         val: Any
-        for key, val in (data.get("colors") or {}).items():
+        colors_value: Any = data.get("colors")
+        color_map: Dict[str, Any] = colors_value or {}
+        for key, val in color_map.items():
             if key in DEFAULT_COLORS and isinstance(val, str) and _COLOR_RE.match(val.strip()):
                 colors[key] = val.strip()
         spec.colors = colors
-        spec.welcome = _clean_welcome(data.get("welcome"))
+        welcome_value: Any = data.get("welcome")
+        spec.welcome = _clean_welcome(welcome_value)
         # Creative layout (sanitized). Keep it only if the body still has the #app
         # mount after sanitizing — otherwise the layout would be unusable, so we drop
         # it and fall back to the fixed template.
-        body: str = _sanitize_html(data.get("body") or "")
+        body_value: Any = data.get("body")
+        body_text: str = body_value or ""
+        body: str = _sanitize_html(body_text)
+        style_value: Any = None
+        style_text: str = ""
         if ('id="app"' in body or "id='app'" in body) and _valid_composed_layout(body):
             spec.body = body
-            spec.style = _sanitize_css(data.get("style") or "")
+            style_value = data.get("style")
+            style_text = style_value or ""
+            spec.style = _sanitize_css(style_text)
         return spec
 
 
@@ -264,14 +298,18 @@ def _clean_text(val: Any, limit: int) -> str:
     if not isinstance(val, str):
         return ""
     # strip control chars; collapse whitespace; cap length (escaped later at render)
-    out: str = re.sub(r"[\x00-\x1f\x7f]", " ", val).strip()
-    return re.sub(r"\s+", " ", out)[:limit]
+    replaced: str = re.sub(r"[\x00-\x1f\x7f]", " ", val)
+    out: str = replaced.strip()
+    collapsed: str = re.sub(r"\s+", " ", out)
+    return collapsed[:limit]
 
 
 def _clean_font(val: Any) -> str:
     if not isinstance(val, str):
         return DEFAULT_FONT
-    out: str = re.sub(r"[^A-Za-z0-9 ,\"'\-]", "", val).strip()[:120]
+    filtered: str = re.sub(r"[^A-Za-z0-9 ,\"'\-]", "", val)
+    trimmed: str = filtered.strip()
+    out: str = trimmed[:120]
     if not out:
         return DEFAULT_FONT
     if not re.search(r"(serif|sans-serif|monospace|system-ui)\s*$", out):
@@ -280,8 +318,14 @@ def _clean_font(val: Any) -> str:
 
 
 def _clean_radius(val: Any) -> int:
+    number: float = 0.0
+    whole: int = 0
+    capped: int = 0
     try:
-        return max(0, min(28, int(float(val))))
+        number = float(val)
+        whole = int(number)
+        capped = min(28, whole)
+        return max(0, capped)
     except (TypeError, ValueError):
         return 16
 
@@ -295,7 +339,8 @@ def _clean_welcome(val: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(widget, dict) or not (widget.get("schema") or widget.get("kind")):
         return None
     out: Dict[str, Any] = {"widget": widget}
-    if isinstance(val.get("message"), str):
+    message: Any = val.get("message")
+    if isinstance(message, str):
         out["message"] = _clean_text(val["message"], 280)
     return out
 
@@ -304,10 +349,15 @@ def _identity(plan: DeploymentPlan) -> Dict[str, Any]:
     """The design-relevant facts we send to the LLM (no secrets / sly_data)."""
     meta: Dict[str, Any] = plan.metadata()
     front_fn: Dict[str, Any] = plan.front_man_function()
+    fn_description: Any = front_fn.get("description")
+    description: str = fn_description or meta.get("description") or ""
+    stripped_description: str = description.strip()
+    queries_value: Any = meta.get("sample_queries")
+    queries: List[Any] = queries_value or []
     return {
         "network": plan.network_name,
-        "description": (front_fn.get("description") or meta.get("description") or "").strip()[:600],
-        "sample_queries": (meta.get("sample_queries") or [])[:4],
+        "description": stripped_description[:600],
+        "sample_queries": queries[:4],
         "agents": [{"name": a.get("name"), "role": (a.get("function", {}).get("description") or "").strip()[:160],
                     "tags": (a.get("metadata", {}) or {}).get("tags")} for a in plan.agents][:12],
     }
@@ -441,7 +491,8 @@ def _extract_json(content: str) -> Dict[str, Any]:
     except json.JSONDecodeError:
         start: int
         end: int
-        start, end = text.find("{"), text.rfind("}")
+        start = text.find("{")
+        end = text.rfind("}")
         if end > start >= 0:
             return json.loads(text[start:end + 1])
         raise
@@ -455,9 +506,13 @@ def _salvage_meta(text: str) -> Dict[str, Any]:
     form is skipped (it's the most likely thing to be malformed)."""
     data: Dict[str, Any] = {}
     cm: Optional[re.Match[str]] = re.search(r'"colors"\s*:\s*\{([^{}]*)\}', text, re.S)
+    colors_text: str = ""
+    pairs: List[Tuple[str, str]] = []
     if cm:
+        colors_text = cm.group(1)
+        pairs = re.findall(r'"([a-z_]+)"\s*:\s*"(#[0-9a-fA-F]{3,8})"', colors_text)
         # pylint: disable-next=unnecessary-comprehension  # kept to preserve behavior
-        cols: Dict[str, str] = {k: v for k, v in re.findall(r'"([a-z_]+)"\s*:\s*"(#[0-9a-fA-F]{3,8})"', cm.group(1))}
+        cols: Dict[str, str] = {k: v for k, v in pairs}
         if cols:
             data["colors"] = cols
     key: str
@@ -469,8 +524,10 @@ def _salvage_meta(text: str) -> Dict[str, Any]:
             except json.JSONDecodeError:
                 data[key] = m.group(1)
     rm: Optional[re.Match[str]] = re.search(r'"radius"\s*:\s*(\d+)', text)
+    radius_text: str = ""
     if rm:
-        data["radius"] = int(rm.group(1))
+        radius_text = rm.group(1)
+        data["radius"] = int(radius_text)
     return data
 
 
@@ -478,15 +535,20 @@ def _lenient_meta(text: str) -> Dict[str, Any]:
     """Parse the META JSON, tolerating the usual LLM slips: code fences, trailing
     commas, and finally an unescaped quote/line break — in which case we salvage the
     known fields by regex rather than failing the whole theme."""
-    text = (text or "").strip()
+    raw_text: str = text or ""
+    text = raw_text.strip()
+    unfenced: str = ""
     if text.startswith("```"):
-        text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text).strip()
+        unfenced = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text)
+        text = unfenced.strip()
     start: int
     end: int
-    start, end = text.find("{"), text.rfind("}")
+    start = text.find("{")
+    end = text.rfind("}")
     candidate: str = text[start:end + 1] if end > start >= 0 else text
+    without_commas: str = re.sub(r",\s*([}\]])", r"\1", candidate)
     attempt: str
-    for attempt in (candidate, re.sub(r",\s*([}\]])", r"\1", candidate)):
+    for attempt in (candidate, without_commas):
         try:
             d: Any = json.loads(attempt)
             if isinstance(d, dict):
@@ -508,14 +570,20 @@ def _parse_sections(content: str) -> Dict[str, Any]:
     parts: List[str] = re.split(r"===\s*(META|STYLE|BODY)\s*===", content)
     sections: Dict[str, str] = {}
     i: int
-    for i in range(1, len(parts) - 1, 2):
+    part_count: int = len(parts)
+    for i in range(1, part_count - 1, 2):
         sections[parts[i].upper()] = parts[i + 1]
-    data: Dict[str, Any] = _lenient_meta(sections.get("META", "{}"))
+    meta_text: str = sections.get("META", "{}")
+    data: Dict[str, Any] = _lenient_meta(meta_text)
     if not isinstance(data, dict):
         data = {}
-    if sections.get("STYLE", "").strip():
+    style_text: str = sections.get("STYLE", "")
+    stripped_style: str = style_text.strip()
+    if stripped_style:
         data["style"] = sections["STYLE"].strip()
-    if sections.get("BODY", "").strip():
+    body_text: str = sections.get("BODY", "")
+    stripped_body: str = body_text.strip()
+    if stripped_body:
         data["body"] = sections["BODY"].strip()
     return data
 
@@ -527,46 +595,64 @@ def _chat(upstream: str, api_key: str, model: str, system: str, user: str) -> st
     }
     if not re.match(r"^gpt-5(?:[.-]|$)", model, flags=re.I):
         payload["temperature"] = 0.2
-    body: bytes = json.dumps(payload).encode("utf-8")
+    payload_json: str = json.dumps(payload)
+    body: bytes = payload_json.encode("utf-8")
     req: urllib.request.Request = urllib.request.Request(
         f"{upstream.rstrip('/')}/chat/completions", data=body, method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
     resp: HTTPResponse
+    raw: bytes = b""
+    decoded: str = ""
     with urllib.request.urlopen(req, timeout=180) as resp:
-        data: Dict[str, Any] = json.loads(resp.read().decode("utf-8"))
+        raw = resp.read()
+        decoded = raw.decode("utf-8")
+        data: Dict[str, Any] = json.loads(decoded)
     return data["choices"][0]["message"]["content"]
 
 
 def load_theme_file(path: Path) -> ThemeSpec:
     """Load + validate a pinned theme.json (no LLM, no key)."""
-    return ThemeSpec.coerce(json.loads(Path(path).read_text(encoding="utf-8")))
+    theme_path: Path = Path(path)
+    text: str = theme_path.read_text(encoding="utf-8")
+    data: Any = json.loads(text)
+    spec: ThemeSpec = ThemeSpec.coerce(data)
+    return spec
 
 
-# pylint: disable-next=too-many-arguments  # keyword-only options
+# pylint: disable-next=too-many-arguments,too-many-locals  # keyword-only options
 def propose_theme(plan: DeploymentPlan, *, model: str, api_key: str, upstream: str, refresh: bool = False,
                   theme_prompt: Optional[str] = None) -> ThemeSpec:
     """Ask the LLM for a theme (cached). Falls back to the default on any failure."""
     ident: Dict[str, Any] = _identity(plan)
-    extra_instructions: str = (theme_prompt or "").strip()
+    prompt_text: str = theme_prompt or ""
+    extra_instructions: str = prompt_text.strip()
     cache_identity: List[Any] = [ident, model, PROMPT_VERSION]
     if extra_instructions:
         cache_identity.append(extra_instructions)
-    digest: str = hashlib.sha256(
-        json.dumps(cache_identity, sort_keys=True).encode()
-    ).hexdigest()[:16]
+    identity_json: str = json.dumps(cache_identity, sort_keys=True)
+    identity_bytes: bytes = identity_json.encode()
+    hasher: Any = hashlib.sha256(identity_bytes)
+    full_digest: str = hasher.hexdigest()
+    digest: str = full_digest[:16]
     cache_path: Path = CACHE_DIR / f"{digest}.json"
     if not refresh and cache_path.exists():
+        cached_text: str = ""
+        cached_data: Any = None
         try:
-            return ThemeSpec.coerce(json.loads(cache_path.read_text(encoding="utf-8")))
+            cached_text = cache_path.read_text(encoding="utf-8")
+            cached_data = json.loads(cached_text)
+            return ThemeSpec.coerce(cached_data)
         except Exception:  # pylint: disable=broad-exception-caught; a bad cache entry is regenerated
             pass
+    reply: str = ""
+    sections: Dict[str, Any] = {}
     try:
         user_prompt: str = json.dumps(ident)
         if extra_instructions:
             user_prompt += "\n\nAdditional theme instructions from the deployer:\n" + extra_instructions
-        spec: ThemeSpec = ThemeSpec.coerce(
-            _parse_sections(_chat(upstream, api_key, model, _SYSTEM_PROMPT, user_prompt))
-        )
+        reply = _chat(upstream, api_key, model, _SYSTEM_PROMPT, user_prompt)
+        sections = _parse_sections(reply)
+        spec: ThemeSpec = ThemeSpec.coerce(sections)
         # ThemeSpec also loads older editable prompt-v12 layouts, where settings
         # lived under chat. Fresh prompt-v13 output must honor the new placement
         # contract so a generator omission cannot silently remove that choice.
@@ -578,9 +664,13 @@ def propose_theme(plan: DeploymentPlan, *, model: str, api_key: str, upstream: s
     except Exception as exc:  # pylint: disable=broad-exception-caught; any LLM failure uses the default look
         print(f"   …theme: LLM step failed ({str(exc)[:80]}); using the default look", flush=True)
         return ThemeSpec()
+    spec_dict: Dict[str, Any] = {}
+    spec_json: str = ""
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps(spec.to_dict(), indent=2), encoding="utf-8")
+        spec_dict = spec.to_dict()
+        spec_json = json.dumps(spec_dict, indent=2)
+        cache_path.write_text(spec_json, encoding="utf-8")
     except OSError:
         pass
     return spec
