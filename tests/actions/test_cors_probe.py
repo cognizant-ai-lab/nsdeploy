@@ -19,7 +19,7 @@ class TestCorsProbe(unittest.TestCase):
         Check that no request is sent when the publishing site is unknown.
         """
         fetcher: RecordingFetcher = RecordingFetcher("")
-        result: Dict[str, Any] = CorsProbe.probe(self.API_ACTION, "", fetcher.fetch)
+        result: Dict[str, Any] = CorsProbe("", fetcher).probe(self.API_ACTION)
         self.assertEqual(result.get("checks")[0].get("status"), "unverified")
         self.assertEqual(fetcher.get_calls(), [])
 
@@ -28,7 +28,7 @@ class TestCorsProbe(unittest.TestCase):
         Check that a URL on the publishing origin is same-origin without a request.
         """
         fetcher: RecordingFetcher = RecordingFetcher("")
-        result: Dict[str, Any] = CorsProbe.probe(self.API_ACTION, "https://api.test/site", fetcher.fetch)
+        result: Dict[str, Any] = CorsProbe("https://api.test/site", fetcher).probe(self.API_ACTION)
         self.assertEqual(result.get("checks"), [{"url": "https://api.test/orders/{id}", "status": "same-origin"}])
         self.assertEqual(fetcher.get_calls(), [])
 
@@ -39,7 +39,7 @@ class TestCorsProbe(unittest.TestCase):
         fetcher: RecordingFetcher = RecordingFetcher("", options_headers={
             "Access-Control-Allow-Origin": "https://agent.test", "Access-Control-Allow-Methods": "post",
             "Access-Control-Allow-Headers": "Content-Type"})
-        result: Dict[str, Any] = CorsProbe.probe(self.API_ACTION, "https://agent.test", fetcher.fetch)
+        result: Dict[str, Any] = CorsProbe("https://agent.test", fetcher).probe(self.API_ACTION)
         self.assertEqual(result.get("checks")[0].get("status"), "preflight-permitted")
         self.assertEqual(fetcher.get_calls(), [("https://api.test/orders/nsdeploy-probe", "OPTIONS")])
 
@@ -49,7 +49,7 @@ class TestCorsProbe(unittest.TestCase):
         """
         fetcher: RecordingFetcher = RecordingFetcher("", options_headers={
             "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "*"})
-        result: Dict[str, Any] = CorsProbe.probe(self.API_ACTION, "https://agent.test", fetcher.fetch)
+        result: Dict[str, Any] = CorsProbe("https://agent.test", fetcher).probe(self.API_ACTION)
         self.assertEqual(result.get("checks")[0].get("status"), "unverified")
         self.assertEqual(result.get("checks")[0].get("httpStatus"), 200)
 

@@ -389,9 +389,11 @@ class Store:
         """
         with self._lock:
             row: Optional[sqlite3.Row] = self._conn.execute(
-                """SELECT d.*, o.name AS org_name FROM deployments d
+                """\
+SELECT d.*, o.name AS org_name FROM deployments d
                      JOIN organizations o ON o.id = d.org_id
-                    WHERE d.id = ?""", (deployment_id,)).fetchone()
+                    WHERE d.id = ?\
+""", (deployment_id,)).fetchone()
         return self._decode(row) if row else None
 
     def list_deployments(self, org_id: Optional[str] = None,
@@ -415,9 +417,11 @@ class Store:
         where: str = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._lock:
             rows: List[sqlite3.Row] = self._conn.execute(
-                f"""SELECT d.*, o.name AS org_name FROM deployments d
+                f"""\
+SELECT d.*, o.name AS org_name FROM deployments d
                       JOIN organizations o ON o.id = d.org_id
-                    {where} ORDER BY d.created_at DESC""", params).fetchall()
+                    {where} ORDER BY d.created_at DESC\
+""", params).fetchall()
         return [self._decode(row) for row in rows]
 
     def set_position(self, deployment_id: str, position: Dict[str, Any]) -> None:
@@ -510,10 +514,12 @@ class Store:
             orphans: List[str] = [row["id"] for row in rows]
             if orphans:
                 self._conn.execute(
-                    f"""UPDATE deployments
+                    f"""\
+UPDATE deployments
                            SET status='stopped', url=NULL, port=NULL, pid=NULL,
                                stopped_at=?, error=COALESCE(NULLIF(error,''), ?)
-                         WHERE status IN ({placeholders})""",
+                         WHERE status IN ({placeholders})\
+""",
                     (now, RESTART_REASON, *LIVE_STATUSES))
                 self._conn.commit()
         return orphans

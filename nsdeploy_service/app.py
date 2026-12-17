@@ -781,7 +781,6 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 front_man=summary.get("front_man", ""),
                 agent_count=summary.get("agent_count", 0),
                 description=summary.get("description", ""),
-                hosted_tools=len(summary.get("hostable_tools") or []),
                 open_slots=len(summary.get("link_slots") or []),
                 external_links=external,
                 warnings=len(row.get("warnings") or []),
@@ -1461,7 +1460,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 # %PRODUCT% is substituted from PRODUCT_NAME when the page is served (see the
 # /console route). A placeholder rather than an f-string because this literal is
 # mostly CSS and JS, and every `{` in it would have to be doubled.
-_CONSOLE_HTML: str = """<!doctype html>
+_CONSOLE_HTML: str = """\
+<!doctype html>
 <html lang="en"><meta charset="utf-8"><title>%PRODUCT% — fallback console</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>

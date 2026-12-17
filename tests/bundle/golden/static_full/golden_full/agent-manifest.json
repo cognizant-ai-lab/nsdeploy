@@ -1,0 +1,124 @@
+{
+  "brand": "\ud83e\udded Golden Travel",
+  "networks": [
+    {
+      "name": "golden_full",
+      "front_man": "front",
+      "hocon": "./golden_full.network.json",
+      "description": "Trips planned by agents.",
+      "tags": [
+        "deployed",
+        "nsdeploy"
+      ],
+      "sample_queries": [
+        "Plan a weekend trip.",
+        "Book a room for two."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.openai.com/v1",
+    "mock": false,
+    "byok_router": "https://api.openai.com/v1"
+  },
+  "allowed_peers": [
+    "https://agents.example.test/golden",
+    "https://partner.example.test",
+    "https://peer.example.test"
+  ],
+  "peer_policy": {
+    "mode": "open",
+    "deny_origins": [],
+    "note": "Public agent sites are reachable like web pages; credentials and capabilities do not transfer."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "golden_full",
+    "front_man": "front",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#7c3aed"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "golden_full",
+        "front_man": "front",
+        "aliases": [
+          "golden_full",
+          "front"
+        ],
+        "url": "https://agents.example.test/golden/golden_full"
+      }
+    ],
+    "imports": [
+      {
+        "network": "golden_full",
+        "reference": "partner",
+        "callers": [
+          "front"
+        ],
+        "status": "linked",
+        "target": "https://partner.example.test/partner_net"
+      },
+      {
+        "network": "golden_full",
+        "reference": "pending_peer",
+        "callers": [
+          "planner"
+        ],
+        "status": "pending"
+      }
+    ],
+    "site": "https://agents.example.test/golden",
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "welcome": {
+    "widget": {
+      "title": "Trip",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string",
+            "title": "City"
+          }
+        },
+        "required": [
+          "city"
+        ]
+      },
+      "submitLabel": "Plan"
+    },
+    "message": "Where to?"
+  },
+  "actions": {
+    "version": 1,
+    "bridge": "./action-bridge.html",
+    "pages": [
+      "/booking"
+    ],
+    "hostPage": false,
+    "modules": [
+      "/js/cart.js"
+    ],
+    "callerOrigins": [
+      "https://caller.example.test"
+    ],
+    "catalog": "./discovered-actions.json",
+    "module": "./actions.js"
+  }
+}

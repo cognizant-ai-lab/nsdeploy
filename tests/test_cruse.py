@@ -7,9 +7,11 @@ from typing import Optional
 from typing import Set
 import unittest
 
-from nsdeploy.generate import CRUSE_DIRECTIVE
-from nsdeploy.generate import rewrite_config
-from nsdeploy.resolve import DeploymentPlan
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.cruse_directive import CruseDirective
+from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.deployment_plan import DeploymentPlan
 
 
 class CruseDeploymentTests(unittest.TestCase):
@@ -22,24 +24,27 @@ class CruseDeploymentTests(unittest.TestCase):
             {"name": "child", "instructions": "Child"},
         ]}
         plan: DeploymentPlan = DeploymentPlan("test", config, "root")
-        result: Dict[str, Any] = rewrite_config(plan, "http://localhost:8080")
+        options: BundleOptions = BundleOptions(site_base="http://localhost:8080")
+        result: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, ServedHostingProfile())
         self.assertEqual(result["cruse"], {"version": 1})
         agent: Dict[str, Any]
         for agent in result["tools"]:
             self.assertIn("At EVERY level of the hierarchy", agent["instructions"])
             self.assertIn("supplement", agent["instructions"])
         self.assertEqual(config["tools"][0]["instructions"], "Root")
-        disabled: Dict[str, Any] = rewrite_config(plan, "http://localhost:8080", cruse=False)
+        disabled_options: BundleOptions = BundleOptions(site_base="http://localhost:8080", cruse=False)
+        disabled: Dict[str, Any] = NetworkConfigBuilder.build(plan, disabled_options, ServedHostingProfile())
         self.assertNotIn("cruse", disabled)
         self.assertEqual(disabled["tools"][1]["instructions"], "Child")
 
     def test_every_prompt_example_is_valid_json_and_covers_rich_outputs(self) -> None:
         """Check every prompt example is valid json and covers rich outputs."""
-        examples: List[Dict[str, Any]] = [json.loads(line) for line in CRUSE_DIRECTIVE.splitlines()
+        directive: str = CruseDirective.build()
+        examples: List[Dict[str, Any]] = [json.loads(line) for line in directive.splitlines()
                                           if line.startswith("{")]
         kinds: Set[Optional[str]] = {example.get("kind") for example in examples}
         self.assertTrue({"form", "choice", "confirm", "info", "report", "table", "chart", "html"} <= kinds)
-        block: Optional[re.Match[str]] = re.search(r"```cruse-ui\n(.*?)\n```", CRUSE_DIRECTIVE, re.S)
+        block: Optional[re.Match[str]] = re.search(r"```cruse-ui\n(.*?)\n```", directive, re.S)
         self.assertEqual(json.loads(block[1])["version"], 1)
 
 

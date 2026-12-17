@@ -18,7 +18,7 @@ class TestFormActionBuilder(unittest.TestCase):
         Check that choices become enums, the time field is described and the action is disabled.
         """
         form: Dict[str, Any] = Page(DiscoverySamples.FORM).get_forms()[0]
-        action: Dict[str, Any] = FormActionBuilder.build("https://forms.test/form", form, 0)
+        action: Dict[str, Any] = FormActionBuilder("https://forms.test/form", form, 0).build()
         props: Dict[str, Any] = action.get("inputSchema").get("properties")
         self.assertEqual(props.get("size").get("enum"), ["small", "large"])
         self.assertEqual(props.get("topping").get("items").get("enum"), ["cheese", "onion"])
@@ -38,7 +38,7 @@ class TestFormActionBuilder(unittest.TestCase):
         for body in bodies:
             form: Dict[str, Any] = Page(f'<form action="/post">{body}</form>').get_forms()[0]
             with self.subTest(body=body), self.assertRaises(ValueError):
-                FormActionBuilder.build("https://forms.test/form", form, 0)
+                FormActionBuilder("https://forms.test/form", form, 0).build()
 
     def test_a_form_that_submits_to_another_origin_is_refused(self) -> None:
         """
@@ -46,7 +46,7 @@ class TestFormActionBuilder(unittest.TestCase):
         """
         form: Dict[str, Any] = Page('<form action="https://other.test/post"><input name="q"></form>').get_forms()[0]
         with self.assertRaisesRegex(ValueError, "different origin"):
-            FormActionBuilder.build("https://forms.test/form", form, 0)
+            FormActionBuilder("https://forms.test/form", form, 0).build()
 
     def test_optional_native_formats_allow_empty_values(self) -> None:
         """
@@ -55,7 +55,7 @@ class TestFormActionBuilder(unittest.TestCase):
         html: str = ('<form action="/post"><input name="optional" type="email">'
                      '<input name="required" type="email" required></form>')
         form: Dict[str, Any] = Page(html).get_forms()[0]
-        action: Dict[str, Any] = FormActionBuilder.build("https://forms.test/form", form, 0)
+        action: Dict[str, Any] = FormActionBuilder("https://forms.test/form", form, 0).build()
         props: Dict[str, Any] = action.get("inputSchema").get("properties")
         self.assertNotIn("format", props.get("optional"))
         self.assertEqual(props.get("required").get("format"), "email")

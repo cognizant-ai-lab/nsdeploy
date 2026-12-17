@@ -203,8 +203,8 @@ function reach(network) {
     factRow('Front-man', network.front_man
       ? `<code>${esc(network.front_man)}</code>`
       : '', 'The agent that answers first and delegates.'),
-    factRow('Tools it runs', chips(network.hostable_tools),
-      'Hosted locally with the network, as MCP servers.'),
+    factRow('Ignored Python tools', chips(network.ignored_python_tools),
+      'Python coded tools are not supported, so they are dropped from the deployed network.'),
     factRow('External services', chips(network.external_mcps),
       'Reached over the network at request time.'),
     factRow('Linked networks', links(network.links),

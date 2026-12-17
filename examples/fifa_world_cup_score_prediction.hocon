@@ -173,7 +173,7 @@ Escalation and coordination:
 - If key sources are unavailable or contradictory, document alternatives, quantify impact, and propose fallback features.
 - Provide clear handoff notes: dataset versions, cutoff times, known gaps, and recommended imputation/handling.
 """ ${aaosa_instructions},
-            "tools": ["fifa_data_collector", "stats_elo_odds_collector", "context_signals_collector", "data_normalizer_entity_resolver", "feature_engineering_store", "ddgs_search", "web_fetch", "https://api.you.com/mcp?profile=free"]
+            "tools": ["fifa_data_collector", "stats_elo_odds_collector", "context_signals_collector", "data_normalizer_entity_resolver", "feature_engineering_store", "ddgs_search", "web_fetch", "https://api.you.com/mcp/free"]
         },
         {
             "name": "modeling_lead",
