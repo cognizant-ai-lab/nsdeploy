@@ -1,0 +1,13 @@
+{
+  // For editors and type checks of the browser tests. Playwright compiles the tests itself,
+  // so nothing here changes how they run.
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true
+  },
+  "include": ["**/*.ts"]
+}
