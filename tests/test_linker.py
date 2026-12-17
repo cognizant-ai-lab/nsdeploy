@@ -5,13 +5,15 @@ from pathlib import Path
 from typing import Any
 from typing import Dict
 
+from nsdeploy.bundle.bundle_generator import BundleGenerator
 from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.bundle_output import BundleOutput
 from nsdeploy.bundle.manifest_builder import ManifestBuilder
 from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.generate import build_private_steward_hocon
-from nsdeploy.generate import generate_site
 from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import NetworkDescription
@@ -290,8 +292,10 @@ class LinkerTests(unittest.TestCase):
             front_man="front",
         )
         out: Path = self.root / "site"
-        generate_site(plan, out, "http://127.0.0.1:8091/v1", "http://127.0.0.1:8091/byok/v1",
-                      "http://127.0.0.1:8091", cruse=False)
+        options: BundleOptions = BundleOptions(mock_router="http://127.0.0.1:8091/v1",
+                                               byok_router="http://127.0.0.1:8091/byok/v1",
+                                               site_base="http://127.0.0.1:8091", cruse=False)
+        BundleGenerator.generate(plan, options, ServedHostingProfile(), out)
         self.assertTrue((out / "harbor_services_private_steward.hocon").is_file())
         self.assertFalse((out / "private-steward.hocon").exists())
         manifest: Path = out.parent / "manifest.hocon"
@@ -319,10 +323,10 @@ class LinkerTests(unittest.TestCase):
         (runtime / "index.js").write_text("export const boot = () => {};\n")
         (runtime / "sandbox-worker.js").write_text("// worker\n")
 
-        manifest: Dict[str, Any] = generate_site(
-            plan, out, "browser://mock", "https://api.example/v1", "",
-            cruse=False, static_bundle=True, runtime_dir=runtime,
-        )
+        options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="https://api.example/v1",
+                                               site_base="", cruse=False, runtime_dir=runtime)
+        output: BundleOutput = BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
+        manifest: Dict[str, Any] = output.get_manifest()
 
         config: Dict[str, Any] = json.loads((out / "portable.network.json").read_text())
         self.assertEqual(config["tools"][0]["tools"], [direct_mcp])
@@ -344,10 +348,10 @@ class LinkerTests(unittest.TestCase):
         self.assertIn('from "./runtime/index.js"', index)
         self.assertIn('href="./theme.css"', index)
 
-        mock_manifest: Dict[str, Any] = generate_site(
-            plan, self.root / "portable-mock", "browser://mock", "https://api.example/v1", "",
-            cruse=False, static_bundle=True, runtime_dir=runtime, mock_llm=True,
-        )
+        options = BundleOptions(mock_router="browser://mock", byok_router="https://api.example/v1", site_base="",
+                                cruse=False, runtime_dir=runtime, mock_llm=True)
+        output = BundleGenerator.generate(plan, options, StaticHostingProfile(), self.root / "portable-mock")
+        mock_manifest: Dict[str, Any] = output.get_manifest()
         self.assertEqual(mock_manifest["llm_router"]["base_url"], "browser://mock")
         self.assertTrue(mock_manifest["deployment"]["browser_mock"])
 
@@ -370,10 +374,9 @@ class LinkerTests(unittest.TestCase):
         (runtime / "index.js").write_text("export const boot = () => {};\n")
         (runtime / "sandbox-worker.js").write_text("// worker\n")
 
-        generate_site(
-            plan, out, "browser://mock", "https://api.example/v1", "",
-            cruse=False, static_bundle=True, runtime_dir=runtime,
-        )
+        options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="https://api.example/v1",
+                                               site_base="", cruse=False, runtime_dir=runtime)
+        BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
 
         self.assertFalse((out / "portable_private_steward.hocon").exists())
         self.assertFalse((out / "private-steward.hocon").exists())
@@ -392,8 +395,10 @@ class LinkerTests(unittest.TestCase):
         (runtime / "index.js").write_text("// original\n")
         for ts_package in (True, False):
             out = self.root / f"portable-{ts_package}"
-            generate_site(plan, out, "browser://mock", "https://api.example/v1", "",
-                          cruse=False, static_bundle=True, runtime_dir=runtime, ts_package=ts_package)
+            options: BundleOptions = BundleOptions(mock_router="browser://mock", byok_router="https://api.example/v1",
+                                                   site_base="", cruse=False, runtime_dir=runtime,
+                                                   ts_package=ts_package)
+            BundleGenerator.generate(plan, options, StaticHostingProfile(), out)
             index = (out / "runtime" / "index.js").read_text()
             if ts_package:
                 self.assertEqual(index, 'export * from "./ts-package/index.js";\n')

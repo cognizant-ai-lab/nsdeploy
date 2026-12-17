@@ -14,10 +14,13 @@ from typing import List
 from typing import Optional
 from typing import Tuple
 
+from nsdeploy.bundle.bundle_generator import BundleGenerator
+# Aliased: nsdeploy_service.models has its own BundleOptions, the request model of this endpoint.
+from nsdeploy.bundle.bundle_options import BundleOptions as SiteBundleOptions
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.generate import generate_site
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.deployment_plan import DeploymentPlan
 from nsdeploy.resolve import build_plan
@@ -54,7 +57,7 @@ class Bundler:
         nothing.
 
     So the build runs on a worker thread, bounded by a semaphore. A subprocess would
-    pay a new interpreter and a fresh import of `nsdeploy.generate` for every
+    pay a new interpreter and a fresh import of `nsdeploy.bundle` for every
     request, and would have to read success out of exit status 0 — which the
     deployment supervisor treats as a crash.
 
@@ -63,7 +66,7 @@ class Bundler:
 
     A bundle is built either from an uploaded HOCON or from a deployment which is
     already serving one. The second is a REBUILD, not an export: a deployed site is
-    generated for a server, and `static_bundle=True` changes the asset paths, the
+    generated for a server, and the static hosting profile changes the asset paths, the
     MCP facade, the tool URLs and the linking metadata, so the served tree cannot
     be repacked. Only the deployment's own choices are replayed.
     """
@@ -265,7 +268,7 @@ class Bundler:
         if deployment_work is None:
             theme = self.make_theme(plan, options, warnings)
         else:
-            # Read only. generate_site takes assets/, actions.js and site.js from
+            # Read only. The bundle takes assets/, actions.js and site.js from
             # here; seed_site_source is the only writer and lives in nsdeploy's
             # __main__, so a bundle cannot disturb the deployment it describes.
             site_source = self.source_dir(deployment_work)
@@ -278,9 +281,10 @@ class Bundler:
         site_base: str = (options.site_url or "").rstrip("/")
         byok_router: str = (options.upstream or self.settings.upstream).rstrip("/")
         cruse: bool = self.settings.cruse if options.cruse is None else options.cruse
-        generate_site(plan, out_dir, self.MOCK_ROUTER, byok_router, site_base,
-                      cruse=cruse, theme=theme, site_source_dir=site_source,
-                      static_bundle=True, ts_package=self.settings.use_ts_package)
+        bundle_options: SiteBundleOptions = SiteBundleOptions(
+            mock_router=self.MOCK_ROUTER, byok_router=byok_router, site_base=site_base, cruse=cruse, theme=theme,
+            site_source_dir=site_source, ts_package=self.settings.use_ts_package)
+        BundleGenerator.generate(plan, bundle_options, StaticHostingProfile(), out_dir)
         warnings.extend(self.describe_limits(plan))
         if deployment_work is not None:
             warnings.append(
