@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import List
+from typing import Optional
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.bundle.bundle_options import BundleOptions
@@ -30,7 +31,9 @@ class RuntimeCopier:
         :raises ValueError: If a linked directory of the runtime tree contains itself.
         :raises OSError: If a directory or file of the runtime tree cannot be read.
         """
-        source: Path = (options.get_runtime_dir() or RuntimeCopier.DEFAULT_RUNTIME_DIR).resolve()
+        runtime_dir: Optional[Path] = options.get_runtime_dir()
+        chosen_dir: Path = runtime_dir or RuntimeCopier.DEFAULT_RUNTIME_DIR
+        source: Path = chosen_dir.resolve()
         source.stat()
         if not source.is_dir():
             raise NotADirectoryError(f"Runtime source is not a directory: {source}")
@@ -44,5 +47,6 @@ class RuntimeCopier:
             if not (ts_package and is_index):
                 files.append(bundle_file)
         if ts_package:
-            files.append(BundleFile("runtime/index.js", RuntimeCopier.TS_PACKAGE_SHIM))
+            shim_file: BundleFile = BundleFile("runtime/index.js", RuntimeCopier.TS_PACKAGE_SHIM)
+            files.append(shim_file)
         return files

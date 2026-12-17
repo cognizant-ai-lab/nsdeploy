@@ -48,10 +48,13 @@ def main() -> int:
     :return: The process exit code.
     :raises SystemExit: If the studio project or its runner cannot be found or loaded.
     """
-    studio_root: Path = Path(os.environ.get("NSDEPLOY_PRIVATE_STUDIO_ROOT", "")).resolve()
+    studio_root_text: str = os.environ.get("NSDEPLOY_PRIVATE_STUDIO_ROOT", "")
+    studio_root_path: Path = Path(studio_root_text)
+    studio_root: Path = studio_root_path.resolve()
     if not studio_root.is_dir():
         raise SystemExit(f"Private Neuro-SAN studio project not found: {studio_root}")
-    sys.path.insert(0, str(studio_root))
+    studio_root_str: str = str(studio_root)
+    sys.path.insert(0, studio_root_str)
     os.chdir(studio_root)
 
     run_file: Optional[Path] = next((candidate for candidate in (
@@ -84,14 +87,18 @@ def main() -> int:
 
     def set_environment_with_nsdeploy(self: Any) -> None:
         original_set_environment(self)
-        project_root: str = str(Path(__file__).resolve().parents[1])
+        this_file: Path = Path(__file__)
+        resolved_file: Path = this_file.resolve()
+        project_path: Path = resolved_file.parents[1]
+        project_root: str = str(project_path)
         current: str = os.environ.get("PYTHONPATH", "")
         os.environ["PYTHONPATH"] = os.pathsep.join(
             item for item in (project_root, current) if item
         )
 
     studio_run.NeuroSanRunner.set_environment_variables = set_environment_with_nsdeploy
-    studio_run.NeuroSanRunner().run()
+    runner: Any = studio_run.NeuroSanRunner()
+    runner.run()
     return 0
 
 

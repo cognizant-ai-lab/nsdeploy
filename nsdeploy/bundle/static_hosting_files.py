@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 from typing import Dict
 from typing import List
+from urllib.parse import SplitResult
 from urllib.parse import urlsplit
 
 
@@ -24,7 +25,8 @@ class StaticHostingFiles:
         :param site_base: The public base URL of the bundle, or an empty string.
         :return: The file texts by path relative to the bundle directory.
         """
-        prefix: str = urlsplit(site_base).path.rstrip("/")
+        site_url: SplitResult = urlsplit(site_base)
+        prefix: str = site_url.path.rstrip("/")
         public_files: List[str] = StaticHostingFiles.public_files(network_name)
         return {
             "_headers": StaticHostingFiles.headers(prefix, public_files),
@@ -72,7 +74,9 @@ class StaticHostingFiles:
         path: str
         # Match each public data file by its escaped file name.
         for path in public_files:
-            names.append(re.escape(Path(path).name))
+            file_path: Path = Path(path)
+            escaped_name: str = re.escape(file_path.name)
+            names.append(escaped_name)
         return f"""\
 <IfModule mod_headers.c>
   <FilesMatch "^({"|".join(names)})$">

@@ -22,7 +22,8 @@ class SiteManifest:
         :raises ValueError: When the manifest lists no front-man for the network
         """
         manifest_path: Path = config_path.parent / SiteManifest.FILE_NAME
-        manifest: Dict[str, Any] = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest_text: str = manifest_path.read_text(encoding="utf-8")
+        manifest: Dict[str, Any] = json.loads(manifest_text)
         entry: Dict[str, Any] = None
         # Find the manifest entry for this network.
         for entry in manifest.get("networks", []) or []:

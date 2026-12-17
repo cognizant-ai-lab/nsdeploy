@@ -1,5 +1,7 @@
 import hashlib
 import re
+from typing import Any
+from urllib.parse import SplitResult
 from urllib.parse import urlsplit
 
 
@@ -24,10 +26,16 @@ class ActionNames:
         :param url: The URL of the operation.
         :return: The action name.
         """
-        url_path: str = urlsplit(url).path
+        parts: SplitResult = urlsplit(url)
+        url_path: str = parts.path
         # Replace each run of characters that are not letters or digits with "_".
-        words: str = re.sub(r"[^a-zA-Z0-9]+", "_", url_path).strip("_")
+        replaced: str = re.sub(r"[^a-zA-Z0-9]+", "_", url_path)
+        words: str = replaced.strip("_")
         readable: str = words[:ActionNames.MAX_PATH_CHARACTERS] or "root"
         # The digest keeps names unique when two URLs give the same readable part.
-        digest: str = hashlib.sha256(f"{method} {url}".encode()).hexdigest()[:8]
+        label: str = f"{method} {url}"
+        encoded: bytes = label.encode()
+        hashed: Any = hashlib.sha256(encoded)
+        hex_digest: str = hashed.hexdigest()
+        digest: str = hex_digest[:8]
         return f"{method.lower()}_{readable}_{digest}"

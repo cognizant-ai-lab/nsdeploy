@@ -3,6 +3,7 @@ import logging
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 from typing import List
 from typing import Optional
 
@@ -95,7 +96,8 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         paths: List[str] = self._load()
         if logical_path in paths:
             return logical_path
-        base: str = logical_path.rsplit("/", 1)[-1]
+        split_parts: List[str] = logical_path.rsplit("/", 1)
+        base: str = split_parts[-1]
         under: List[str] = []
         named: List[str] = []
         # One pass, collecting both kinds of near match.
@@ -153,6 +155,7 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         if not self._inside(target):
             return None
         raw: Optional[bytes] = None
+        source_identity: str = ""
         try:
             raw = self._read_bytes(logical_path)
         except OSError as exception:
@@ -160,14 +163,16 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
             if isinstance(self._failure, FileNotFoundError):
                 raise
             if target.is_file() and not target.is_symlink():
+                source_identity = self._source.identity()
                 MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); using the mirrored copy",
-                                                         logical_path, self._source.identity(), exception)
+                                                         logical_path, source_identity, exception)
                 return target
             # A record answers only when the listing failed. A path the listing holds is not missing.
             if self._failure is not None and self._was_missing(target):
+                source_identity = self._source.identity()
                 MirrorDependencyWorkspace.LOGGER.warning("cannot read %s from %s (%s); it was missing when the "
                                                          "source was last read", logical_path,
-                                                         self._source.identity(), exception)
+                                                         source_identity, exception)
                 return None
             raise
         if raw is None:
@@ -254,8 +259,12 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         :raises OSError: If the path cannot be resolved.
         """
         mirror: Path = self._mirror.resolve()
-        relative: str = target.resolve().relative_to(mirror).as_posix()
-        name: str = hashlib.sha256(relative.encode("utf-8")).hexdigest()
+        resolved_target: Path = target.resolve()
+        relative_path: Path = resolved_target.relative_to(mirror)
+        relative: str = relative_path.as_posix()
+        relative_bytes: bytes = relative.encode("utf-8")
+        hasher: Any = hashlib.sha256(relative_bytes)
+        name: str = hasher.hexdigest()
         return mirror / MirrorDependencyWorkspace.MISSING_DIR / name
 
     def _remember_missing(self, target: Path) -> None:
@@ -266,13 +275,15 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
 
         :param target: The mirror path that the source has no file for.
         """
+        source_identity: str = ""
         try:
             marker: Path = self._marker(target)
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.touch(exist_ok=True)
         except OSError as exception:
+            source_identity = self._source.identity()
             MirrorDependencyWorkspace.LOGGER.warning("cannot record that %s is missing from %s: %s",
-                                                     target, self._source.identity(), exception)
+                                                     target, source_identity, exception)
 
     def _forget_missing(self, target: Path) -> None:
         """
@@ -294,8 +305,10 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         :param target: The mirror path to check.
         :return: True when a record says the source reported it missing.
         """
+        marker: Optional[Path] = None
         try:
-            return self._marker(target).is_file()
+            marker = self._marker(target)
+            return marker.is_file()
         except OSError:
             return False
 
@@ -312,8 +325,10 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         """
         if target.is_symlink() or not target.is_file():
             return False
+        content: bytes = b""
         try:
-            return target.read_bytes() == raw
+            content = target.read_bytes()
+            return content == raw
         except OSError:
             # An unreadable copy is replaced, which is what a missing one gets.
             return False
@@ -333,10 +348,12 @@ class MirrorDependencyWorkspace(DependencyWorkspace):
         :raises OSError: If the file cannot be written.
         """
         handle, partial = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+        partial_path: Optional[Path] = None
         try:
             with os.fdopen(handle, "wb") as stream:
                 stream.write(raw)
             os.replace(partial, target)
         except OSError:
-            Path(partial).unlink(missing_ok=True)
+            partial_path = Path(partial)
+            partial_path.unlink(missing_ok=True)
             raise

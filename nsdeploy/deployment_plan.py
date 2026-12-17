@@ -155,7 +155,8 @@ class DeploymentPlan:  # pylint: disable=too-many-instance-attributes
         :return: The aliases, without empty or repeated names, in that order.
         """
         candidates: List[Any] = [self.network_name, self.front_man]
-        configured: Any = self.metadata().get("link_aliases", []) or self.config.get("link_exports", []) or []
+        metadata: Dict[str, Any] = self.metadata()
+        configured: Any = metadata.get("link_aliases", []) or self.config.get("link_exports", []) or []
         if isinstance(configured, str):
             configured = [configured]
         item: Any

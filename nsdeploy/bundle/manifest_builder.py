@@ -20,6 +20,7 @@ class ManifestBuilder:
     """
 
     @staticmethod
+    # pylint: disable-next=too-many-locals  # one typed local per manifest value
     def build(plan: DeploymentPlan, options: BundleOptions, profile: HostingProfile) -> Dict[str, Any]:
         """
         Build the manifest of a deployed network.
@@ -33,7 +34,8 @@ class ManifestBuilder:
         mock_llm: bool = options.get_mock_llm()
         meta: Dict[str, Any] = plan.metadata()
         front_fn: Dict[str, Any] = plan.front_man_function()
-        description: str = (front_fn.get("description") or meta.get("description") or plan.network_name).strip()
+        raw_description: str = front_fn.get("description") or meta.get("description") or plan.network_name
+        description: str = raw_description.strip()
         description = theme.tagline or description
         llm_router: Dict[str, Any] = {
             "base_url": options.get_mock_router() if mock_llm else options.get_byok_router(),
@@ -42,13 +44,19 @@ class ManifestBuilder:
         }
         if mock_llm:
             llm_router["mock_router"] = options.get_mock_router()
+        brand: str = Branding.display(plan, theme)
+        hocon_path: str = profile.site_path(f"{plan.network_name}.network.json")
+        site_base: str = options.get_site_base()
+        allowed_peers: List[str] = ManifestBuilder.allowed_peers(plan, site_base)
+        agent_mcp: Dict[str, Any] = AgentMcpMetadata.build(plan, site_base, profile)
+        linking: Dict[str, Any] = LinkingMetadata.build(plan, site_base, profile)
         manifest: Dict[str, Any] = {
-            "brand": Branding.display(plan, theme),
+            "brand": brand,
             "networks": [
                 {
                     "name": plan.network_name,
                     "front_man": plan.front_man,
-                    "hocon": profile.site_path(f"{plan.network_name}.network.json"),
+                    "hocon": hocon_path,
                     "description": description,
                     "tags": ["deployed", "nsdeploy"],
                     "sample_queries": meta.get("sample_queries", []) or [],
@@ -57,16 +65,16 @@ class ManifestBuilder:
             # Real BYOK is the safe production default. The deterministic mock is available only when the
             # developer enables it for this build.
             "llm_router": llm_router,
-            "allowed_peers": ManifestBuilder.allowed_peers(plan, options.get_site_base()),
+            "allowed_peers": allowed_peers,
             "peer_policy": {
                 "mode": "open",
                 "deny_origins": [],
                 "note": ("Public agent sites are reachable like web pages; "
                          "credentials and capabilities do not transfer."),
             },
-            "agent_mcp": AgentMcpMetadata.build(plan, options.get_site_base(), profile),
+            "agent_mcp": agent_mcp,
             "theme": {"primary": theme.colors.get("primary")},
-            "linking": LinkingMetadata.build(plan, options.get_site_base(), profile),
+            "linking": linking,
         }
         deployment: Optional[Dict[str, Any]] = profile.manifest_deployment(mock_llm)
         if deployment is not None:
@@ -93,12 +101,15 @@ class ManifestBuilder:
         if site_base and plan.external_mcps:
             candidates.append(site_base)
         url: str
+        peer_origin: str
         # Add the origin of each linked network.
         for url in plan.links.values():
-            candidates.append(ManifestBuilder.origin(url))
+            peer_origin = ManifestBuilder.origin(url)
+            candidates.append(peer_origin)
         # Add the origin of each public agent network that a tool calls directly.
         for url in plan.external_networks:
-            candidates.append(ManifestBuilder.origin(url))
+            peer_origin = ManifestBuilder.origin(url)
+            candidates.append(peer_origin)
         peers: List[str] = []
         candidate: str
         # Keep each non-empty origin once, in first-seen order.

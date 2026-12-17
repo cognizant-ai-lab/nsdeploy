@@ -33,7 +33,9 @@ class SiteSourceFiles:
             if assets.is_dir():
                 asset_files: List[BundleFile] = TreeFiles.build(assets, "assets/")
                 files.extend(asset_files)
-            if (site_source_dir / "site.js").is_file():
-                site_js = (site_source_dir / "site.js").read_text(encoding="utf-8")
-        files.append(BundleFile("site.js", site_js))
+            site_js_path: Path = site_source_dir / "site.js"
+            if site_js_path.is_file():
+                site_js = site_js_path.read_text(encoding="utf-8")
+        site_file: BundleFile = BundleFile("site.js", site_js)
+        files.append(site_file)
         return files

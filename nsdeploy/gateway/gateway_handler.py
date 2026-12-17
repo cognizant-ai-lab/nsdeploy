@@ -6,9 +6,11 @@ from http.server import BaseHTTPRequestHandler
 from socketserver import BaseServer
 from typing import Any
 from typing import Dict
+from typing import List
 from typing import Optional
 from typing import Tuple
 from typing import Type
+from typing import Union
 
 from typing_extensions import override
 
@@ -101,10 +103,13 @@ class GatewayHandler(BaseHTTPRequestHandler):
         :param status: The response status code.
         :param value: The JSON body.
         """
-        body: bytes = json.dumps(value).encode("utf-8")
+        text: str = json.dumps(value)
+        body: bytes = text.encode("utf-8")
+        size: int = len(body)
+        size_text: str = str(size)
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", size_text)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -137,7 +142,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
 
         :param response: The backend response.
         """
-        self.send_response(response.status, HeaderSanitizer.safe_reason(response.status, response.reason))
+        reason: str = HeaderSanitizer.safe_reason(response.status, response.reason)
+        self.send_response(response.status, reason)
         has_length: bool = False
         name: str
         value: str
@@ -165,14 +171,22 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self.wfile.write(chunk)
             self.wfile.flush()
 
+    # pylint: disable-next=too-many-locals  # one linear proxy flow
     def _proxy(self) -> None:
         """
         Answer the health check, or forward the request to the backend of its subdomain.
         """
-        if self.path.split("?", 1)[0] == self.HEALTH_PATH:
-            self._send_json(200, {"status": "ok", "routes": len(self._routes.get_routes())})
+        path_parts: List[str] = self.path.split("?", 1)
+        request_path: str = path_parts[0]
+        routes: Dict[str, str] = {}
+        route_count: int = 0
+        if request_path == self.HEALTH_PATH:
+            routes = self._routes.get_routes()
+            route_count = len(routes)
+            self._send_json(200, {"status": "ok", "routes": route_count})
             return
-        target: Optional[str] = self._routes.target_for_host(self.headers.get("Host", ""))
+        host: str = self.headers.get("Host", "")
+        target: Optional[str] = self._routes.target_for_host(host)
         if target is None:
             self._send_json(404, {"error": "unknown nsdeploy subdomain"})
             return
@@ -183,7 +197,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
             connection_cls = http.client.HTTPSConnection
         connection: http.client.HTTPConnection = connection_cls(parsed.hostname, parsed.port,
                                                                 timeout=self.TIMEOUT_SECONDS)
-        length: int = int(self.headers.get("Content-Length", 0) or 0)
+        length_value: Union[str, int] = self.headers.get("Content-Length", 0) or 0
+        length: int = int(length_value)
         body: Optional[bytes] = self.rfile.read(length) if length else None
         headers: Dict[str, str] = self._forward_headers()
         response_started: bool = False

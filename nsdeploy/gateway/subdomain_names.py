@@ -30,7 +30,8 @@ class SubdomainNames:
         :raises ValueError: If the name cannot be converted to a valid DNS label.
         """
         # Remove surrounding spaces and use lowercase, because DNS names are not case-sensitive.
-        lowered: str = network.strip().lower()
+        stripped: str = network.strip()
+        lowered: str = stripped.lower()
         # Python names use "_", which is not permitted in a DNS label.
         hyphenated: str = lowered.replace("_", "-")
         # Replace each run of other characters (spaces, punctuation, non-ASCII letters) with one hyphen.
@@ -53,7 +54,9 @@ class SubdomainNames:
         :return: The lowercased domain without a trailing dot.
         :raises ValueError: If the domain has a scheme, path or port, or has an invalid label.
         """
-        domain: str = base_domain.strip().lower().rstrip(".")
+        stripped: str = base_domain.strip()
+        lowered: str = stripped.lower()
+        domain: str = lowered.rstrip(".")
         if "://" in domain or "/" in domain or ":" in domain:
             raise ValueError("base domain must be a hostname without a scheme, path, or port")
         if not domain:

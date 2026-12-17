@@ -19,10 +19,12 @@ export function customize({ root, runtime }) {
 
 def site_source_exists(site_dir: Path) -> bool:
     """Return whether a directory contains any authored site source."""
-    return site_dir.is_dir() and any(
+    is_dir: bool = site_dir.is_dir()
+    exists: bool = is_dir and any(
         (site_dir / name).is_file()
         for name in ("layout.html", "theme.css", "theme.json", "site.js")
     )
+    return exists
 
 
 def _theme_metadata(theme: ThemeSpec) -> dict:
@@ -38,10 +40,12 @@ def seed_site_source(site_dir: Path, theme: ThemeSpec, brand_display: str,
     site_dir.mkdir(parents=True, exist_ok=True)
     layout: str = (theme.body or
                    f'<div id="app" data-ns-layout="fixed">Loading {html.escape(brand_display)}...</div>')
+    metadata: Dict[str, Any] = _theme_metadata(theme)
+    metadata_json: str = json.dumps(metadata, indent=2)
     files: Dict[str, str] = {
         "layout.html": layout.rstrip() + "\n",
         "theme.css": theme.style.rstrip() + ("\n" if theme.style else ""),
-        "theme.json": json.dumps(_theme_metadata(theme), indent=2) + "\n",
+        "theme.json": metadata_json + "\n",
     }
     name: str
     content: str
@@ -58,8 +62,10 @@ def load_site_theme(site_dir: Path) -> ThemeSpec:
     """Load and validate editable metadata, layout, and CSS as one ThemeSpec."""
     metadata_path: Path = site_dir / "theme.json"
     data: Dict[str, Any] = {}
+    metadata_text: str = ""
     if metadata_path.is_file():
-        raw: Any = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata_text = metadata_path.read_text(encoding="utf-8")
+        raw: Any = json.loads(metadata_text)
         if not isinstance(raw, dict):
             raise ValueError(f"site theme metadata must be a JSON object: {metadata_path}")
         data.update(raw)

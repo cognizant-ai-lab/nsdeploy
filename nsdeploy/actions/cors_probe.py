@@ -55,6 +55,7 @@ class CorsProbe:
         checks: List[Dict[str, Any]] = []
         index: int
         url: str
+        check: Dict[str, Any]
         # The first URL is called with the action's method; the page is read with GET.
         for index, url in enumerate(urls):
             if not self._site_origin:
@@ -73,7 +74,8 @@ class CorsProbe:
             if request.get("body") and index == 0:
                 headers["Access-Control-Request-Headers"] = "content-type"
             try:
-                checks.append(self._preflight(url, method, headers))
+                check = self._preflight(url, method, headers)
+                checks.append(check)
             except (ValueError, OSError) as exc:
                 checks.append({
                     "url": url,
@@ -122,9 +124,11 @@ class CorsProbe:
         :return: True if the origin, the method and, when needed, the header are all permitted.
         """
         origin_allowed: bool = answer.get("access-control-allow-origin") in ("*", self._site_origin)
-        methods: Set[str] = CorsProbe._tokens(answer.get("access-control-allow-methods", ""))
+        methods_text: str = answer.get("access-control-allow-methods", "")
+        methods: Set[str] = CorsProbe._tokens(methods_text)
         method_allowed: bool = method.lower() in methods or "*" in methods
-        allowed_headers: Set[str] = CorsProbe._tokens(answer.get("access-control-allow-headers", ""))
+        headers_text: str = answer.get("access-control-allow-headers", "")
+        allowed_headers: Set[str] = CorsProbe._tokens(headers_text)
         headers_allowed: bool = not needs_headers or bool(allowed_headers & {"*", "content-type"})
         return origin_allowed and method_allowed and headers_allowed
 
@@ -138,7 +142,11 @@ class CorsProbe:
         """
         tokens: Set[str] = set()
         token: str
+        stripped: str
+        lowered: str
         # Each comma-separated part is one token.
         for token in value.split(","):
-            tokens.add(token.strip().lower())
+            stripped = token.strip()
+            lowered = stripped.lower()
+            tokens.add(lowered)
         return tokens

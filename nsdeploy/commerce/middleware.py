@@ -6,6 +6,7 @@ from typing import Any
 from typing import Awaitable
 from typing import Callable
 from typing import Dict
+from typing import Iterator
 from typing import List
 from typing import Optional
 
@@ -28,10 +29,11 @@ def confirms_booking(text: str) -> bool:
     :param text: The user's chat message.
     :return: True when the message is a booking confirmation.
     """
-    return bool(re.fullmatch(
+    match: Optional[re.Match[str]] = re.fullmatch(
         r"\s*(?:yes[,! .]*\s*)?(?:please\s+)?(?:confirm(?:\s+(?:the\s+)?(?:booking|reservation|offer))?|"
         r"book\s+it|approve(?:\s+(?:it|the\s+offer))?|go\s+ahead(?:\s+and\s+book\s+it)?|proceed)\s*[.!]*\s*",
-        text, re.IGNORECASE))
+        text, re.IGNORECASE)
+    return bool(match)
 
 
 def budget_from_text(text: str) -> Optional[int]:
@@ -42,11 +44,17 @@ def budget_from_text(text: str) -> Optional[int]:
     :return: The amount in USD cents, or None when no amount is stated.
     """
     matches: List[re.Match[str]]
-    matches = list(re.finditer(r"(?:\$|USD\s*)(\d[\d,]*(?:\.\d{1,2})?)(?!\d|\.\d)|"
-                               r"(\d[\d,]*(?:\.\d{1,2})?)\s*(?:dollars|USD)\b", text, re.IGNORECASE))
+    found: Iterator[re.Match[str]] = re.finditer(r"(?:\$|USD\s*)(\d[\d,]*(?:\.\d{1,2})?)(?!\d|\.\d)|"
+                                                 r"(\d[\d,]*(?:\.\d{1,2})?)\s*(?:dollars|USD)\b", text, re.IGNORECASE)
+    matches = list(found)
     if not matches:
         return None
-    return int(Decimal((matches[-1].group(1) or matches[-1].group(2)).replace(',', '')) * 100)
+    last: re.Match[str] = matches[-1]
+    amount_text: str = last.group(1) or last.group(2)
+    digits: str = amount_text.replace(',', '')
+    amount: Decimal = Decimal(digits)
+    cents: int = int(amount * 100)
+    return cents
 
 
 def render_result(result: Dict[str, Any]) -> str:
@@ -98,6 +106,7 @@ class ButterpinkCommerceBoundary(AgentMiddleware):
         self.sly_data: Dict[str, Any] = sly_data if sly_data is not None else {}
         self.turn: Optional[PrivateTurn] = None
 
+    # pylint: disable-next=too-many-locals  # one linear turn policy
     async def awrap_model_call(self, request: ModelRequest,
                                handler: Callable[[ModelRequest], Awaitable[ModelResponse]]) -> ModelResponse:
         """
@@ -116,12 +125,15 @@ class ButterpinkCommerceBoundary(AgentMiddleware):
             try:
                 binding = start_binding(self.sly_data)
             except PermissionError as exc:
-                return ModelResponse(result=[AIMessage(content=str(exc))])
+                error_text: str = str(exc)
+                refusal: AIMessage = AIMessage(content=error_text)
+                return ModelResponse(result=[refusal])
             budget: Optional[int] = budget_from_text(text)
             if budget is not None:
                 binding["requested_budget"] = budget
             approved: Optional[str] = binding["presented_offer"] if confirms_booking(text) else None
-            self.turn = PrivateTurn(secrets.token_hex(16), confirmed_offer=approved)
+            turn_id: str = secrets.token_hex(16)
+            self.turn = PrivateTurn(turn_id, confirmed_offer=approved)
             self.sly_data[TURN] = self.turn
         response: ModelResponse = await handler(request)
         if (self.turn.result and response.result and isinstance(response.result[-1], AIMessage)
@@ -130,5 +142,7 @@ class ButterpinkCommerceBoundary(AgentMiddleware):
             binding = binding_for(self.sly_data)
             if binding and result.get("state") == "NEGOTIATING" and result.get("offers"):
                 binding["presented_offer"] = result["offers"][0]["offer_id"]
-            return ModelResponse(result=[AIMessage(content=render_result(result))])
+            reply: str = render_result(result)
+            final: AIMessage = AIMessage(content=reply)
+            return ModelResponse(result=[final])
         return response

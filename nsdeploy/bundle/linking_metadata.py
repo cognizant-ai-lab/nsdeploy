@@ -50,5 +50,6 @@ class LinkingMetadata:
         }
         if base:
             result["site"] = base
-        result.update(profile.link_update_fields())
+        link_fields: Dict[str, Any] = profile.link_update_fields()
+        result.update(link_fields)
         return result
