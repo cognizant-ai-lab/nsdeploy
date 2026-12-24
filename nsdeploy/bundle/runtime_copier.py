@@ -24,8 +24,13 @@ class RuntimeCopier:
         :param options: The build options: the runtime directory and the TS-package switch.
         :return: Every file of the runtime directory below `runtime/`, with the shim as `runtime/index.js` when
             the TS-package switch is on.
+        :raises FileNotFoundError: If the runtime directory does not exist.
+        :raises NotADirectoryError: If the runtime path is not a directory.
         """
         source: Path = (options.get_runtime_dir() or RuntimeCopier.DEFAULT_RUNTIME_DIR).resolve()
+        source.stat()
+        if not source.is_dir():
+            raise NotADirectoryError(f"Runtime source is not a directory: {source}")
         ts_package: bool = options.get_ts_package()
         files: List[BundleFile] = []
         path: Path
