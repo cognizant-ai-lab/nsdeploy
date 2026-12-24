@@ -4,6 +4,7 @@ from typing import Any
 from typing import Dict
 from typing import List
 from typing import Optional
+from typing import Tuple
 from urllib.parse import urljoin
 
 from nsdeploy.actions.action_names import ActionNames
@@ -54,7 +55,10 @@ class FormActionBuilder:
         :return: The hexadecimal digest.
         """
         canonical: str = json.dumps(form, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-        return hashlib.sha256(canonical.encode()).hexdigest()
+        encoded: bytes = canonical.encode()
+        hashed: Any = hashlib.sha256(encoded)
+        digest: str = hashed.hexdigest()
+        return digest
 
     def build(self) -> Dict[str, Any]:
         """
@@ -83,15 +87,20 @@ class FormActionBuilder:
         self._add_fields()
         if not self._props:
             raise ValueError("Form has no supported named input fields.")
+        method: str = submission.get("method")
+        form_url: str = self._page_url + f"?form={self._index}"
+        name: str = ActionNames.build_names(method, form_url)
+        seen: Dict[str, None] = dict.fromkeys(self._required)
+        required: List[str] = list(seen)
         return {
-            "name": ActionNames.build_names(submission.get("method"), self._page_url + f"?form={self._index}"),
+            "name": name,
             "description": (f"Submit native form {self._index + 1} from {self._page_url}. "
                             "HTTP response is evidence of submission, not business acceptance."),
             "effect": "write",
             "inputSchema": {
                 "type": "object",
                 "properties": self._props,
-                "required": list(dict.fromkeys(self._required)),
+                "required": required,
                 "additionalProperties": False,
             },
             "request": {
@@ -118,18 +127,27 @@ class FormActionBuilder:
         controls: List[Dict[str, Any]] = self._form.get("controls")
         current_select: Optional[str] = None
         control: Dict[str, Any]
+        raw_kind: str
+        option_text: str
+        option_label: str
+        choice: str
+        choice_list: List[str]
         # Each named control becomes one input property; each option adds a choice to its select.
         for control in controls:
             tag: str = control.get("tag")
             control_attrs: Dict[str, str] = control.get("attributes")
             name: Optional[str] = control_attrs.get("name")
-            kind: str = control_attrs.get("type", "text").lower()
+            raw_kind = control_attrs.get("type", "text")
+            kind: str = raw_kind.lower()
             if tag == "option":
                 # Record an option only inside a select, and skip a disabled option.
                 if current_select and "disabled" not in control_attrs:
                     # An option without a value submits its text.
                     choices: List[str] = self._options.setdefault(current_select, [])
-                    choices.append(control_attrs.get("value", control.get("text").strip()))
+                    option_text = control.get("text")
+                    option_label = option_text.strip()
+                    choice = control_attrs.get("value", option_label)
+                    choices.append(choice)
                 continue
             if tag != "select":
                 current_select = None
@@ -144,7 +162,9 @@ class FormActionBuilder:
             if name in self._props and kind not in FormActionBuilder.CHOICE_KINDS:
                 raise ValueError("Repeated non-choice fields are unsupported.")
             if kind in FormActionBuilder.CHOICE_KINDS:
-                self._options.setdefault(name, []).append(control_attrs.get("value", "on"))
+                choice_list = self._options.setdefault(name, [])
+                choice = control_attrs.get("value", "on")
+                choice_list.append(choice)
             elif tag == "select":
                 current_select = name
             self._props[name] = FormActionBuilder._field_schema(tag, kind, name, control_attrs)
@@ -162,10 +182,12 @@ class FormActionBuilder:
         :return: True if an attribute name starts with a prefix.
         """
         key: str
+        prefix_tuple: Tuple[str, ...]
         # Check each attribute name.
         for key in attrs:
             # str.startswith() takes a tuple of prefixes, not a list.
-            if key.startswith(tuple(prefixes)):
+            prefix_tuple = tuple(prefixes)
+            if key.startswith(prefix_tuple):
                 return True
         return False
 
@@ -184,11 +206,16 @@ class FormActionBuilder:
         # The form must submit natively, without an inline event handler.
         if not action or FormActionBuilder._has_attribute_prefix(attrs, ["on"]):
             raise ValueError("Form has no native action or uses inline JavaScript.")
-        endpoint: str = PublicUrl.check(urljoin(self._page_url, action))
-        if PublicUrl.origin(endpoint) != PublicUrl.origin(self._page_url):
+        joined: str = urljoin(self._page_url, action)
+        endpoint: str = PublicUrl.check(joined)
+        endpoint_origin: str = PublicUrl.origin(endpoint)
+        page_origin: str = PublicUrl.origin(self._page_url)
+        if endpoint_origin != page_origin:
             raise ValueError("Form submits to a different origin; explicit API description needed.")
-        method: str = attrs.get("method", "get").upper()
-        encoding: str = attrs.get("enctype", FormActionBuilder.URL_ENCODED).lower()
+        method_text: str = attrs.get("method", "get")
+        method: str = method_text.upper()
+        encoding_text: str = attrs.get("enctype", FormActionBuilder.URL_ENCODED)
+        encoding: str = encoding_text.lower()
         # Only a GET or a URL-encoded POST can be submitted without JavaScript.
         if method not in ("GET", "POST") or encoding != FormActionBuilder.URL_ENCODED:
             raise ValueError("Build-time forms support native GET/POST URL-encoded submissions.")
@@ -251,10 +278,12 @@ class FormActionBuilder:
             schema = {"type": "number"}
             html: str
             key: str
+            bound_text: str
             # Copy the HTML bounds to their JSON schema names.
             for html, key in (("min", "minimum"), ("max", "maximum")):
                 if html in attrs:
-                    schema[key] = float(attrs.get(html))
+                    bound_text = attrs.get(html)
+                    schema[key] = float(bound_text)
         elif kind in ("email", "date"):
             # An optional field may be blank, which the format would refuse.
             if "required" in attrs:
@@ -278,8 +307,10 @@ class FormActionBuilder:
             schema["description"] = (f"Time as HH:MM; minimum {attrs.get('min', 'unspecified')}, "
                                      f"maximum {attrs.get('max', 'unspecified')}, step {attrs.get('step', '60')} "
                                      "seconds.")
+        max_text: str = ""
         if "maxlength" in attrs:
-            schema["maxLength"] = int(attrs.get("maxlength"))
+            max_text = attrs.get("maxlength")
+            schema["maxLength"] = int(max_text)
 
     def _add_choices(self) -> None:
         """
@@ -287,10 +318,16 @@ class FormActionBuilder:
         """
         name: str
         values: List[str]
+        schema_type: str
+        seen: Dict[str, None]
+        unique: List[str]
         # Each field with offered values gets an enum, on its items for a multi-value field.
         for name, values in self._options.items():
             if not values:
                 continue
             schema: Dict[str, Any] = self._props.get(name)
-            target: Dict[str, Any] = schema.get("items") if schema.get("type") == "array" else schema
-            target["enum"] = list(dict.fromkeys(values))
+            schema_type = schema.get("type")
+            target: Dict[str, Any] = schema.get("items") if schema_type == "array" else schema
+            seen = dict.fromkeys(values)
+            unique = list(seen)
+            target["enum"] = unique

@@ -54,7 +54,8 @@ class BundleGenerator:
             written.
         """
         writer: BundleWriter = BundleWriter(out_dir)
-        output: BundleOutput = BundleGenerator.build(plan, options, profile, writer.read_json(LinksFile.PATH))
+        previous_links: Any = writer.read_json(LinksFile.PATH)
+        output: BundleOutput = BundleGenerator.build(plan, options, profile, previous_links)
         writer.write(output)
         # The steward manifest lists the stewards of every bundle beside this one, so it is refreshed after the
         # write. A static build does not create it, but refreshes an existing one to drop its stale entry.
@@ -63,6 +64,7 @@ class BundleGenerator:
         return output
 
     @staticmethod
+    # pylint: disable-next=too-many-locals  # one typed local per bundle file
     def build(plan: DeploymentPlan, options: BundleOptions, profile: HostingProfile,
               previous_links: Any) -> BundleOutput:
         """
@@ -85,26 +87,45 @@ class BundleGenerator:
             manifest["actions"] = actions
         agent_mcp: Dict[str, Any] = AgentMcpMetadata.build(plan, site_base, profile)
         network_config: Dict[str, Any] = NetworkConfigBuilder.build(plan, options, profile)
-        index_html: str = PageBuilder.build(theme, Branding.display(plan, theme), profile)
+        brand: str = Branding.display(plan, theme)
+        index_html: str = PageBuilder.build(theme, brand, profile)
 
-        files: List[BundleFile] = SiteSourceFiles.build(options.get_site_source_dir())
-        files.extend(ActionsComponent.files(options, actions))
-        files.append(BundleGenerator.json_file(f"{plan.network_name}.network.json", network_config))
-        files.append(BundleGenerator.json_file("agent-manifest.json", manifest))
-        files.append(BundleGenerator.json_file("agent-mcp.json", agent_mcp))
-        files.append(BundleGenerator.json_file(".well-known/nsdeploy.json", manifest.get("linking")))
-        files.append(BundleGenerator.json_file(".well-known/nsdeploy-agent.json", agent_mcp))
-        files.append(LinksFile.build(plan, previous_links))
-        files.append(BundleFile("index.html", index_html))
-        files.append(BundleFile("theme.css", ThemeCss.build(theme)))
-        files.append(BundleGenerator.json_file("theme.json", theme.to_dict()))
+        site_source_dir: Optional[Path] = options.get_site_source_dir()
+        files: List[BundleFile] = SiteSourceFiles.build(site_source_dir)
+        action_files: List[BundleFile] = ActionsComponent.files(options, actions)
+        files.extend(action_files)
+        network_file: BundleFile = BundleGenerator.json_file(f"{plan.network_name}.network.json", network_config)
+        files.append(network_file)
+        manifest_file: BundleFile = BundleGenerator.json_file("agent-manifest.json", manifest)
+        files.append(manifest_file)
+        agent_mcp_file: BundleFile = BundleGenerator.json_file("agent-mcp.json", agent_mcp)
+        files.append(agent_mcp_file)
+        linking: Optional[Dict[str, Any]] = manifest.get("linking")
+        linking_file: BundleFile = BundleGenerator.json_file(".well-known/nsdeploy.json", linking)
+        files.append(linking_file)
+        well_known_agent_file: BundleFile = BundleGenerator.json_file(".well-known/nsdeploy-agent.json", agent_mcp)
+        files.append(well_known_agent_file)
+        links_file: BundleFile = LinksFile.build(plan, previous_links)
+        files.append(links_file)
+        index_file: BundleFile = BundleFile("index.html", index_html)
+        files.append(index_file)
+        theme_css: str = ThemeCss.build(theme)
+        theme_css_file: BundleFile = BundleFile("theme.css", theme_css)
+        files.append(theme_css_file)
+        theme_dict: Dict[str, Any] = theme.to_dict()
+        theme_json_file: BundleFile = BundleGenerator.json_file("theme.json", theme_dict)
+        files.append(theme_json_file)
+        runtime_files: List[BundleFile] = []
         if profile.copies_runtime():
-            files.extend(RuntimeCopier.build(options))
-        files.extend(BundleGenerator.hosting_files(plan, options, profile))
+            runtime_files = RuntimeCopier.build(options)
+            files.extend(runtime_files)
+        hosting_files: List[BundleFile] = BundleGenerator.hosting_files(plan, options, profile)
+        files.extend(hosting_files)
         removed_paths: List[str] = BundleGenerator.add_private_steward(plan, options, profile, files)
 
         notes: List[str] = ActionsComponent.notes(options, actions)
-        notes.extend(ActionsComponent.page_warnings(options, index_html))
+        warnings: List[str] = ActionsComponent.page_warnings(options, index_html)
+        notes.extend(warnings)
         return BundleOutput(files, removed_paths, manifest, notes)
 
     @staticmethod
@@ -118,12 +139,14 @@ class BundleGenerator:
         :return: The files, in the order the profile gives them.
         """
         files: List[BundleFile] = []
-        texts: Dict[str, str] = profile.hosting_files(plan.network_name, options.get_site_base())
+        site_base: str = options.get_site_base()
+        texts: Dict[str, str] = profile.hosting_files(plan.network_name, site_base)
         hosting_path: str
         hosting_text: str
         # Add each file that configures the web host.
         for hosting_path, hosting_text in texts.items():
-            files.append(BundleFile(hosting_path, hosting_text))
+            hosting_file: BundleFile = BundleFile(hosting_path, hosting_text)
+            files.append(hosting_file)
         return files
 
     @staticmethod
@@ -143,10 +166,14 @@ class BundleGenerator:
         """
         steward_path: str = f"{plan.network_name}_private_steward.hocon"
         removed_paths: List[str] = [BundleGenerator.LEGACY_STEWARD]
+        site_base: str = ""
+        steward_sites: Optional[Dict[str, str]] = None
         if profile.writes_private_steward():
-            steward: str = build_private_steward_hocon(plan, options.get_site_base(),
-                                                       options.get_private_steward_sites())
-            files.append(BundleFile(steward_path, steward))
+            site_base = options.get_site_base()
+            steward_sites = options.get_private_steward_sites()
+            steward: str = build_private_steward_hocon(plan, site_base, steward_sites)
+            steward_file: BundleFile = BundleFile(steward_path, steward)
+            files.append(steward_file)
         else:
             removed_paths.insert(0, steward_path)
         return removed_paths
@@ -160,4 +187,5 @@ class BundleGenerator:
         :param document: The JSON document.
         :return: The file, indented by two spaces.
         """
-        return BundleFile(path, json.dumps(document, indent=2))
+        text: str = json.dumps(document, indent=2)
+        return BundleFile(path, text)

@@ -15,6 +15,7 @@ import urllib.request
 from http.client import HTTPResponse
 from typing import Any
 from typing import Dict
+from typing import Iterator
 from typing import List
 
 import httpx
@@ -24,6 +25,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.message import SessionMessage
 from mcp.types import CallToolResult
+from mcp.types import ListToolsResult
 from mcp.types import Tool
 from neuro_san.interfaces.coded_tool import CodedTool
 
@@ -54,37 +56,49 @@ class PublicAgentNetworkGateway(CodedTool):
 
     # pylint: disable-next=too-many-locals,too-many-return-statements  # flat validation and fallback flow
     async def async_invoke(self, args: Dict[str, Any], sly_data: Dict[str, Any]) -> str:
-        site_url: str = str(args.get("site_url", "")).strip()
-        request: str = str(args.get("request", "")).strip()
+        raw_site_url: Any = args.get("site_url", "")
+        site_url_text: str = str(raw_site_url)
+        site_url: str = site_url_text.strip()
+        raw_request: Any = args.get("request", "")
+        request_text: str = str(raw_request)
+        request: str = request_text.strip()
         if not site_url or not request:
             return "Error: site_url and request are required."
         site_parsed: urllib.parse.ParseResult = urllib.parse.urlparse(site_url)
         if site_parsed.scheme not in ("http", "https") or not site_parsed.netloc:
             return "Error: site_url must resolve to an http(s) public agent site."
+        deny_text: str = os.environ.get("NSDEPLOY_STEWARD_DENY_ORIGINS", "")
+        deny_items: List[str] = deny_text.split(",")
         denied: set[str] = {
             item.strip().rstrip("/")
-            for item in os.environ.get("NSDEPLOY_STEWARD_DENY_ORIGINS", "").split(",")
+            for item in deny_items
             if item.strip()
         }
-        if _origin(site_url).rstrip("/") in denied:
+        site_origin: str = _origin(site_url)
+        site_origin_key: str = site_origin.rstrip("/")
+        if site_origin_key in denied:
             return "Denied by the steward's NSDEPLOY_STEWARD_DENY_ORIGINS policy."
-        api_key: str = (
-            os.environ.get("NSDEPLOY_STEWARD_BYOK_API_KEY", "").strip()
-            or os.environ.get("OPENAI_API_KEY", "").strip()
-        )
-        model: str = os.environ.get("NSDEPLOY_STEWARD_BYOK_MODEL", "gpt-4o").strip()
+        steward_key_text: str = os.environ.get("NSDEPLOY_STEWARD_BYOK_API_KEY", "")
+        steward_key: str = steward_key_text.strip()
+        api_key: str = steward_key or os.environ.get("OPENAI_API_KEY", "").strip()
+        model_text: str = os.environ.get("NSDEPLOY_STEWARD_BYOK_MODEL", "gpt-4o")
+        model: str = model_text.strip()
         caller_headers: dict[str, str] = byok_headers(api_key, model)
         if not caller_headers:
             return (
                 "Error: caller BYOK credentials are required. Set "
                 "NSDEPLOY_STEWARD_BYOK_API_KEY (or OPENAI_API_KEY) on the private Neuro-SAN server."
             )
-        upstream: str = (
-            os.environ.get("NSDEPLOY_STEWARD_LLM_UPSTREAM", "").strip()
+        llm_upstream_text: str = os.environ.get("NSDEPLOY_STEWARD_LLM_UPSTREAM", "")
+        llm_upstream: str = llm_upstream_text.strip()
+        chosen_upstream: str = (
+            llm_upstream
             or os.environ.get("OPENAI_BASE_URL", "").strip()
             or "https://api.openai.com/v1"
-        ).rstrip("/")
-        credentials: ByokCredentials = ByokCredentials(authorization_for_key(api_key), model)
+        )
+        upstream: str = chosen_upstream.rstrip("/")
+        authorization: str = authorization_for_key(api_key)
+        credentials: ByokCredentials = ByokCredentials(authorization, model)
 
         runner: NetworkRunner
         published: PublishedNetwork
@@ -113,7 +127,9 @@ class PublicAgentNetworkGateway(CodedTool):
         parsed: urllib.parse.ParseResult = urllib.parse.urlparse(endpoint)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             return "Public agent site call failed: invalid MCP endpoint."
-        if _origin(endpoint).rstrip("/") in denied:
+        endpoint_origin: str = _origin(endpoint)
+        endpoint_origin_key: str = endpoint_origin.rstrip("/")
+        if endpoint_origin_key in denied:
             return "Denied by the steward's NSDEPLOY_STEWARD_DENY_ORIGINS policy."
         client: httpx.AsyncClient
         read: MemoryObjectReceiveStream[SessionMessage | Exception]
@@ -134,14 +150,21 @@ class PublicAgentNetworkGateway(CodedTool):
                     ) as (read, write, _):
                         async with ClientSession(read, write) as session:
                             await session.initialize()
-                            tools: List[Tool] = (await session.list_tools()).tools
+                            listed: ListToolsResult = await session.list_tools()
+                            tools: List[Tool] = listed.tools
                             if not tools:
                                 return "Error: the public site exposed no MCP tools."
                             tool: Tool = next((item for item in tools if item.name == "invoke_network"), tools[0])
-                            fields: Dict[str, Any] = (tool.inputSchema or {}).get("properties", {}) or {}
-                            argument_name: str = "request" if "request" in fields else (next(iter(fields), "request"))
+                            schema: Dict[str, Any] = tool.inputSchema or {}
+                            fields: Dict[str, Any] = schema.get("properties", {}) or {}
+                            argument_name: str = "request"
+                            field_names: Iterator[str] = iter(fields)
+                            if "request" not in fields:
+                                argument_name = next(field_names, "request")
                             result: CallToolResult = await session.call_tool(tool.name, {argument_name: request})
-            return " ".join(getattr(item, "text", str(item)) for item in (result.content or []))
+            contents: List[Any] = result.content or []
+            joined: str = " ".join(getattr(item, "text", str(item)) for item in contents)
+            return joined
         except TimeoutError:
             return (
                 f"Public agent site timed out after {PUBLIC_SITE_REQUEST_TIMEOUT_SECONDS:g} seconds; "
@@ -155,13 +178,18 @@ class PublicAgentNetworkGateway(CodedTool):
         parsed: urllib.parse.ParseResult = urllib.parse.urlparse(site_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             return ""
-        if parsed.path.rstrip("/").endswith("/mcp"):
+        trimmed_path: str = parsed.path.rstrip("/")
+        if trimmed_path.endswith("/mcp"):
             return site_url.rstrip("/")
         root: str = f"{parsed.scheme}://{parsed.netloc}"
         response: HTTPResponse
+        descriptor_bytes: bytes = b""
+        descriptor_text: str = ""
         try:
             with urllib.request.urlopen(root + "/.well-known/nsdeploy-agent.json", timeout=40) as response:
-                descriptor: Dict[str, Any] = json.loads(response.read().decode("utf-8"))
+                descriptor_bytes = response.read()
+                descriptor_text = descriptor_bytes.decode("utf-8")
+                descriptor: Dict[str, Any] = json.loads(descriptor_text)
             endpoint: Any = descriptor.get("endpoint")
             if isinstance(endpoint, str) and endpoint:
                 return urllib.parse.urljoin(root + "/", endpoint)

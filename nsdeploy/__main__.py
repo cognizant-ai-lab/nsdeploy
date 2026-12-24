@@ -72,7 +72,8 @@ except ImportError as _exc:
 
 def _on_off(value: str) -> bool:
     """An on/off flag's value: true/false, on/off, yes/no or 1/0."""
-    text = value.strip().lower()
+    stripped: str = value.strip()
+    text: str = stripped.lower()
     if text in ("true", "on", "yes", "1"):
         return True
     if text in ("false", "off", "no", "0"):
@@ -200,12 +201,14 @@ def main() -> int:
                                      or args.action_refresh or args.action_allow or args.action_include_all):
         ap.error("--no-action-discovery cannot be combined with form discovery options")
     action_pages: List[str] = args.action_page or []
+    error_text: str = ""
     try:
         # The conventional discovery lock can also supply these capabilities.
         action_discovery_config(action_pages, args.action_module, args.action_caller_origin, args.action_host_page,
                                 discovered=True)
     except ValueError as exc:
-        ap.error(str(exc))
+        error_text = str(exc)
+        ap.error(error_text)
 
     if args.cailville_base_map and not args.add_to_cailville:
         ap.error("--cailville-base-map requires --add-to-cailville")
@@ -213,7 +216,8 @@ def main() -> int:
         print("warning: --facade-key is ignored; the public facade only uses caller BYOK credentials",
               file=sys.stderr)
 
-    hocon_path: Path = Path(args.hocon).resolve()
+    hocon_arg_path: Path = Path(args.hocon)
+    hocon_path: Path = hocon_arg_path.resolve()
     if not hocon_path.is_file():
         print(f"error: HOCON not found: {hocon_path}", file=sys.stderr)
         return 2
@@ -227,8 +231,10 @@ def main() -> int:
         print(f"▶ Resolving {hocon_path.name} (includes from github:{args.repo}@{args.ref}) …\n")
 
     network_name: str = hocon_path.stem
-    site_dir: Path = (Path(args.site_dir).resolve() if args.site_dir
-                      else hocon_path.parent / "sites" / network_name)
+    site_dir: Path = hocon_path.parent / "sites" / network_name
+    if args.site_dir:
+        site_dir = Path(args.site_dir)
+        site_dir = site_dir.resolve()
     action_lock: Path = Path(args.action_lock) if args.action_lock else site_dir / "discovered-actions.json"
     discovered_actions: Optional[Dict[str, Any]] = None
     # pylint: disable-next=too-many-boolean-expressions  # flat list of discovery triggers
@@ -240,12 +246,16 @@ def main() -> int:
             discovery: ActionDiscovery = ActionDiscovery(lock, args.site_url or "", args.action_max_pages)
             discovered_actions = discovery.discover(args.action_refresh, args.action_include_all, args.action_allow)
         except (ValueError, OSError) as exc:
-            ap.error(str(exc))
+            error_text = str(exc)
+            ap.error(error_text)
+    has_catalog: bool = False
     try:
+        has_catalog = bool(discovered_actions)
         action_discovery_config(action_pages, args.action_module, args.action_caller_origin, args.action_host_page,
-                                bool(discovered_actions))
+                                has_catalog)
     except ValueError as exc:
-        ap.error(str(exc))
+        error_text = str(exc)
+        ap.error(error_text)
     config: Dict[str, Any]
     missing_includes: List[str]
     config, missing_includes = resolve_hocon(hocon_path, workspace)
@@ -255,10 +265,14 @@ def main() -> int:
         cailville = _load_cailville()
         if cailville is None:
             return 2
+        cailville_dir_path: Optional[Path] = None
         try:
+            if args.cailville_dir:
+                cailville_dir_path = Path(args.cailville_dir)
+                cailville_dir_path = cailville_dir_path.resolve()
             cailville_draft = cailville.plan_addition(
                 config, hocon_path, port=args.port, site_dir=site_dir,
-                cailville_dir=Path(args.cailville_dir).resolve() if args.cailville_dir else None,
+                cailville_dir=cailville_dir_path,
                 base_map=args.cailville_base_map, model=args.theme_model,
                 api_key=args.theme_key or os.environ.get("OPENAI_API_KEY", ""),
                 upstream=args.theme_upstream or "https://api.openai.com/v1",
@@ -269,22 +283,33 @@ def main() -> int:
         except (OSError, ValueError) as exc:
             print(f"error: cannot add site to Cailville: {exc}", file=sys.stderr)
             return 2
+    links_path: Optional[Path] = None
     try:
-        links_path: Optional[Path] = Path(args.links).resolve() if args.links else None
+        if args.links:
+            links_path = Path(args.links)
+            links_path = links_path.resolve()
         if links_path is not None and not links_path.is_file():
             raise ValueError(f"link file not found: {links_path}")
         deploy_links: Dict[str, str] = load_deploy_links(hocon_path, network_name, links_path, args.link)
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    existing_links: Optional[Dict[str, Any]] = None
+    links_or_empty: Dict[str, Any] = {}
     if deploy_links:
-        configured: Dict[str, Any] = dict(config.get("links", {}) or {})
+        existing_links = config.get("links", {})
+        links_or_empty = existing_links or {}
+        configured: Dict[str, Any] = dict(links_or_empty)
         configured.update(deploy_links)
         config["links"] = configured
     private_steward_sites: Dict[str, str] = {}
+    steward_file: Optional[Path] = None
+    steward_text: str = ""
     if args.steward_sites:
         try:
-            steward_data: Any = json.loads(Path(args.steward_sites).read_text(encoding="utf-8"))
+            steward_file = Path(args.steward_sites)
+            steward_text = steward_file.read_text(encoding="utf-8")
+            steward_data: Any = json.loads(steward_text)
             if not isinstance(steward_data, dict) or not all(
                 isinstance(name, str) and isinstance(url, str)
                 for name, url in steward_data.items()
@@ -294,11 +319,14 @@ def main() -> int:
         except (OSError, ValueError) as exc:
             print(f"error: cannot load private steward sites: {exc}", file=sys.stderr)
             return 2
+    public_sites: Dict[str, str] = {}
     if cailville_draft is not None:
-        private_steward_sites.update(cailville.public_site_directory(cailville_draft.community))
+        public_sites = cailville.public_site_directory(cailville_draft.community)
+        private_steward_sites.update(public_sites)
     plan: DeploymentPlan = build_plan(config, network_name, missing_includes, workspace)
 
-    print(DeploymentReport.generate_report(plan, static_bundle=args.static_bundle))
+    report: str = DeploymentReport.generate_report(plan, static_bundle=args.static_bundle)
+    print(report)
     print()
 
     if not plan.front_man:
@@ -310,8 +338,10 @@ def main() -> int:
     theme: Optional[ThemeSpec] = None
     has_site_source: bool = site_source_exists(site_dir)
     refresh_site_source: bool = False
+    theme_file_path: Optional[Path] = None
     if args.theme_file:
-        theme = load_theme_file(Path(args.theme_file))
+        theme_file_path = Path(args.theme_file)
+        theme = load_theme_file(theme_file_path)
         print(f"   theme: using pinned {args.theme_file}")
     elif args.theme:
         if has_site_source and not args.theme_refresh:
@@ -368,20 +398,30 @@ def main() -> int:
         theme = load_site_theme(site_dir)
 
     out_dir: Path
+    out_arg_path: Optional[Path] = None
     if args.out:
-        out_dir = Path(args.out).resolve()
+        out_arg_path = Path(args.out)
+        out_dir = out_arg_path.resolve()
     else:
         bundle_parent: Path = Path.cwd() / ".nsdeploy" / hocon_path.parent.name
         out_dir = bundle_parent / network_name
-    site_base: str = ((args.site_url or "") if args.static_bundle
-                      else (args.site_url or f"http://127.0.0.1:{args.port}")).rstrip("/")
+    site_url_text: str = ((args.site_url or "") if args.static_bundle
+                          else (args.site_url or f"http://127.0.0.1:{args.port}"))
+    site_base: str = site_url_text.rstrip("/")
     mock_router: str = "browser://mock" if args.static_bundle else f"{site_base}/v1"
     byok_router: str = args.upstream.rstrip("/") if args.static_bundle else f"{site_base}/byok/v1"
-    runtime_dir: Optional[Path] = Path(args.runtime_dir).resolve() if args.runtime_dir else None
+    runtime_dir: Optional[Path] = None
+    if args.runtime_dir:
+        runtime_dir = Path(args.runtime_dir)
+        runtime_dir = runtime_dir.resolve()
+    actions_file: Optional[Path] = None
+    if args.actions:
+        actions_file = Path(args.actions)
+        actions_file = actions_file.resolve()
     options: BundleOptions = BundleOptions(
         mock_router=mock_router, byok_router=byok_router, site_base=site_base, cruse=not args.no_cruse,
         theme=theme, site_source_dir=site_dir, private_steward_sites=private_steward_sites or None,
-        runtime_dir=runtime_dir, actions_file=Path(args.actions).resolve() if args.actions else None,
+        runtime_dir=runtime_dir, actions_file=actions_file,
         action_pages=action_pages, action_modules=args.action_module, action_host_page=args.action_host_page,
         action_caller_origins=args.action_caller_origin, discovered_actions=discovered_actions,
         mock_llm=args.mock_llm, ts_package=args.use_ts_package)

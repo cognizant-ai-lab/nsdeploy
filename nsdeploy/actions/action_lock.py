@@ -65,7 +65,8 @@ class ActionLock:
         :raises ValueError: If the lock is invalid or a given source differs from the recorded one.
         :raises OSError: If the lock file cannot be read.
         """
-        doc: Dict[str, Any] = json.loads(self._path.read_text(encoding="utf-8"))
+        text: str = self._path.read_text(encoding="utf-8")
+        doc: Dict[str, Any] = json.loads(text)
         # A valid lock has the current version and a list of actions.
         if doc.get("version") != ActionLock.VERSION or not isinstance(doc.get("actions"), list):
             raise ValueError("Invalid discovered-actions lock file.")
@@ -97,7 +98,9 @@ class ActionLock:
         actions: List[Dict[str, Any]] = self._doc.get("actions")
         ActionLock._enable(actions, include_all, allow)
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(json.dumps(self._doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        serialized: str = json.dumps(self._doc, indent=2, ensure_ascii=False)
+        content: str = serialized + "\n"
+        self._path.write_text(content, encoding="utf-8")
         count: int = ActionLock._enabled_count(actions)
         print(f"   discovered actions: {count}/{len(actions)} enabled; review {self._path}")
         issue: Dict[str, Any]
@@ -127,7 +130,9 @@ class ActionLock:
             names.add(action.get("name"))
         unknown: Set[str] = set(allow) - names
         if unknown:
-            raise ValueError("Unknown --action-allow names: " + ", ".join(sorted(unknown)))
+            ordered: List[str] = sorted(unknown)
+            listed: str = ", ".join(ordered)
+            raise ValueError("Unknown --action-allow names: " + listed)
         # Enabling only adds: an action enabled in the lock stays enabled.
         for action in actions:
             # Enable every action with --action-include-all; otherwise enable only the --action-allow names.

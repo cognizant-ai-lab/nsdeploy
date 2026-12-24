@@ -2,13 +2,16 @@
 from typing import Any
 from typing import Dict
 from typing import Iterable
+from typing import List
 from typing import Optional
 from urllib.parse import SplitResult
 from urllib.parse import urlsplit
 
 
-def action_discovery_config(pages: Optional[Iterable[str]] = None, modules: Optional[Iterable[str]] = None,
-                            callers: Optional[Iterable[str]] = None, host_page: bool = False,
+def action_discovery_config(pages: Optional[Iterable[str]] = None,
+                            modules: Optional[Iterable[str]] = None,
+                            callers: Optional[Iterable[str]] = None,
+                            host_page: bool = False,
                             discovered: bool = False) -> Dict[str, Any]:
     """
     Build the data-only action discovery configuration for a deployment.
@@ -21,7 +24,9 @@ def action_discovery_config(pages: Optional[Iterable[str]] = None, modules: Opti
     :return: The discovery configuration, or an empty dict when nothing is configured.
     :raises ValueError: If a path or caller origin is malformed, or callers are given without pages.
     """
-    pages, modules, callers = list(pages or []), list(modules or []), list(callers or [])
+    pages = list(pages or [])
+    modules = list(modules or [])
+    callers = list(callers or [])
     path: str
     for path in pages + modules:
         # Origin-relative paths keep bundles portable and cannot point discovery
@@ -42,5 +47,16 @@ def action_discovery_config(pages: Optional[Iterable[str]] = None, modules: Opti
         raise ValueError("--action-caller-origin requires --action-page; JavaScript modules declare their own policy.")
     if not pages and not modules and not host_page and not discovered:
         return {}
-    return {"pages": list(dict.fromkeys(pages)), "hostPage": bool(host_page), "modules": list(dict.fromkeys(modules)),
-            "callerOrigins": list(dict.fromkeys(callers))}
+    seen_pages: Dict[str, None] = dict.fromkeys(pages)
+    unique_pages: List[str] = list(seen_pages)
+    seen_modules: Dict[str, None] = dict.fromkeys(modules)
+    unique_modules: List[str] = list(seen_modules)
+    seen_callers: Dict[str, None] = dict.fromkeys(callers)
+    unique_callers: List[str] = list(seen_callers)
+    return \
+        {
+            "pages": unique_pages,
+            "hostPage": bool(host_page),
+            "modules": unique_modules,
+            "callerOrigins": unique_callers
+        }
