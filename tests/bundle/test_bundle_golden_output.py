@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Dict
 from typing import List
 
-from nsdeploy.generate import DEFAULT_RUNTIME_DIR
+from nsdeploy.bundle.runtime_copier import RuntimeCopier
 from tests.bundle.bundle_cases import BundleCases
 from tests.bundle.golden_snapshot import GoldenSnapshot
 
@@ -89,14 +89,14 @@ class TestBundleGoldenOutput(unittest.TestCase):
             with tempfile.TemporaryDirectory() as temp:
                 out_dir: Path = BundleCases.build(case, Path(temp))
                 copied: List[str] = self.relative_files(out_dir / "runtime")
-                self.assertEqual(copied, self.relative_files(DEFAULT_RUNTIME_DIR), case)
+                self.assertEqual(copied, self.relative_files(RuntimeCopier.DEFAULT_RUNTIME_DIR), case)
                 relative: str
                 # Compare each copied file except index.js, which the golden snapshot covers.
                 for relative in copied:
                     if relative == "index.js":
                         continue
-                    same: bool = filecmp.cmp(out_dir / "runtime" / relative, DEFAULT_RUNTIME_DIR / relative,
-                                             shallow=False)
+                    source: Path = RuntimeCopier.DEFAULT_RUNTIME_DIR / relative
+                    same: bool = filecmp.cmp(out_dir / "runtime" / relative, source, shallow=False)
                     self.assertTrue(same, f"{case}: runtime/{relative} is not a copy of the source.")
 
     def test_generation_is_repeatable(self) -> None:

@@ -54,10 +54,10 @@ REPORT_MARKERS: list[tuple[str, str, str]] = [
 # restyles a built bundle without a rebuild, and bundler.py builds a static bundle,
 # which is a build product with no process to supervise. Each import is at module
 # level, so a rename upstream stops the service at start-up rather than mid-request.
-# The last entry is a keyword argument rather than an import: it is passed by name,
-# so a rename upstream is a TypeError on the first build, not at start-up.
 IN_PROCESS: list[tuple[str, str, str]] = [
-    ("nsdeploy/generate.py", "def generate_site", "bundler generates the static bundle"),
+    ("nsdeploy/bundle/bundle_generator.py", "class BundleGenerator", "bundler generates the static bundle"),
+    ("nsdeploy/bundle/bundle_generator.py", "def generate", "the method bundler calls"),
+    ("nsdeploy/bundle/bundle_options.py", "class BundleOptions", "the build options bundler passes"),
     ("nsdeploy/bundle/theme_css.py", "class ThemeCss", "themespec writes a build's own stylesheet"),
     ("nsdeploy/resolve.py", "def resolve_hocon", "bundler resolves the uploaded HOCON"),
     ("nsdeploy/resolve.py", "def build_plan", "bundler classifies the resolved config"),
@@ -81,13 +81,13 @@ IN_PROCESS: list[tuple[str, str, str]] = [
     ("nsdeploy/site_source.py", "def load_site_theme", "themespec reads the editable source"),
     ("nsdeploy/site_source.py", "def site_source_exists",
      "themespec tests for an editable source"),
-    ("nsdeploy/generate.py", "static_bundle", "generate_site's static-bundle mode"),
+    ("nsdeploy/bundle/static_hosting_profile.py", "class StaticHostingProfile", "the static-bundle profile"),
 ]
 
 # --- generated bundle contract ----------------------------------------------
 BUNDLE: list[tuple[str, str, str]] = [
-    ("nsdeploy/generate.py", "agent-manifest.json", "manifest filename"),
-    ("nsdeploy/generate.py", ".network.json", "network JSON filename"),
+    ("nsdeploy/bundle/bundle_generator.py", "agent-manifest.json", "manifest filename"),
+    ("nsdeploy/bundle/bundle_generator.py", ".network.json", "network JSON filename"),
     ("nsdeploy/bundle/manifest_builder.py", "agent_mcp", "front_man lives under manifest.agent_mcp"),
     ("nsdeploy/bundle/linking_metadata.py", "nsdeploy-link/v1", "linking protocol version"),
     ("nsdeploy/bundle/agent_mcp_metadata.py", "nsdeploy-agent-mcp/v1", "agent-mcp protocol version"),

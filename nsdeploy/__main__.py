@@ -29,12 +29,17 @@ from typing import Optional
 
 from nsdeploy.actions.action_discovery import ActionDiscovery
 from nsdeploy.actions.action_lock import ActionLock
+from nsdeploy.bundle.bundle_generator import BundleGenerator
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.bundle_output import BundleOutput
+from nsdeploy.bundle.hosting_profile import HostingProfile
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.form_actions import action_discovery_config
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
-from nsdeploy.generate import generate_site
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.launcher import Launcher
 from nsdeploy.linker import load_deploy_links
@@ -373,16 +378,24 @@ def main() -> int:
     mock_router: str = "browser://mock" if args.static_bundle else f"{site_base}/v1"
     byok_router: str = args.upstream.rstrip("/") if args.static_bundle else f"{site_base}/byok/v1"
     runtime_dir: Optional[Path] = Path(args.runtime_dir).resolve() if args.runtime_dir else None
-    generate_site(plan, out_dir, mock_router, byok_router, site_base, cruse=not args.no_cruse,
-                  theme=theme, site_source_dir=site_dir,
-                  private_steward_sites=private_steward_sites or None,
-                  static_bundle=args.static_bundle, runtime_dir=runtime_dir,
-                  actions_file=Path(args.actions).resolve() if args.actions else None,
-                  action_pages=action_pages, action_modules=args.action_module,
-                  action_host_page=args.action_host_page,
-                  action_caller_origins=args.action_caller_origin,
-                  discovered_actions=discovered_actions,
-                  mock_llm=args.mock_llm, ts_package=args.use_ts_package)
+    options: BundleOptions = BundleOptions(
+        mock_router=mock_router, byok_router=byok_router, site_base=site_base, cruse=not args.no_cruse,
+        theme=theme, site_source_dir=site_dir, private_steward_sites=private_steward_sites or None,
+        runtime_dir=runtime_dir, actions_file=Path(args.actions).resolve() if args.actions else None,
+        action_pages=action_pages, action_modules=args.action_module, action_host_page=args.action_host_page,
+        action_caller_origins=args.action_caller_origin, discovered_actions=discovered_actions,
+        mock_llm=args.mock_llm, ts_package=args.use_ts_package)
+    profile: HostingProfile = StaticHostingProfile() if args.static_bundle else ServedHostingProfile()
+    output: Optional[BundleOutput] = None
+    try:
+        output = BundleGenerator.generate(plan, options, profile, out_dir)
+    except (OSError, ValueError) as exc:
+        print(f"error: cannot generate the site: {exc}", file=sys.stderr)
+        return 2
+    note: str
+    # Print each report line of the build, such as the action setup.
+    for note in output.get_notes():
+        print(f"   {note}")
     bundle_label: str = "static bundle" if args.static_bundle else "site"
     print(f"✅ Generated {bundle_label} → {out_dir}" + ("" if args.no_cruse else "  (+CRUSE generative UI)"))
     if args.static_bundle:

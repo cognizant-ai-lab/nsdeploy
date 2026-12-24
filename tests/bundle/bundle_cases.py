@@ -1,5 +1,3 @@
-import contextlib
-import io
 from pathlib import Path
 from typing import Any
 from typing import Dict
@@ -7,7 +5,11 @@ from typing import List
 from typing import Optional
 
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.generate import generate_site
+from nsdeploy.bundle.bundle_generator import BundleGenerator
+from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.hosting_profile import HostingProfile
+from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
+from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.theme import ThemeSpec
 
 
@@ -156,17 +158,18 @@ class BundleCases:
         theme: Optional[ThemeSpec] = BundleCases.full_theme() if full else None
         site_source: Optional[Path] = BundleCases.FIXTURES / "site_source" if full else None
         out_dir: Path = root / plan.network_name
-        # generate_site reports its action setup on stdout; the snapshots cover only files.
-        with contextlib.redirect_stdout(io.StringIO()):
-            if full:
-                generate_site(plan, out_dir, mock_router, byok_router, site_base, theme=theme,
-                              site_source_dir=site_source, static_bundle=static_bundle,
-                              private_steward_sites={"golden_basic": "https://basic.example.test"},
-                              action_pages=["/booking"], action_modules=["/js/cart.js"],
-                              action_caller_origins=["https://caller.example.test"],
-                              discovered_actions=BundleCases.discovered_actions())
-            else:
-                no_cruse: bool = case == "static_no_cruse_mock_llm"
-                generate_site(plan, out_dir, mock_router, byok_router, site_base, cruse=not no_cruse,
-                              static_bundle=static_bundle, mock_llm=no_cruse, ts_package=not no_cruse)
+        profile: HostingProfile = StaticHostingProfile() if static_bundle else ServedHostingProfile()
+        options: BundleOptions
+        if full:
+            options = BundleOptions(mock_router=mock_router, byok_router=byok_router, site_base=site_base, theme=theme,
+                                    site_source_dir=site_source,
+                                    private_steward_sites={"golden_basic": "https://basic.example.test"},
+                                    action_pages=["/booking"], action_modules=["/js/cart.js"],
+                                    action_caller_origins=["https://caller.example.test"],
+                                    discovered_actions=BundleCases.discovered_actions())
+        else:
+            no_cruse: bool = case == "static_no_cruse_mock_llm"
+            options = BundleOptions(mock_router=mock_router, byok_router=byok_router, site_base=site_base,
+                                    cruse=not no_cruse, mock_llm=no_cruse, ts_package=not no_cruse)
+        BundleGenerator.generate(plan, options, profile, out_dir)
         return out_dir
