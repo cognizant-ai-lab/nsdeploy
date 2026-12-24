@@ -3,6 +3,7 @@ from typing import List
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.bundle.bundle_options import BundleOptions
+from nsdeploy.bundle.tree_files import TreeFiles
 
 
 class RuntimeCopier:
@@ -22,23 +23,25 @@ class RuntimeCopier:
         Build the runtime copy.
 
         :param options: The build options: the runtime directory and the TS-package switch.
-        :return: Every file of the runtime directory below `runtime/`, with the shim as `runtime/index.js` when
-            the TS-package switch is on.
+        :return: Every file of the runtime directory below `runtime/`, following symbolic links, with the shim as
+            `runtime/index.js` when the TS-package switch is on.
         :raises FileNotFoundError: If the runtime directory does not exist.
         :raises NotADirectoryError: If the runtime path is not a directory.
+        :raises ValueError: If a linked directory of the runtime tree contains itself.
         """
         source: Path = (options.get_runtime_dir() or RuntimeCopier.DEFAULT_RUNTIME_DIR).resolve()
         source.stat()
         if not source.is_dir():
             raise NotADirectoryError(f"Runtime source is not a directory: {source}")
         ts_package: bool = options.get_ts_package()
+        tree: List[BundleFile] = TreeFiles.build(source, "runtime/")
         files: List[BundleFile] = []
-        path: Path
-        # Copy each regular file of the runtime tree; the shim replaces index.js.
-        for path in sorted(source.rglob("*")):
-            relative: str = path.relative_to(source).as_posix()
-            if path.is_file() and not (ts_package and relative == "index.js"):
-                files.append(BundleFile("runtime/" + relative, path.read_bytes()))
+        bundle_file: BundleFile
+        # Keep each file of the runtime tree; the shim replaces index.js.
+        for bundle_file in tree:
+            is_index: bool = bundle_file.get_path() == "runtime/index.js"
+            if not (ts_package and is_index):
+                files.append(bundle_file)
         if ts_package:
             files.append(BundleFile("runtime/index.js", RuntimeCopier.TS_PACKAGE_SHIM))
         return files

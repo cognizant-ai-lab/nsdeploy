@@ -3,6 +3,7 @@ from typing import List
 from typing import Optional
 
 from nsdeploy.bundle.bundle_file import BundleFile
+from nsdeploy.bundle.tree_files import TreeFiles
 from nsdeploy.site_source import DEFAULT_SITE_JS
 
 
@@ -19,18 +20,18 @@ class SiteSourceFiles:
         Build the asset copies and `site.js`.
 
         :param site_source_dir: The editable site source, or None.
-        :return: Every file below `assets/`, then `site.js`, which is the default script without a site source.
+        :return: Every file below `assets/`, following symbolic links, then `site.js`, which is the default script
+            without a site source.
+        :raises FileNotFoundError: If a symbolic link in the asset tree points at nothing.
+        :raises ValueError: If a linked directory of the asset tree contains itself.
         """
         files: List[BundleFile] = []
         site_js: str = DEFAULT_SITE_JS
         if site_source_dir:
             assets: Path = site_source_dir / "assets"
             if assets.is_dir():
-                path: Path
-                # Copy each regular file of the asset tree.
-                for path in sorted(assets.rglob("*")):
-                    if path.is_file():
-                        files.append(BundleFile("assets/" + path.relative_to(assets).as_posix(), path.read_bytes()))
+                asset_files: List[BundleFile] = TreeFiles.build(assets, "assets/")
+                files.extend(asset_files)
             if (site_source_dir / "site.js").is_file():
                 site_js = (site_source_dir / "site.js").read_text(encoding="utf-8")
         files.append(BundleFile("site.js", site_js))

@@ -50,3 +50,20 @@ class TestRuntimeCopier(unittest.TestCase):
         Check that the default runtime directory is the runtime packaged with nsdeploy.
         """
         self.assertTrue((RuntimeCopier.DEFAULT_RUNTIME_DIR / "sandbox-worker.js").is_file())
+
+    def test_follows_a_linked_ts_package_directory(self) -> None:
+        """
+        Check that a runtime whose `ts-package/` is a symbolic link carries the linked files that the shim loads.
+        """
+        temp: str
+        with tempfile.TemporaryDirectory() as temp:
+            package: Path = Path(temp) / "package"
+            package.mkdir()
+            (package / "index.js").write_text("// package\n")
+            runtime: Path = Path(temp) / "runtime"
+            runtime.mkdir()
+            (runtime / "index.js").write_text("// original\n")
+            (runtime / "ts-package").symlink_to(package, target_is_directory=True)
+            contents: Dict[str, bytes] = self.copy(runtime, True)
+            self.assertEqual(contents.get("runtime/ts-package/index.js"), b"// package\n")
+            self.assertEqual(contents.get("runtime/index.js"), RuntimeCopier.TS_PACKAGE_SHIM.encode("utf-8"))
