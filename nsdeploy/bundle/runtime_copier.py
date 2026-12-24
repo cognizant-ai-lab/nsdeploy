@@ -28,6 +28,7 @@ class RuntimeCopier:
         :raises FileNotFoundError: If the runtime directory does not exist.
         :raises NotADirectoryError: If the runtime path is not a directory.
         :raises ValueError: If a linked directory of the runtime tree contains itself.
+        :raises OSError: If a directory or file of the runtime tree cannot be read.
         """
         source: Path = (options.get_runtime_dir() or RuntimeCopier.DEFAULT_RUNTIME_DIR).resolve()
         source.stat()

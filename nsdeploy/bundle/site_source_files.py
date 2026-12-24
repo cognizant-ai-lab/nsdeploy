@@ -24,6 +24,7 @@ class SiteSourceFiles:
             without a site source.
         :raises FileNotFoundError: If a symbolic link in the asset tree points at nothing.
         :raises ValueError: If a linked directory of the asset tree contains itself.
+        :raises OSError: If a directory or file of the asset tree, or `site.js`, cannot be read.
         """
         files: List[BundleFile] = []
         site_js: str = DEFAULT_SITE_JS

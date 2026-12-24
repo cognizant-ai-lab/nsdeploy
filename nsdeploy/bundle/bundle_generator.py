@@ -48,7 +48,10 @@ class BundleGenerator:
         :param profile: The hosting profile.
         :param out_dir: The bundle directory.
         :return: The written output.
-        :raises ValueError: If an action page, module or caller origin is malformed. Nothing is written then.
+        :raises ValueError: If an action page, module or caller origin is malformed, or a linked directory of the
+            runtime or asset tree contains itself. Nothing is written then.
+        :raises OSError: If a source file cannot be read, in which case nothing is written, or the bundle cannot be
+            written.
         """
         writer: BundleWriter = BundleWriter(out_dir)
         output: BundleOutput = BundleGenerator.build(plan, options, profile, writer.read_json(LinksFile.PATH))
@@ -70,7 +73,9 @@ class BundleGenerator:
         :param profile: The hosting profile.
         :param previous_links: The parsed earlier `links.json` of the bundle, or an empty dictionary.
         :return: The output.
-        :raises ValueError: If an action page, module or caller origin is malformed.
+        :raises ValueError: If an action page, module or caller origin is malformed, or a linked directory of the
+            runtime or asset tree contains itself.
+        :raises OSError: If a file of the runtime, the site source or the actions adapter cannot be read.
         """
         theme: ThemeSpec = options.get_theme()
         site_base: str = options.get_site_base()

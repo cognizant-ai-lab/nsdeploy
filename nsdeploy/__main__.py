@@ -386,7 +386,12 @@ def main() -> int:
         action_caller_origins=args.action_caller_origin, discovered_actions=discovered_actions,
         mock_llm=args.mock_llm, ts_package=args.use_ts_package)
     profile: HostingProfile = StaticHostingProfile() if args.static_bundle else ServedHostingProfile()
-    output: BundleOutput = BundleGenerator.generate(plan, options, profile, out_dir)
+    output: Optional[BundleOutput] = None
+    try:
+        output = BundleGenerator.generate(plan, options, profile, out_dir)
+    except (OSError, ValueError) as exc:
+        print(f"error: cannot generate the site: {exc}", file=sys.stderr)
+        return 2
     note: str
     # Print each report line of the build, such as the action setup.
     for note in output.get_notes():

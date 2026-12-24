@@ -12,9 +12,6 @@ class TreeFiles:
     """
     Builds bundle files from every regular file of a directory tree, following symbolic links to files and
     directories as `shutil.copytree` does by default.
-
-    `Path.rglob` does not enter linked directories before Python 3.13, so a runtime or asset tree that links in a
-    subdirectory would lose its files.
     """
 
     @staticmethod
@@ -25,8 +22,9 @@ class TreeFiles:
         :param root: The directory to copy.
         :param prefix: The `/`-separated bundle path under which the tree is placed, e.g. `runtime/`.
         :return: The files, sorted by their path relative to the root.
-        :raises FileNotFoundError: If a symbolic link in the tree points at nothing.
+        :raises FileNotFoundError: If a symbolic link in the file tree points at nothing.
         :raises ValueError: If a linked directory contains itself, so the tree has no end.
+        :raises OSError: If a directory of the tree cannot be listed or a file cannot be read.
         """
         found: List[Tuple[PurePosixPath, Path]] = []
         real_root: str = os.path.realpath(root)
@@ -53,6 +51,7 @@ class TreeFiles:
         :param found: The collected (relative path, path) pairs, extended in place.
         :raises FileNotFoundError: If a symbolic link points at nothing.
         :raises ValueError: If a linked directory is one of its own ancestors.
+        :raises OSError: If a directory cannot be listed.
         """
         entry: Path
         # Visit each entry; anything that is neither a file nor a directory, such as a socket, is skipped.
