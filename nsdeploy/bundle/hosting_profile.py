@@ -2,7 +2,7 @@ from typing import Any
 from typing import Dict
 from typing import Optional
 
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class HostingProfile:

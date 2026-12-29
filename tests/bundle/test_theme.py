@@ -12,13 +12,13 @@ from unittest.mock import patch
 from nsdeploy.bundle.page_builder import PageBuilder
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.theme_css import ThemeCss
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.theme import DEFAULT_THEME_MODEL
-from nsdeploy.theme import PROMPT_VERSION
-from nsdeploy.theme import ThemeSpec
-from nsdeploy.theme import _SYSTEM_PROMPT
-from nsdeploy.theme import _chat
-from nsdeploy.theme import propose_theme
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.bundle.theme import DEFAULT_THEME_MODEL
+from nsdeploy.bundle.theme import PROMPT_VERSION
+from nsdeploy.bundle.theme import ThemeSpec
+from nsdeploy.bundle.theme import _SYSTEM_PROMPT
+from nsdeploy.bundle.theme import _chat
+from nsdeploy.bundle.theme import propose_theme
 
 
 class _Response:
@@ -44,7 +44,7 @@ class ThemeChatTests(unittest.TestCase):
         """Check default theme model is gpt 5 6."""
         self.assertEqual(DEFAULT_THEME_MODEL, "gpt-5.6")
 
-    @patch("nsdeploy.theme.urllib.request.urlopen", return_value=_Response())
+    @patch("nsdeploy.bundle.theme.urllib.request.urlopen", return_value=_Response())
     def test_gpt_5_payload_omits_temperature(self, urlopen: MagicMock) -> None:
         """
         Check GPT-5 payload omits temperature.
@@ -58,7 +58,7 @@ class ThemeChatTests(unittest.TestCase):
         self.assertNotIn("temperature", payload)
         self.assertEqual(urlopen.call_args.kwargs["timeout"], 180)
 
-    @patch("nsdeploy.theme.urllib.request.urlopen", return_value=_Response())
+    @patch("nsdeploy.bundle.theme.urllib.request.urlopen", return_value=_Response())
     def test_other_models_keep_low_temperature(self, urlopen: MagicMock) -> None:
         """
         Check other models keep low temperature.
@@ -91,8 +91,8 @@ class ThemeChatTests(unittest.TestCase):
         tmp: str
         chat: MagicMock
         with tempfile.TemporaryDirectory() as tmp, \
-                patch("nsdeploy.theme.CACHE_DIR", Path(tmp)), \
-                patch("nsdeploy.theme._chat", return_value=response) as chat:
+                patch("nsdeploy.bundle.theme.CACHE_DIR", Path(tmp)), \
+                patch("nsdeploy.bundle.theme._chat", return_value=response) as chat:
             kwargs: Dict[str, Any] = {"model": "test-model", "api_key": "key", "upstream": "https://example.test/v1"}
             propose_theme(plan, theme_prompt="Use warm paper tones", **kwargs)
             propose_theme(plan, theme_prompt="Use cool ocean tones", **kwargs)
@@ -123,8 +123,8 @@ class ThemeChatTests(unittest.TestCase):
 """
         tmp: str
         with tempfile.TemporaryDirectory() as tmp, \
-                patch("nsdeploy.theme.CACHE_DIR", Path(tmp)), \
-                patch("nsdeploy.theme._chat", return_value=response):
+                patch("nsdeploy.bundle.theme.CACHE_DIR", Path(tmp)), \
+                patch("nsdeploy.bundle.theme._chat", return_value=response):
             spec: ThemeSpec = propose_theme(
                 plan, model="test-model", api_key="key", upstream="https://example.test/v1",
             )

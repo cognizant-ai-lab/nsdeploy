@@ -9,7 +9,7 @@ from typing import Dict
 from filelock import FileLock
 
 from nsdeploy.connection.steward_config import StewardConfig
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class TestStewardConfig(unittest.TestCase):

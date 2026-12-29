@@ -1,7 +1,7 @@
 import html
 
 from nsdeploy.bundle.hosting_profile import HostingProfile
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class PageBuilder:

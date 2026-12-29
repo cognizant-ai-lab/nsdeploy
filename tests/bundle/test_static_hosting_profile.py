@@ -4,7 +4,7 @@ from typing import Dict
 from typing import List
 
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class TestStaticHostingProfile(unittest.TestCase):

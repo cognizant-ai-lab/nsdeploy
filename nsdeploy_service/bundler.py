@@ -18,16 +18,16 @@ from nsdeploy.bundle.bundle_generator import BundleGenerator
 # Aliased: nsdeploy_service.models has its own BundleOptions, the request model of this endpoint.
 from nsdeploy.bundle.bundle_options import BundleOptions as SiteBundleOptions
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.dependency_workspace_factory import DEFAULT_REF
-from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
-from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.resolve import build_plan
-from nsdeploy.resolve import resolve_hocon
-from nsdeploy.theme import DEFAULT_THEME_MODEL
-from nsdeploy.theme import ThemeSpec
-from nsdeploy.theme import propose_theme
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.plan.resolve import build_plan
+from nsdeploy.plan.resolve import resolve_hocon
+from nsdeploy.bundle.theme import DEFAULT_THEME_MODEL
+from nsdeploy.bundle.theme import ThemeSpec
+from nsdeploy.bundle.theme import propose_theme
 
 from nsdeploy_service import themespec
 from nsdeploy_service.bundle_error import BundleError

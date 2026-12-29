@@ -6,7 +6,7 @@ from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.manifest_builder import ManifestBuilder
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class TestManifestBuilder(unittest.TestCase):

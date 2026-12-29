@@ -11,7 +11,7 @@ from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.cruse_directive import CruseDirective
 from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class CruseDeploymentTests(unittest.TestCase):

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 from typing import Dict
 
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 DEFAULT_SITE_JS: str = """\

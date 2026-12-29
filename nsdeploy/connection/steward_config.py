@@ -14,7 +14,7 @@ from typing import ValuesView
 from filelock import FileLock
 
 from nsdeploy.commerce.steward import add_to_private_network
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class StewardConfig:

@@ -1,7 +1,7 @@
 import unittest
 
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class TestServedHostingProfile(unittest.TestCase):

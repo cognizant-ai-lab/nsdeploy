@@ -6,9 +6,9 @@ from typing import Dict
 from typing import List
 
 from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
-from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
+from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.resolve import _parse_hocon_content
+from nsdeploy.plan.resolve import _parse_hocon_content
 
 
 class NestedIncludeTests(unittest.TestCase):

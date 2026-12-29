@@ -1,7 +1,7 @@
 import unittest
 
 from nsdeploy.bundle.theme_css import ThemeCss
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class TestThemeCss(unittest.TestCase):

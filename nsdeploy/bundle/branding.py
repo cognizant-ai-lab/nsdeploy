@@ -1,5 +1,5 @@
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class Branding:

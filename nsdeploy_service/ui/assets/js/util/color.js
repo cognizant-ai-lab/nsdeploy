@@ -4,7 +4,7 @@
  *
  * Resolution is delegated to the browser rather than parsed here. The theme
  * layer accepts #hex, rgb()/hsl(), and bare CSS keywords (see is_color in
- * nsdeploy/theme.py), so a hand-rolled parser would have to carry the named
+ * nsdeploy/bundle/theme.py), so a hand-rolled parser would have to carry the named
  * colour table to keep up — and would disagree with the browser the moment it
  * fell behind. Setting the value on a detached element and reading it back gets
  * the same answer the deployed site will paint, and rejects nonsense for free:

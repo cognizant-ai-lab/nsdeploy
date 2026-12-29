@@ -48,7 +48,7 @@ from nsdeploy.connection.steward_config import StewardConfig
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
 from nsdeploy.launcher import DEFAULT_RUNTIME_DIR
 from nsdeploy.launcher import make_handler
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class ArbiterStateTests(unittest.TestCase):

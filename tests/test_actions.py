@@ -12,8 +12,8 @@ from nsdeploy.bundle.bundle_output import BundleOutput
 from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.form_actions import action_discovery_config
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.bundle.form_actions import action_discovery_config
 
 
 class ActionBundleTests(unittest.TestCase):

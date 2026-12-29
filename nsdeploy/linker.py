@@ -27,14 +27,14 @@ from urllib.parse import ParseResult
 from urllib.parse import urljoin
 from urllib.parse import urlparse
 
-from nsdeploy.dependency_workspace_factory import DEFAULT_REF
-from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
-from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.resolve import BROWSER_OMITTED_TOOLS
-from nsdeploy.resolve import DEMO_MODE_MARKER
-from nsdeploy.resolve import expand_embedded_network_refs
-from nsdeploy.resolve import resolve_hocon
+from nsdeploy.plan.resolve import BROWSER_OMITTED_TOOLS
+from nsdeploy.plan.resolve import DEMO_MODE_MARKER
+from nsdeploy.plan.resolve import expand_embedded_network_refs
+from nsdeploy.plan.resolve import resolve_hocon
 
 
 @dataclass

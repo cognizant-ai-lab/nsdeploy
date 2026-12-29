@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.bundle.bundle_options import BundleOptions
-from nsdeploy.form_actions import action_discovery_config
+from nsdeploy.bundle.form_actions import action_discovery_config
 
 
 class ActionsComponent:

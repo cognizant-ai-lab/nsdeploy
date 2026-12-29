@@ -57,7 +57,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 from nsdeploy_service import PRODUCT_NAME
 from nsdeploy_service import __version__

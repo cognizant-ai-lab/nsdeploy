@@ -11,7 +11,7 @@ import * as mapView from './views/map.js?v=120';
 import * as networksView from './views/networks.js?v=120';
 import * as organizationsView from './views/organizations.js';
 
-const THEME_KEY = 'nsdeploy.theme';
+const THEME_KEY = 'nsdeploy.bundle.theme';
 const NAV_KEY = 'nsdeploy.nav';
 // Below this the sidebar rails itself unless the operator has chosen otherwise.
 const NAV_RAIL_QUERY = '(max-width: 62rem)';

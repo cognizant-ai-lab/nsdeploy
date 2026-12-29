@@ -1,8 +1,8 @@
 import unittest
 from typing import List
 
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.deployment_report import DeploymentReport
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_report import DeploymentReport
 
 
 class TestDeploymentReport(unittest.TestCase):
