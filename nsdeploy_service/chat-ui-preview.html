@@ -24,8 +24,8 @@
      .ns-anode, .ns-widget, .ns-consent, .ns-modal, .ns-menuitem … — so
      adopting this is largely replacing BASE_CSS in nsdeploy/runtime/ui.js.
   ·  Every colour, radius and face comes from the same --ns-* custom
-     properties a deployed site already sets (see _palette_vars in
-     nsdeploy/generate.py). No hardcoded hues, so an LLM-authored theme
+     properties a deployed site already sets (see ThemeCss.root_vars in
+     nsdeploy/bundle/theme_css.py). No hardcoded hues, so an LLM-authored theme
      recolours this exactly as it recolours the current UI.
   ·  Where the design needs markup the runtime does not emit yet, the element
      is tagged data-new="..." and listed in the PORTING NOTES comment at the
@@ -1804,8 +1804,8 @@ html[data-pv-theme="dark"] .ns-error__icon { color: #fca5a5; }
        actions. This is the one state most demos never show a customer, and
        the one a real ten-agent network will hit first.
 
-  ONE BUG FOUND WHILE BUILDING THIS (fix belongs in generate.py, not here):
-    `--ns-user-bg` is emitted by _palette_vars as
+  ONE BUG FOUND WHILE BUILDING THIS (fix belongs in theme_css.py, not here):
+    `--ns-user-bg` is emitted by ThemeCss.root_vars as
     `linear-gradient(140deg, primary, accent)`, and the bubble's ink comes from
     `on_primary` — which is chosen against `primary` alone. In the DARK default
     that ink is black (correct: white on the brighter dark accent is only

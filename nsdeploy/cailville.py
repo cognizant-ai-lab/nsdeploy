@@ -25,11 +25,11 @@ from urllib.parse import ParseResult
 from urllib.parse import urlparse
 
 from nsdeploy.cailville_map import CailvilleMap
+from nsdeploy.connection.steward_config import StewardConfig
 from nsdeploy.dependency_workspace_factory import DEFAULT_REF
 from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.gateway.subdomain_names import SubdomainNames
-from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import write_link_file
 from nsdeploy.resolve import resolve_hocon
@@ -790,7 +790,7 @@ def write_active_private_manifest(cailville_dir: Path, project_dir: Path) -> Pat
     active_path: Path = CailvilleMap.active_path(cailville_dir)
     community: Dict[str, Any] = load_community(active_path)
     active: List[str] = [site["id"] for site in community["sites"]]
-    return write_private_steward_manifest(
+    return StewardConfig.write_private_steward_manifest(
         project_dir / ".nsdeploy" / "cailville", active_networks=active
     )
 

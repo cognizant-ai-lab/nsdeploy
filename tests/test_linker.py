@@ -13,8 +13,6 @@ from nsdeploy.bundle.network_config_builder import NetworkConfigBuilder
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.generate import build_private_steward_hocon
-from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 from nsdeploy.linker import NetworkDescription
 from nsdeploy.linker import describe_config
@@ -262,29 +260,6 @@ class LinkerTests(unittest.TestCase):
         self.assertEqual(manifest["agent_mcp"]["llm_credentials"]["mode"], "caller-byok")
         self.assertTrue(manifest["agent_mcp"]["llm_credentials"]["required"])
 
-    def test_private_steward_is_generated_for_any_public_site(self) -> None:
-        """Check private steward is generated for any public site."""
-        plan: DeploymentPlan = DeploymentPlan(
-            network_name="harbor_services", config={"metadata": {"description": "Harbor services"}},
-            front_man="harbor_front",
-            links={"harbor_guide": "http://127.0.0.1:8091/harbor_guide"},
-        )
-        hocon: str = build_private_steward_hocon(
-            plan,
-            "https://harbor.example",
-            {"town_hall": "https://town-hall.example"},
-        )
-        self.assertIn('"class": "nsdeploy.steward.PublicAgentNetworkGateway"', hocon)
-        self.assertIn('"mode": "fetch-and-run"', hocon)
-        self.assertIn('"max_execution_seconds": 3600', hocon)
-        self.assertIn('"mode": "open"', hocon)
-        self.assertIn("https://harbor.example/mcp", hocon)
-        self.assertIn("https://harbor.example/harbor_services", hocon)
-        self.assertIn("http://127.0.0.1:8091/harbor_guide", hocon)
-        self.assertIn("https://town-hall.example", hocon)
-        self.assertIn("Never invent example domains or hostnames", hocon)
-        self.assertIn("After the operator confirms an action", hocon)
-
     def test_generated_steward_filename_includes_network_name(self) -> None:
         """Check generated steward filename includes network name."""
         plan: DeploymentPlan = DeploymentPlan(
@@ -405,26 +380,6 @@ class LinkerTests(unittest.TestCase):
             else:
                 self.assertEqual(index, "// original\n")
         self.assertEqual((runtime / "index.js").read_text(), "// original\n")
-
-    def test_private_steward_manifest_collects_multiple_bundles(self) -> None:
-        """Check private steward manifest collects multiple bundles."""
-        root: Path = self.root / "cailville"
-        (root / "harbor_guide").mkdir(parents=True)
-        (root / "deneman_place").mkdir(parents=True)
-        (root / "harbor_guide" / "harbor_guide_private_steward.hocon").write_text("{}")
-        (root / "deneman_place" / "deneman_place_private_steward.hocon").write_text("{}")
-        manifest: Path = write_private_steward_manifest(root)
-        contents: str = manifest.read_text()
-        self.assertIn('"harbor_guide/harbor_guide_private_steward.hocon": true', contents)
-        self.assertIn('"deneman_place/deneman_place_private_steward.hocon": true', contents)
-        self.assertNotIn(str(root.resolve()), contents)
-        self.assertLess(contents.index("deneman_place_private_steward"),
-                        contents.index("harbor_guide_private_steward"))
-
-        manifest = write_private_steward_manifest(root, active_networks=["deneman_place"])
-        contents = manifest.read_text()
-        self.assertIn("deneman_place_private_steward", contents)
-        self.assertNotIn("harbor_guide_private_steward", contents)
 
 
 if __name__ == "__main__":

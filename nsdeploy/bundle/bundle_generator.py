@@ -20,9 +20,8 @@ from nsdeploy.bundle.page_builder import PageBuilder
 from nsdeploy.bundle.runtime_copier import RuntimeCopier
 from nsdeploy.bundle.site_source_files import SiteSourceFiles
 from nsdeploy.bundle.theme_css import ThemeCss
+from nsdeploy.connection.steward_config import StewardConfig
 from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.generate import build_private_steward_hocon
-from nsdeploy.generate import write_private_steward_manifest
 from nsdeploy.theme import ThemeSpec
 
 
@@ -60,7 +59,7 @@ class BundleGenerator:
         # The steward manifest lists the stewards of every bundle beside this one, so it is refreshed after the
         # write. A static build does not create it, but refreshes an existing one to drop its stale entry.
         if profile.writes_private_steward() or (out_dir.parent / "manifest.hocon").is_file():
-            write_private_steward_manifest(out_dir.parent)
+            StewardConfig.write_private_steward_manifest(out_dir.parent)
         return output
 
     @staticmethod
@@ -171,7 +170,7 @@ class BundleGenerator:
         if profile.writes_private_steward():
             site_base = options.get_site_base()
             steward_sites = options.get_private_steward_sites()
-            steward: str = build_private_steward_hocon(plan, site_base, steward_sites)
+            steward: str = StewardConfig.build_private_steward_hocon(plan, site_base, steward_sites)
             steward_file: BundleFile = BundleFile(steward_path, steward)
             files.append(steward_file)
         else:

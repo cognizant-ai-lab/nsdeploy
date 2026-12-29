@@ -120,7 +120,7 @@ class BundlerTest(unittest.TestCase):
 
     def test_the_manifest_is_not_left_inside_the_bundle(self) -> None:
         """nsdeploy writes the private steward manifest beside the bundle, not in it
-        (generate.py calls write_private_steward_manifest(out_dir.parent)). Packing
+        (BundleGenerator.generate calls StewardConfig.write_private_steward_manifest(out_dir.parent)). Packing
         the parent instead would ship it and move index.html off the root."""
         self.assertNotIn("manifest.hocon", self._names(self._build()))
 

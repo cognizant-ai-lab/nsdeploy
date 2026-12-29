@@ -3,6 +3,8 @@ import shutil
 from pathlib import Path
 from typing import Dict
 
+from nsdeploy.connection.steward_config import StewardConfig
+
 
 class GoldenSnapshot:
     """
@@ -11,7 +13,8 @@ class GoldenSnapshot:
     A snapshot is a directory below `tests/bundle/golden/<case>` that holds every generated file, so a change to the
     output shows up as an ordinary file diff in review. The copied browser runtime is left out, because it is a copy
     of `nsdeploy/runtime`; a separate test checks the copy. `runtime/index.js` is kept, because a static bundle may
-    replace it with the TS-package shim.
+    replace it with the TS-package shim. The manifest lock file is left out too: it only synchronizes concurrent
+    writers, and its presence after a build depends on the platform, because the Windows lock removes it on release.
 
     Set `NSDEPLOY_UPDATE_GOLDEN=1` to rewrite the snapshots from the current output instead of comparing with them.
     """
@@ -33,7 +36,7 @@ class GoldenSnapshot:
     @staticmethod
     def collect(root: Path) -> Dict[str, bytes]:
         """
-        Read every generated file below a directory, except the copied runtime.
+        Read every generated file below a directory, except the copied runtime and the manifest lock file.
 
         :param root: The output directory.
         :return: The file contents by `/`-separated path relative to `root`.
@@ -43,6 +46,8 @@ class GoldenSnapshot:
         # Read each regular file of the output tree.
         for path in sorted(root.rglob("*")):
             if not path.is_file():
+                continue
+            if path.name == StewardConfig.MANIFEST_LOCK_NAME:
                 continue
             relative: str = path.relative_to(root).as_posix()
             in_runtime: bool = GoldenSnapshot.RUNTIME_DIR in path.relative_to(root).parts[:-1]

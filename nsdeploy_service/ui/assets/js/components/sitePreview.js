@@ -3,7 +3,7 @@
  * draft theme, before anything is written.
  *
  * Built against the same contract the real site uses — the `--ns-*` custom
- * properties nsdeploy emits (`_root_vars` in nsdeploy/generate.py) and the
+ * properties nsdeploy emits (`ThemeCss.root_vars` in nsdeploy/bundle/theme_css.py) and the
  * `.ns-*` class names its runtime emits (nsdeploy/runtime/ui.js, and the
  * fuller design study in nsdeploy_service/chat-ui-preview.html). Every colour,
  * radius and face here resolves through those properties and none is hardcoded,
@@ -186,7 +186,7 @@ body{
 /**
  * The draft as a `:root` block, matching what a build emits.
  *
- * Same declarations as `_root_vars` in nsdeploy/generate.py, including
+ * Same declarations as `ThemeCss.root_vars` in nsdeploy/bundle/theme_css.py, including
  * `--ns-user-bg` — a gradient derived from two tokens rather than a token of
  * its own, so it has to be recomputed here or the user bubble would not follow
  * the primary colour.

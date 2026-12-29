@@ -14,8 +14,8 @@ class TestBundleGoldenOutput(unittest.TestCase):
     """
     Compares every file of generated site bundles with checked-in snapshots.
 
-    These tests guard the refactoring of `nsdeploy/generate.py` into the `nsdeploy/bundle` package: the refactoring
-    must not change a single output byte. See docs/tests.md. When an output change is intended, regenerate the
+    These tests guard refactoring of the `nsdeploy/bundle` package: a refactoring must not change a single output
+    byte. See docs/tests.md. When an output change is intended, regenerate the
     snapshots and review their diff:
 
         NSDEPLOY_UPDATE_GOLDEN=1 pytest tests/bundle/test_bundle_golden_output.py

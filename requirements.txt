@@ -24,6 +24,8 @@ fastapi>=0.110
 # which takes them keyword-only from opentelemetry-api 1.46.0. Remove this cap once FastAPI is fixed.
 opentelemetry-api<1.46.0
 pydantic>=2.0
+# Portable cross-process lock for the shared private steward manifest (steward_config.py).
+filelock>=3.12
 # Optional TLS trust stores for the deployment service (trust.py).
 truststore>=0.9
 certifi

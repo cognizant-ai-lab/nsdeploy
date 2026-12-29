@@ -92,8 +92,8 @@ npm test
 ## Golden-output tests for site bundles
 
 `tests/bundle/test_bundle_golden_output.py` generates several site bundles and compares every output file, byte for
-byte, with snapshots checked into `tests/bundle/golden/`. The tests guard the refactoring of `nsdeploy/generate.py`
-into the `nsdeploy/bundle` package: a refactoring step must not change any generated file.
+byte, with snapshots checked into `tests/bundle/golden/`. The tests guard refactoring of the `nsdeploy/bundle`
+package: a refactoring step must not change any generated file.
 
 Run them alone:
 

@@ -44,8 +44,8 @@ from nsdeploy.commerce.steward import ButterpinkCommerceGateway
 from nsdeploy.commerce.steward import PrivateTurn
 from nsdeploy.commerce.steward import TURN
 from nsdeploy.cailville import choose_position
+from nsdeploy.connection.steward_config import StewardConfig
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
-from nsdeploy.generate import build_private_steward_hocon
 from nsdeploy.launcher import DEFAULT_RUNTIME_DIR
 from nsdeploy.launcher import make_handler
 from nsdeploy.deployment_plan import DeploymentPlan
@@ -456,7 +456,7 @@ class CommerceHTTPTests(unittest.TestCase):
         network: Path = self.root / 'private.hocon'
         plan: DeploymentPlan = DeploymentPlan('butterpink_family',
                                               {'private_commerce': {'steward': 'butterpink_family'}}, 'front')
-        network.write_text(build_private_steward_hocon(plan, 'http://127.0.0.1:8096'))
+        network.write_text(StewardConfig.build_private_steward_hocon(plan, 'http://127.0.0.1:8096'))
         script: str = ('import json,sys; req=json.load(sys.stdin); sys.path.insert(0, req["test_dir"]); '
                        'from commerce_graph import run; '
                        'print("RESULT:"+json.dumps(run(req["network"],req["prompts"])))')
@@ -572,7 +572,8 @@ class CommerceDeploymentTests(unittest.TestCase):
             self.assertNotIn('ButterpinkCommerceGateway', (root/'butterpink_family.network.json').read_text())
             self.assertNotIn('Commerce demo', (root/'index.html').read_text())
             ordinary: DeploymentPlan = DeploymentPlan('rivera_household', {}, 'front')
-            self.assertNotIn('butterpink_commerce', build_private_steward_hocon(ordinary, 'http://127.0.0.1:8092'))
+            ordinary_hocon: str = StewardConfig.build_private_steward_hocon(ordinary, 'http://127.0.0.1:8092')
+            self.assertNotIn('butterpink_commerce', ordinary_hocon)
 
     def test_private_key_and_database_outside_public_tree(self) -> None:
         """
