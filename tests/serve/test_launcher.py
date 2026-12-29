@@ -22,12 +22,12 @@ from typing import Type
 from unittest.case import _AssertRaisesContext
 from unittest.mock import patch
 
-from nsdeploy.byok import BYOK_AUTH_HEADER
-from nsdeploy.byok import BYOK_MODEL_HEADER
-from nsdeploy.launcher import DEFAULT_RUNTIME_DIR
-from nsdeploy.launcher import _facade_command
-from nsdeploy.launcher import make_handler
-from nsdeploy.launcher import scrubbed_env
+from nsdeploy.connection.byok import BYOK_AUTH_HEADER
+from nsdeploy.connection.byok import BYOK_MODEL_HEADER
+from nsdeploy.serve.launcher import DEFAULT_RUNTIME_DIR
+from nsdeploy.serve.launcher import _facade_command
+from nsdeploy.serve.launcher import make_handler
+from nsdeploy.serve.launcher import scrubbed_env
 
 
 class StaticHeaderTests(unittest.TestCase):
@@ -107,7 +107,7 @@ class StaticHeaderTests(unittest.TestCase):
                     expected = b"404 /" + path.lstrip("/").encode()
                     self.assertEqual(self._get(server.server_port, path), (404, expected), path)
                 # A NUL byte cannot be resolved, so the launcher logs it and answers 404.
-                with self.assertLogs("nsdeploy.launcher", level="WARNING"):
+                with self.assertLogs("nsdeploy.serve.launcher", level="WARNING"):
                     self.assertEqual(self._get(server.server_port, "/runtime/a\x00b"), (404, b"404 /runtime/a\x00b"))
             finally:
                 server.shutdown()

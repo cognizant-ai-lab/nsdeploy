@@ -31,7 +31,7 @@ from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REP
 from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.gateway.subdomain_names import SubdomainNames
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.linker import write_link_file
+from nsdeploy.connection.linker import write_link_file
 from nsdeploy.plan.resolve import resolve_hocon
 
 

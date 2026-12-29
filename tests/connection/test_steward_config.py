@@ -39,7 +39,7 @@ class TestStewardConfig(unittest.TestCase):
             "https://harbor.example",
             {"town_hall": "https://town-hall.example"},
         )
-        self.assertIn('"class": "nsdeploy.steward.PublicAgentNetworkGateway"', hocon)
+        self.assertIn('"class": "nsdeploy.connection.public_network_gateway.PublicAgentNetworkGateway"', hocon)
         self.assertIn('"mode": "fetch-and-run"', hocon)
         self.assertIn('"max_execution_seconds": 3600', hocon)
         self.assertIn('"mode": "open"', hocon)

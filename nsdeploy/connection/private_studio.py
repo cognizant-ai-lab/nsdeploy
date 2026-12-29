@@ -1,7 +1,7 @@
 """Launch a standard Neuro-SAN studio with nsdeploy coded tools available.
 
 The studio's ``run.py`` intentionally resets ``PYTHONPATH`` to its own checkout.
-Generated private stewards use ``nsdeploy.steward``; this wrapper preserves the
+Generated private stewards use ``nsdeploy.connection.public_network_gateway``; this wrapper preserves the
 studio behavior while adding the nsdeploy project back to the import path.
 """
 from __future__ import annotations
@@ -89,7 +89,7 @@ def main() -> int:
         original_set_environment(self)
         this_file: Path = Path(__file__)
         resolved_file: Path = this_file.resolve()
-        project_path: Path = resolved_file.parents[1]
+        project_path: Path = resolved_file.parents[2]
         project_root: str = str(project_path)
         current: str = os.environ.get("PYTHONPATH", "")
         os.environ["PYTHONPATH"] = os.pathsep.join(

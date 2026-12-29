@@ -34,8 +34,8 @@ from typing import Tuple
 from typing import Type
 from typing import Union
 
-from nsdeploy.byok import BYOK_AUTH_HEADER
-from nsdeploy.byok import BYOK_MODEL_HEADER
+from nsdeploy.connection.byok import BYOK_AUTH_HEADER
+from nsdeploy.connection.byok import BYOK_MODEL_HEADER
 from nsdeploy.commerce.service import CommerceSite
 from nsdeploy.commerce.service import from_plan
 from nsdeploy.plan.deployment_plan import DeploymentPlan
@@ -43,7 +43,7 @@ from nsdeploy.plan.deployment_plan import DeploymentPlan
 # The vendored neuro-san-web browser runtime (self-contained ES modules) ships inside
 # the package as data so editable and regular installs both find it. Overridable via
 # Launcher.serve(..., runtime_dir=...) / --runtime-dir.
-DEFAULT_RUNTIME_DIR: Path = Path(__file__).resolve().parent / "runtime"
+DEFAULT_RUNTIME_DIR: Path = Path(__file__).resolve().parent.parent / "runtime"
 # The runtime on the neuro-san TS package, served in place of runtime/index.js unless
 # nsdeploy runs with --use-ts-package false. It imports the shared parts from the folder above.
 TS_PACKAGE_DIR: str = "ts-package"
@@ -88,7 +88,7 @@ def _facade_command(python_exe: str, site_dir: Path, plan: DeploymentPlan, port:
     config_path: Path = site_dir / f"{plan.network_name}.network.json"
     base: str = site_base or f"http://127.0.0.1:{port}"
     trimmed_base: str = base.rstrip("/")
-    command: List[str] = [python_exe, "-m", "nsdeploy.facade", "--config",
+    command: List[str] = [python_exe, "-m", "nsdeploy.connection.facade", "--config",
                           str(config_path), "--site-base",
                           trimmed_base,
                           "--port", str(facade_port), "--upstream", facade_upstream]
@@ -837,7 +837,7 @@ class Launcher:
             facade_upstream = facade_upstream or os.environ.get("NSDEPLOY_FACADE_UPSTREAM") or upstream
             module_path: Path = Path(__file__)
             resolved_module: Path = module_path.resolve()
-            repo_path: Path = resolved_module.parents[1]
+            repo_path: Path = resolved_module.parents[2]
             repo_root: str = str(repo_path)
             # The facade runs the network for MCP callers with *their* BYOK credentials, so it
             # must not even be able to see the host's provider credentials.

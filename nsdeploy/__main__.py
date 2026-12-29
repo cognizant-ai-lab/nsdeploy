@@ -41,9 +41,9 @@ from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyW
 from nsdeploy.bundle.form_actions import action_discovery_config
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.launcher import Launcher
-from nsdeploy.linker import load_deploy_links
-from nsdeploy.linker import run_link_command
+from nsdeploy.serve.launcher import Launcher
+from nsdeploy.connection.linker import load_deploy_links
+from nsdeploy.connection.linker import run_link_command
 from nsdeploy.plan.deployment_plan import DeploymentPlan
 from nsdeploy.plan.deployment_report import DeploymentReport
 from nsdeploy.plan.resolve import build_plan

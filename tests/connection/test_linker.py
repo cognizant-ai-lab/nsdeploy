@@ -14,10 +14,10 @@ from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
 from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.linker import NetworkDescription
-from nsdeploy.linker import describe_config
-from nsdeploy.linker import load_link_file
-from nsdeploy.linker import write_link_file
+from nsdeploy.connection.linker import NetworkDescription
+from nsdeploy.connection.linker import describe_config
+from nsdeploy.connection.linker import load_link_file
+from nsdeploy.connection.linker import write_link_file
 from nsdeploy.plan.deployment_plan import DeploymentPlan
 from nsdeploy.plan.resolve import DEMO_MODE_MARKER
 from nsdeploy.plan.resolve import build_plan

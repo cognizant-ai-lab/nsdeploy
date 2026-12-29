@@ -1,10 +1,10 @@
 # pylint: disable=too-many-lines  # supervisor state machine kept in one module
 """Deployment supervisor: one `python -m nsdeploy` child process per network.
 
-Why a child process rather than calling nsdeploy.launcher.serve() in-process:
+Why a child process rather than calling nsdeploy.serve.launcher.serve() in-process:
 
 * serve() blocks in httpd.serve_forever() and exposes no shutdown handle
-  (nsdeploy/launcher.py), so an in-process call could never be torn down.
+  (nsdeploy/serve/launcher.py), so an in-process call could never be torn down.
 * A build resolves and generates files for an uploaded HOCON. Keeping that out of
   the API process means a bad upload cannot crash or mutate the service.
 * Each site already owns a subprocess (the public MCP facade), so process-tree

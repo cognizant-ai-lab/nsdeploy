@@ -45,7 +45,7 @@ REPORT_MARKERS: list[tuple[str, str, str]] = [
     ("nsdeploy/plan/deployment_report.py", "Ignored Python coded tools", "ignored_python_tools names"),
     ("nsdeploy/plan/deployment_report.py", "DEMO-MODE agents", "demo_mode_agents names"),
     ("nsdeploy/plan/deployment_report.py", "Missing tools", "missing_tools names"),
-    ("nsdeploy/launcher.py", "External MCP (proxied):", "external_mcps URLs"),
+    ("nsdeploy/serve/launcher.py", "External MCP (proxied):", "external_mcps URLs"),
     ("nsdeploy/plan/deployment_report.py", "→", "bullet arrow separator"),
 ]
 
@@ -93,7 +93,7 @@ BUNDLE: list[tuple[str, str, str]] = [
     ("nsdeploy/bundle/manifest_builder.py", "agent_mcp", "front_man lives under manifest.agent_mcp"),
     ("nsdeploy/bundle/linking_metadata.py", "nsdeploy-link/v1", "linking protocol version"),
     ("nsdeploy/bundle/agent_mcp_metadata.py", "nsdeploy-agent-mcp/v1", "agent-mcp protocol version"),
-    ("nsdeploy/steward.py", "class PublicAgentMcpGateway",
+    ("nsdeploy/connection/public_network_gateway.py", "class PublicAgentMcpGateway",
      "class path baked into every generated steward HOCON"),
 ]
 

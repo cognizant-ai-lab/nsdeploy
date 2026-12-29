@@ -14,13 +14,13 @@ from mcp.shared.message import SessionMessage
 from mcp.types import CallToolResult
 from starlette.applications import Starlette
 
-from nsdeploy.byok import BYOK_AUTH_HEADER
-from nsdeploy.byok import BYOK_MODEL_HEADER
-from nsdeploy.byok import ByokContextMiddleware
-from nsdeploy.byok import ByokCredentials
-from nsdeploy.byok import authorization_for_key
-from nsdeploy.byok import byok_headers
-from nsdeploy.byok import current_byok_credentials
+from nsdeploy.connection.byok import BYOK_AUTH_HEADER
+from nsdeploy.connection.byok import BYOK_MODEL_HEADER
+from nsdeploy.connection.byok import ByokContextMiddleware
+from nsdeploy.connection.byok import ByokCredentials
+from nsdeploy.connection.byok import authorization_for_key
+from nsdeploy.connection.byok import byok_headers
+from nsdeploy.connection.byok import current_byok_credentials
 
 
 class ByokTests(unittest.IsolatedAsyncioTestCase):

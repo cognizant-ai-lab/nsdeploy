@@ -10,12 +10,12 @@ import unittest
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 
-from nsdeploy.byok import ByokCredentials
-from nsdeploy.facade import NetworkRunner
-from nsdeploy.facade import PublishedNetwork
-from nsdeploy.facade import load_published_network
-from nsdeploy.steward import PublicAgentMcpGateway
-from nsdeploy.steward import PublicAgentNetworkGateway
+from nsdeploy.connection.byok import ByokCredentials
+from nsdeploy.connection.facade import NetworkRunner
+from nsdeploy.connection.facade import PublishedNetwork
+from nsdeploy.connection.facade import load_published_network
+from nsdeploy.connection.public_network_gateway import PublicAgentMcpGateway
+from nsdeploy.connection.public_network_gateway import PublicAgentNetworkGateway
 
 
 class _Response:
@@ -111,7 +111,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
             {"name": "helper", "instructions": "Assist."},
             {"name": "front", "instructions": "Help."},
         ], front_man="front"))
-        with patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             published: PublishedNetwork = await load_published_network("https://harbor.example/harbor")
         self.assertEqual(published.network, "harbor")
         self.assertEqual(published.front_man, "front")
@@ -120,7 +120,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
             {"name": "front", "instructions": "Help."},
             {"name": "code", "class": "untrusted.Tool"},
         ]))
-        with patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             with self.assertRaisesRegex(ValueError, "executable server-side"):
                 await load_published_network("https://unsafe.example/unsafe")
 
@@ -137,7 +137,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
                 "tools": [{"name": "front", "instructions": "Help."}],
             },
         })
-        with patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             published: PublishedNetwork = await load_published_network(
                 "https://cdn.example/agents/harbor"
             )
@@ -149,7 +149,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
         _StaticSiteClient.routes.update(_site("blocked", [
             {"name": "front", "instructions": "Help."},
         ]))
-        with patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             with self.assertRaisesRegex(PermissionError, "denied"):
                 await NetworkRunner.from_public_site(
                     "https://blocked.example/blocked", "mock://nsdeploy",
@@ -171,7 +171,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
             credentials=ByokCredentials("Bearer private", "mock-1"),
             public_network_mode="fetch", network_name="root",
         )
-        with patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             result: str = await runner.run("ask the child", "root_front")
         self.assertIn("facade mock", result)
         self.assertEqual(_StaticSiteClient.requests, [
@@ -197,7 +197,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
             credentials=ByokCredentials("Bearer private", "mock-1"),
             public_network_mode="fetch", network_name="root",
         )
-        with patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             result: str = await runner.run("ask both", "root_front")
         self.assertIn("Skipped recursive call", result)
 
@@ -213,7 +213,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
         }
         gateway: PublicAgentNetworkGateway = PublicAgentNetworkGateway()
         with patch.dict(os.environ, env, clear=False), \
-             patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+             patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             result: str = await gateway.async_invoke({
                 "site_url": "https://harbor.example/harbor",
                 "request": "help me",
@@ -233,7 +233,7 @@ class PublishedNetworkRunnerTests(unittest.IsolatedAsyncioTestCase):
             "NSDEPLOY_STEWARD_LLM_UPSTREAM": "https://llm.example/v1",
         }
         with patch.dict(os.environ, env, clear=False), \
-             patch("nsdeploy.facade.httpx.AsyncClient", _StaticSiteClient):
+             patch("nsdeploy.connection.facade.httpx.AsyncClient", _StaticSiteClient):
             result: str = await PublicAgentNetworkGateway().async_invoke({
                 "site_url": "https://harbor.example/harbor",
                 "request": "help me",

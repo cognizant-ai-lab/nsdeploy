@@ -23,7 +23,7 @@ class StewardConfig:
     that lists the private stewards of every site in a directory.
 
     The private steward is a Neuro-SAN network that represents the site operator. It fetches and runs public agent
-    networks by URL through the `nsdeploy.steward.PublicAgentNetworkGateway` coded tool.
+    networks by URL through the `nsdeploy.connection.public_network_gateway.PublicAgentNetworkGateway` coded tool.
     """
 
     DEFAULT_PRIVATE_STEWARD_MAX_EXECUTION_SECONDS: int = 3600
@@ -137,7 +137,7 @@ Delegate public-site work through the MCP gateway."
 The site URL is checked against the local deny policy; MCP is a legacy fallback.",
         "parameters": %s
       },
-      "class": "nsdeploy.steward.PublicAgentNetworkGateway"
+      "class": "nsdeploy.connection.public_network_gateway.PublicAgentNetworkGateway"
     }
   ]
 }
