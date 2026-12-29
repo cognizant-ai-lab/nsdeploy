@@ -21,8 +21,8 @@ from nsdeploy.bundle.runtime_copier import RuntimeCopier
 from nsdeploy.bundle.site_source_files import SiteSourceFiles
 from nsdeploy.bundle.theme_css import ThemeCss
 from nsdeploy.connection.steward_config import StewardConfig
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class BundleGenerator:

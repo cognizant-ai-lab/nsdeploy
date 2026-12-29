@@ -29,11 +29,11 @@ from mcp.types import ListToolsResult
 from mcp.types import Tool
 from neuro_san.interfaces.coded_tool import CodedTool
 
-from nsdeploy.byok import ByokCredentials
-from nsdeploy.byok import authorization_for_key
-from nsdeploy.byok import byok_headers
-from nsdeploy.facade import NetworkRunner
-from nsdeploy.facade import PublishedNetwork
+from nsdeploy.connection.byok import ByokCredentials
+from nsdeploy.connection.byok import authorization_for_key
+from nsdeploy.connection.byok import byok_headers
+from nsdeploy.connection.facade import NetworkRunner
+from nsdeploy.connection.facade import PublishedNetwork
 
 
 PUBLIC_SITE_REQUEST_TIMEOUT_SECONDS: float = float(

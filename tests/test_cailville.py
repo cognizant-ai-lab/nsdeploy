@@ -19,7 +19,7 @@ from nsdeploy.cailville import plan_addition
 from nsdeploy.cailville import prepare_runtime_sources
 from nsdeploy.cailville import public_site_directory
 from nsdeploy.cailville import write_runtime_link_files
-from nsdeploy.linker import load_link_file
+from nsdeploy.connection.linker import load_link_file
 
 
 class CailvilleCommunityTests(unittest.TestCase):

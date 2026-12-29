@@ -2,9 +2,9 @@ from typing import Any
 from typing import Dict
 
 from nsdeploy.bundle.hosting_profile import HostingProfile
-from nsdeploy.byok import BYOK_AUTH_HEADER
-from nsdeploy.byok import BYOK_MODEL_HEADER
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.connection.byok import BYOK_AUTH_HEADER
+from nsdeploy.connection.byok import BYOK_MODEL_HEADER
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class AgentMcpMetadata:

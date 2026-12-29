@@ -38,7 +38,7 @@ from urllib.parse import urlparse
 from pyhocon import ConfigFactory
 from pyhocon import ConfigTree
 
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 from nsdeploy.interfaces.dependency_layout import DependencyLayout
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
 

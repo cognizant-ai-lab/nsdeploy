@@ -14,18 +14,18 @@ from starlette.types import Receive
 from starlette.types import Scope
 from starlette.types import Send
 
-from nsdeploy.byok import BYOK_AUTH_HEADER
-from nsdeploy.byok import BYOK_MODEL_HEADER
-from nsdeploy.byok import ByokContextMiddleware
+from nsdeploy.connection.byok import BYOK_AUTH_HEADER
+from nsdeploy.connection.byok import BYOK_MODEL_HEADER
+from nsdeploy.connection.byok import ByokContextMiddleware
 
-from nsdeploy.facade import MOCK_TOOL_CALLS_PER_AGENT
-from nsdeploy.facade import NetworkRunner
-from nsdeploy.facade import PUBLIC_SITE_CALL_BUDGET
-from nsdeploy.facade import PUBLIC_MCP_REQUEST_TIMEOUT_SECONDS
-from nsdeploy.facade import _mcp_http_timeout
-from nsdeploy.facade import _is_public_site_ref
-from nsdeploy.facade import _pack_context
-from nsdeploy.facade import _unpack_context
+from nsdeploy.connection.facade import MOCK_TOOL_CALLS_PER_AGENT
+from nsdeploy.connection.facade import NetworkRunner
+from nsdeploy.connection.facade import PUBLIC_SITE_CALL_BUDGET
+from nsdeploy.connection.facade import PUBLIC_MCP_REQUEST_TIMEOUT_SECONDS
+from nsdeploy.connection.facade import _mcp_http_timeout
+from nsdeploy.connection.facade import _is_public_site_ref
+from nsdeploy.connection.facade import _pack_context
+from nsdeploy.connection.facade import _unpack_context
 
 
 class FacadeContextTests(unittest.IsolatedAsyncioTestCase):
@@ -164,7 +164,7 @@ class FacadeContextTests(unittest.IsolatedAsyncioTestCase):
             (BYOK_AUTH_HEADER.lower().encode(), b"Bearer caller-secret"),
             (BYOK_MODEL_HEADER.lower().encode(), b"caller-model"),
         ]}
-        with patch("nsdeploy.facade.httpx.AsyncClient", Client):
+        with patch("nsdeploy.connection.facade.httpx.AsyncClient", Client):
             await ByokContextMiddleware(app)(scope, None, None)
 
         self.assertEqual(results[0]["message"]["content"], "done")
@@ -201,7 +201,7 @@ class FacadeContextTests(unittest.IsolatedAsyncioTestCase):
 
         async def app(scope: Scope, receive: Receive,  # pylint: disable=unused-argument; ASGI signature
                       send: Send) -> None:  # pylint: disable=unused-argument; ASGI signature
-            with patch("nsdeploy.facade.httpx.AsyncClient", Client):
+            with patch("nsdeploy.connection.facade.httpx.AsyncClient", Client):
                 await runner._call_tool(  # pylint: disable=protected-access
                     "remote", {"request": "continue"}, tools, 0,
                     {"http://127.0.0.1:8091"}, {"remaining": 12},

@@ -38,11 +38,11 @@ from mcp.types import Tool
 from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 
-from nsdeploy.byok import ByokCredentials
-from nsdeploy.byok import ByokContextMiddleware
-from nsdeploy.byok import current_byok_credentials
-from nsdeploy.byok import forwarding_headers
-from nsdeploy.site_manifest import SiteManifest
+from nsdeploy.connection.byok import ByokCredentials
+from nsdeploy.connection.byok import ByokContextMiddleware
+from nsdeploy.connection.byok import current_byok_credentials
+from nsdeploy.connection.byok import forwarding_headers
+from nsdeploy.connection.site_manifest import SiteManifest
 
 
 PUBLIC_SITE_CALL_BUDGET: int = 12

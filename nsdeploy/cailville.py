@@ -26,13 +26,13 @@ from urllib.parse import urlparse
 
 from nsdeploy.cailville_map import CailvilleMap
 from nsdeploy.connection.steward_config import StewardConfig
-from nsdeploy.dependency_workspace_factory import DEFAULT_REF
-from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
-from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
 from nsdeploy.gateway.subdomain_names import SubdomainNames
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.linker import write_link_file
-from nsdeploy.resolve import resolve_hocon
+from nsdeploy.connection.linker import write_link_file
+from nsdeploy.plan.resolve import resolve_hocon
 
 
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[1]

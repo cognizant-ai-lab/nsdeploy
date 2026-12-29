@@ -530,7 +530,7 @@ So the hosted phase is a containerisation and routing exercise, roughly:
    reverse proxy in front mapping `<id>.host` → the private port. Path prefixes break the
    generated bundle's root-absolute routes.
 3. **Bind the site off-loopback or proxy locally.** `launcher.serve()` hardcodes
-   `127.0.0.1` ([launcher.py:500](nsdeploy/launcher.py#L500)); either keep the proxy on the
+   `127.0.0.1` ([launcher.py:500](nsdeploy/serve/launcher.py#L500)); either keep the proxy on the
    same host or add a `--host` argument to nsdeploy.
 4. **Replace the shared token with real per-user auth** and enable TLS at the proxy.
    Organization profiles are attribution labels today: one `API_TOKEN` means any caller

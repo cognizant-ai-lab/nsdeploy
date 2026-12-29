@@ -1,6 +1,6 @@
 from typing import Dict
 
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class ThemeCss:

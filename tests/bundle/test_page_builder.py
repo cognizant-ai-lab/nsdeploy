@@ -3,7 +3,7 @@ import unittest
 from nsdeploy.bundle.page_builder import PageBuilder
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class TestPageBuilder(unittest.TestCase):

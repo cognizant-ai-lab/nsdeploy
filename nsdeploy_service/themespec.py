@@ -35,11 +35,11 @@ from typing import Any
 from typing import Dict
 from typing import Tuple
 
-from nsdeploy.site_source import load_site_theme
-from nsdeploy.site_source import site_source_exists
-from nsdeploy.theme import DEFAULT_COLORS
-from nsdeploy.theme import DEFAULT_FONT
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.site_source import load_site_theme
+from nsdeploy.bundle.site_source import site_source_exists
+from nsdeploy.bundle.theme import DEFAULT_COLORS
+from nsdeploy.bundle.theme import DEFAULT_FONT
+from nsdeploy.bundle.theme import ThemeSpec
 
 # --- the nsdeploy code this module depends on --------------------------------
 # Imported deliberately, so that editing a theme never means keeping a second
@@ -56,7 +56,7 @@ from nsdeploy.theme import ThemeSpec
 # instead. If either name is renamed upstream the failure is an ImportError at
 # start-up — loud, immediate, and cheaper than a merge conflict every upgrade.
 from nsdeploy.bundle.theme_css import ThemeCss
-from nsdeploy.theme import _COLOR_RE  # noqa: PLC2701
+from nsdeploy.bundle.theme import _COLOR_RE  # noqa: PLC2701
 
 
 def is_color(value: Any) -> bool:

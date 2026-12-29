@@ -352,7 +352,7 @@ if [[ ! "$PRIVATE_STUDIO_ENABLED" =~ ^(0|false|no)$ ]]; then
     NSDEPLOY_PRIVATE_STUDIO_ROOT="$PRIVATE_STUDIO_DIR" \
     NEURO_SAN_SERVER_GRPC_PORT="$PRIVATE_STUDIO_GRPC_PORT" \
     PYTHONPATH="$PROJECT_DIR${PYTHONPATH:+:$PYTHONPATH}" \
-    PYTHONUNBUFFERED=1 "$PRIVATE_STUDIO_PYTHON" -m nsdeploy.private_studio \
+    PYTHONUNBUFFERED=1 "$PRIVATE_STUDIO_PYTHON" -m nsdeploy.connection.private_studio \
       --server-http-port "$PRIVATE_STUDIO_HTTP_PORT" \
       --server-grpc-port "$PRIVATE_STUDIO_GRPC_PORT" \
       --nsflow-port "$PRIVATE_STUDIO_NSFLOW_PORT" \

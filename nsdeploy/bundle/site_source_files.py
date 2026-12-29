@@ -4,7 +4,7 @@ from typing import Optional
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.bundle.tree_files import TreeFiles
-from nsdeploy.site_source import DEFAULT_SITE_JS
+from nsdeploy.bundle.site_source import DEFAULT_SITE_JS
 
 
 class SiteSourceFiles:

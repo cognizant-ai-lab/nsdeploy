@@ -55,7 +55,7 @@
         ]
 }
       },
-      "class": "nsdeploy.steward.PublicAgentNetworkGateway"
+      "class": "nsdeploy.connection.public_network_gateway.PublicAgentNetworkGateway"
     }
   ]
 }

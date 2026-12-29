@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict
 from typing import List
 
-from nsdeploy.site_manifest import SiteManifest
+from nsdeploy.connection.site_manifest import SiteManifest
 
 
 class TestSiteManifest(unittest.TestCase):

@@ -35,26 +35,26 @@ from nsdeploy.bundle.bundle_output import BundleOutput
 from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.dependency_workspace_factory import DEFAULT_REF
-from nsdeploy.dependency_workspace_factory import DEFAULT_REPO
-from nsdeploy.dependency_workspace_factory import DependencyWorkspaceFactory
-from nsdeploy.form_actions import action_discovery_config
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REF
+from nsdeploy.dependency_sources.dependency_workspace_factory import DEFAULT_REPO
+from nsdeploy.dependency_sources.dependency_workspace_factory import DependencyWorkspaceFactory
+from nsdeploy.bundle.form_actions import action_discovery_config
 from nsdeploy.gateway.subdomain_gateway import SubdomainGateway
 from nsdeploy.interfaces.dependency_workspace import DependencyWorkspace
-from nsdeploy.launcher import Launcher
-from nsdeploy.linker import load_deploy_links
-from nsdeploy.linker import run_link_command
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.deployment_report import DeploymentReport
-from nsdeploy.resolve import build_plan
-from nsdeploy.resolve import resolve_hocon
-from nsdeploy.site_source import load_site_theme
-from nsdeploy.site_source import seed_site_source
-from nsdeploy.site_source import site_source_exists
-from nsdeploy.theme import DEFAULT_THEME_MODEL
-from nsdeploy.theme import ThemeSpec
-from nsdeploy.theme import load_theme_file
-from nsdeploy.theme import propose_theme
+from nsdeploy.serve.launcher import Launcher
+from nsdeploy.connection.linker import load_deploy_links
+from nsdeploy.connection.linker import run_link_command
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_report import DeploymentReport
+from nsdeploy.plan.resolve import build_plan
+from nsdeploy.plan.resolve import resolve_hocon
+from nsdeploy.bundle.site_source import load_site_theme
+from nsdeploy.bundle.site_source import seed_site_source
+from nsdeploy.bundle.site_source import site_source_exists
+from nsdeploy.bundle.theme import DEFAULT_THEME_MODEL
+from nsdeploy.bundle.theme import ThemeSpec
+from nsdeploy.bundle.theme import load_theme_file
+from nsdeploy.bundle.theme import propose_theme
 
 # cailville is optional (see the try/except below), so a runtime import would break installs without it.
 # CommunityDraft only appears in annotations, which are never evaluated, so import it for type checkers only.

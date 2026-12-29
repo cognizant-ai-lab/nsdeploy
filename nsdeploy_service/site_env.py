@@ -30,7 +30,7 @@ class SiteEnv:
     # such as NSDEPLOY_SERVICE_API_TOKEN and NSDEPLOY_SERVICE_ADMIN_TOKEN.
     SERVICE_SECRET_SUFFIXES: Tuple[str, ...] = ("_TOKEN", "_KEY", "_SECRET", "_PASSWORD")
 
-    # LLM-provider credentials and endpoints. These are the rules of scrubbed_env() in nsdeploy/launcher.py,
+    # LLM-provider credentials and endpoints. These are the rules of scrubbed_env() in nsdeploy/serve/launcher.py,
     # copied rather than imported because the service runs nsdeploy as a separate process.
     PROVIDER_PREFIXES: Tuple[str, ...] = ("OPENAI_", "ANTHROPIC_", "AZURE_OPENAI_", "GEMINI_", "GOOGLE_API_",
                                           "NSDEPLOY_STEWARD_BYOK_")

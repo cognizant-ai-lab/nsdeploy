@@ -34,7 +34,7 @@ from typing import Optional
 from typing import Set
 from typing import Tuple
 
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 PROMPT_VERSION: str = "13"
 CACHE_DIR: Path = Path.home() / ".cache" / "nsdeploy" / "themes"

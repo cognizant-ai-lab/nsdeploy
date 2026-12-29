@@ -922,7 +922,7 @@ class EngineCliContractTest(unittest.TestCase):
             missing, [],
             f"nsdeploy no longer accepts {missing}. The supervisor passes these; a "
             f"missing one fails every deployment. If the engine was just replaced, "
-            f"restore the flag (see Launcher.serve(host=...) in nsdeploy/launcher.py).")
+            f"restore the flag (see Launcher.serve(host=...) in nsdeploy/serve/launcher.py).")
 
     def test_host_is_detected_rather_than_assumed(self) -> None:
         """Whatever the engine does about --host, the service must agree with it.
@@ -937,7 +937,7 @@ class EngineCliContractTest(unittest.TestCase):
         """
         supported: bool = engine_supports_host(sys.executable)
         launcher: str = (Path(__file__).resolve().parents[2]
-                         / "nsdeploy" / "launcher.py").read_text(encoding="utf-8")
+                         / "nsdeploy" / "serve" / "launcher.py").read_text(encoding="utf-8")
         binds_given_host: bool = "(host, port), make_handler" in launcher
 
         self.assertEqual(

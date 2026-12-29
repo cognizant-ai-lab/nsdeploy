@@ -9,7 +9,7 @@ from nsdeploy.bundle.branding import Branding
 from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.cruse_directive import CruseDirective
 from nsdeploy.bundle.hosting_profile import HostingProfile
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class NetworkConfigBuilder:

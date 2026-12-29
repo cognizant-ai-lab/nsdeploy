@@ -16,7 +16,7 @@ from unittest.case import _AssertRaisesContext
 import httpx
 from fastapi.testclient import TestClient
 
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 from nsdeploy_service.app import create_app
 from nsdeploy_service.bundle_error import BundleError

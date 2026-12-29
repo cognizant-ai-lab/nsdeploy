@@ -5,7 +5,7 @@ from typing import Dict
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.bundle.links_file import LinksFile
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 
 
 class TestLinksFile(unittest.TestCase):

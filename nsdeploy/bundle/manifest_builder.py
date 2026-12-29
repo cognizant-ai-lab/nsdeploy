@@ -10,8 +10,8 @@ from nsdeploy.bundle.branding import Branding
 from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.bundle.linking_metadata import LinkingMetadata
-from nsdeploy.deployment_plan import DeploymentPlan
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.plan.deployment_plan import DeploymentPlan
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class ManifestBuilder:

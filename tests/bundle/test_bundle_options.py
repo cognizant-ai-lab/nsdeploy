@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 
 from nsdeploy.bundle.bundle_options import BundleOptions
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class TestBundleOptions(unittest.TestCase):

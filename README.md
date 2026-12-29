@@ -511,7 +511,7 @@ Application-hosted deployments include `<network>_private_steward.hocon`. Static
 bundles omit it because it is operator-side Neuro-SAN configuration, not a browser
 or static-host asset. The file is a standard Neuro-SAN network for the site's
 operator, backed by the reusable
-`nsdeploy.steward.PublicAgentNetworkGateway` coded tool. The gateway accepts any
+`nsdeploy.connection.public_network_gateway.PublicAgentNetworkGateway` coded tool. The gateway accepts any
 public nsDeploy network URL, downloads `agent-manifest.json` and the selected
 `<network>.network.json`, validates that they contain data-only agents, and runs the
 network inside the private environment. It falls back to the site's `invoke_network`
@@ -547,7 +547,7 @@ local and third-party MCP calls. In legacy facade mode they are sent as sensitiv
 MCP transport headers and propagated only between public facades. A real facade
 request without caller credentials is rejected, and the facade subprocess is
 started with provider credentials scrubbed from its environment (`scrubbed_env` in
-`nsdeploy/launcher.py`).
+`nsdeploy/serve/launcher.py`).
 Set the facade upstream explicitly to `mock://nsdeploy` only for a deterministic
 keyless demo. The browser `/byok/v1` path remains unchanged.
 

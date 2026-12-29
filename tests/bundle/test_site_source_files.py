@@ -6,7 +6,7 @@ from typing import List
 
 from nsdeploy.bundle.bundle_file import BundleFile
 from nsdeploy.bundle.site_source_files import SiteSourceFiles
-from nsdeploy.site_source import DEFAULT_SITE_JS
+from nsdeploy.bundle.site_source import DEFAULT_SITE_JS
 
 
 class TestSiteSourceFiles(unittest.TestCase):

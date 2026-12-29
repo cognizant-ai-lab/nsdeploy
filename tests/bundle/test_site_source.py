@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import Any
 from typing import Dict
 
-from nsdeploy.site_source import load_site_theme
-from nsdeploy.site_source import seed_site_source
-from nsdeploy.site_source import site_source_exists
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.site_source import load_site_theme
+from nsdeploy.bundle.site_source import seed_site_source
+from nsdeploy.bundle.site_source import site_source_exists
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class SiteSourceTests(unittest.TestCase):

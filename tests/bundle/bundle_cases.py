@@ -4,13 +4,13 @@ from typing import Dict
 from typing import List
 from typing import Optional
 
-from nsdeploy.deployment_plan import DeploymentPlan
+from nsdeploy.plan.deployment_plan import DeploymentPlan
 from nsdeploy.bundle.bundle_generator import BundleGenerator
 from nsdeploy.bundle.bundle_options import BundleOptions
 from nsdeploy.bundle.hosting_profile import HostingProfile
 from nsdeploy.bundle.served_hosting_profile import ServedHostingProfile
 from nsdeploy.bundle.static_hosting_profile import StaticHostingProfile
-from nsdeploy.theme import ThemeSpec
+from nsdeploy.bundle.theme import ThemeSpec
 
 
 class BundleCases:
