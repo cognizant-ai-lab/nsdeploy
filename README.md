@@ -303,6 +303,11 @@ Stop the complete demo from another terminal:
 ./cailville/stop_all.sh
 ```
 
+### Test Cailville in a browser
+
+Playwright tests open each Cailville site in headless Chromium and check its first sample query. See
+[`tests/browser/README.md`](tests/browser/README.md) for how to run them and what they check.
+
 ### Book through Butterpink's private steward in nsFlow
 
 The Cailville map includes **Cailville Commerce Arbiter**, connected to **Seabreeze
