@@ -4,9 +4,23 @@ The Playwright tests in this directory open each site in headless Chromium, send
 the execution trace. Start Cailville on the mock LLM in one terminal and leave it running, then run the tests in
 another. No key is needed. Run every command from the repository root.
 
+`launch_all.sh` also starts a private Neuro-SAN studio from a `neuro-san-studio` checkout next to this repository
+(`NSDEPLOY_PRIVATE_STUDIO_DIR` overrides the location). The studio runs on its own Python: the script uses
+`../neuro-san-studio/.venv` or `../neuro-san-studio/venv` if either exists, else `NSDEPLOY_PRIVATE_STUDIO_PYTHON`,
+else the `python3` on your `PATH`. nsdeploy's virtual environment does not have the studio's packages, so give
+the studio its own venv once:
+
+```bash
+python3 -m venv ../neuro-san-studio/.venv
+../neuro-san-studio/.venv/bin/pip install -r ../neuro-san-studio/requirements.txt
+```
+
+Then, with nsdeploy's own virtual environment set up and active in **both** terminals (the tests start their own
+example sites with the `python3` on your `PATH`, unless nsdeploy has a `.venv` or `venv` of its own):
+
 ```bash
 npm install
-npx playwright install chromium
+npx playwright install chromium # ~ 300MB download!
 NSDEPLOY_MOCK_LLM=1 ./cailville/launch_all.sh   # terminal 1
 npm run test:browser                             # terminal 2
 ```
