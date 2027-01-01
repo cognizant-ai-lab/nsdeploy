@@ -54,6 +54,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.responses import JSONResponse
 from fastapi.responses import RedirectResponse
+from fastapi.security import HTTPAuthorizationCredentials
+from fastapi.security import HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
@@ -477,15 +479,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # the same-origin console can use the server's token.
     app.add_middleware(ConsoleProxy, settings=settings)
 
-    def require_token(request: Request) -> None:
-        """Bearer-token gate. Disabled when no token is configured (loopback default)."""
+    # Keep the security scheme registered even in token-free mode: POST /settings can
+    # enable or replace the token while the service is running.
+    bearer = HTTPBearer(auto_error=False, description="Required when the service API token is configured.")
+
+    def require_token(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> None:
+        """
+        Enforce the current API token while exposing bearer authentication in OpenAPI.
+
+        :param credentials: Parsed bearer credentials, or None when missing or invalid.
+        :raises HTTPException: If a token is configured and the credentials do not match.
+        """
         if not settings.api_token:
             return
-        header: str = request.headers.get("Authorization", "")
-        scheme: str
-        value: str
-        scheme, _, value = header.partition(" ")
-        if scheme.lower() != "bearer" or value.strip() != settings.api_token:
+        if credentials is None or credentials.credentials.strip() != settings.api_token:
             raise HTTPException(status_code=401, detail="a valid bearer token is required")
 
     # Applied per route rather than as a parameter: the gate injects nothing into the
