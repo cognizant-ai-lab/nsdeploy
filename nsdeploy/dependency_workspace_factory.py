@@ -50,8 +50,8 @@ class DependencyWorkspaceFactory:
         """
         Read a GitHub repository on demand.
 
-        Each workspace asks the repository for its file list once, and reads each file
-        it needs from the repository. Nothing but the mirror is kept between builds.
+        Each workspace asks the repository for its file list once, and downloads each
+        available file it needs once. Nothing but the mirror is kept between builds.
 
         :param repo: The GitHub repository, as `owner/name`.
         :param ref: The branch, tag or commit to read.

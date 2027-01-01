@@ -21,9 +21,9 @@ class GithubDependencySource(DependencySource):
     raw.githubusercontent.com, which is not part of that allowance. Keeping them
     distinct is why `list_paths` is the expensive call and `read` is not.
 
-    **No caching here, on purpose.** What is here is the memoized listing for this
-    object's own lifetime, which costs nothing and surprises nobody. A cache shared
-    between builds would coordinate several readers, which one adapter cannot see.
+    The listing and successful file downloads are memoized for this object's own
+    lifetime. Each build creates its own source, so the next build reads fresh files.
+    No cache is shared between builds or credentials.
 
     **No credential is read from the environment, on purpose.** The token is a
     constructor argument so that whoever holds it decides who gets one. A source is
@@ -51,6 +51,7 @@ class GithubDependencySource(DependencySource):
         self._token: str = token
         self._paths: Optional[List[str]] = None
         self._revision: str = ""
+        self._files: Dict[str, bytes] = {}
 
     @override
     def identity(self) -> str:
@@ -97,17 +98,24 @@ class GithubDependencySource(DependencySource):
     @override
     def read(self, path: str) -> Optional[bytes]:
         """
-        Download one file of the repository.
+        Download one file of the repository, reusing successful reads in this source.
 
         :param path: A path exactly as `list_paths` returned it.
         :return: The file's bytes, or None when the repository has no such file.
         :raises OSError: If the file exists but cannot be fetched.
         """
+        cached: Optional[bytes] = self._files.get(path)
+        if cached is not None:
+            return cached
         repo: str = GithubDependencySource._quote(self._repo)
         ref: str = GithubDependencySource._quote(self._ref)
         wanted: str = GithubDependencySource._quote(path)
         url: str = GithubDependencySource.RAW_URL.format(repo=repo, ref=ref, path=wanted)
-        return self._get(url)
+        body: Optional[bytes] = self._get(url)
+        # A missing file or failed request is not a successful download.
+        if body is not None:
+            self._files[path] = body
+        return body
 
     def _load(self) -> None:
         """

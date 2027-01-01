@@ -1,4 +1,5 @@
 import http.client
+import json
 import shutil
 import tempfile
 import unittest
@@ -181,6 +182,31 @@ class TestDependencyWorkspaceFactory(unittest.TestCase):
             path: Optional[Path] = self.github.materialize("registries/aaosa.hocon")
         self.assertEqual(path, self.github_mirror / "registries" / "aaosa.hocon")
         self.assertEqual(path.read_text(encoding="utf-8"), "{}")
+
+    def test_github_downloads_each_file_once_per_build(self) -> None:
+        """
+        Tests that a repeated include uses the same downloaded bytes even if the
+        mirror is removed, and that a new build fetches fresh bytes.
+        """
+        upstream: str = "neuro_san_studio/registries/aaosa.hocon"
+        logical: str = "registries/aaosa.hocon"
+        tree: bytes = json.dumps({"sha": "sha", "tree": [{"path": upstream, "type": "blob"}]}).encode("utf-8")
+        responses: List[FakeHttpResponse] = [FakeHttpResponse(tree), FakeHttpResponse(b"{}"),
+                                             FakeHttpResponse(tree), FakeHttpResponse(b"{ edited }")]
+        with mock.patch.object(github_module.urllib.request, "urlopen", side_effect=responses) as urlopen:
+            path: Optional[Path] = self.github.materialize(logical)
+            self.assertIsNotNone(path)
+            self.assertEqual(path.read_bytes(), b"{}")
+            path.unlink()
+            self.assertEqual(self.github.materialize(logical), path)
+            self.assertEqual(path.read_bytes(), b"{}")
+            self.assertEqual(urlopen.call_count, 2)
+
+            later: DependencyWorkspace = DependencyWorkspaceFactory.github(self.REPO, "main",
+                                                                           cache_dir=self.github_mirror)
+            self.assertEqual(later.materialize(logical), path)
+            self.assertEqual(path.read_bytes(), b"{ edited }")
+            self.assertEqual(urlopen.call_count, 4)
 
     def test_github_a_later_build_reads_the_repository_again(self) -> None:
         """

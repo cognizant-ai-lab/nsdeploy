@@ -202,6 +202,57 @@ class TestGithubDependencySource(unittest.TestCase):
         self.assertEqual(self.source.read("registries/aaosa.hocon"), b"{}")
         self.assertEqual(self.requested, [url])
 
+    def test_successful_empty_files_are_downloaded_once(self) -> None:
+        """An empty file is a successful response and is cached like any other file."""
+        path: str = "registries/empty.hocon"
+        url: str = self._raw_url(path)
+        self.answers[url] = b""
+        self.assertEqual(self.source.read(path), b"")
+        self.assertEqual(self.source.read(path), b"")
+        self.assertEqual(self.requested, [url])
+
+    def test_downloads_are_cached_by_path(self) -> None:
+        """Different files get independent cached contents."""
+        first: str = "registries/aaosa.hocon"
+        second: str = "registries/other.hocon"
+        first_url: str = self._raw_url(first)
+        second_url: str = self._raw_url(second)
+        self.answers[first_url] = b"{a: 1}"
+        self.answers[second_url] = b"{a: 2}"
+        self.assertEqual(self.source.read(first), b"{a: 1}")
+        self.assertEqual(self.source.read(second), b"{a: 2}")
+        self.assertEqual(self.source.read(first), b"{a: 1}")
+        self.assertEqual(self.source.read(second), b"{a: 2}")
+        self.assertEqual(self.requested, [first_url, second_url])
+
+    def test_missing_files_and_failed_downloads_are_retried(self) -> None:
+        """A failed or missing download is not a successful answer to reuse."""
+        path: str = "registries/aaosa.hocon"
+        url: str = self._raw_url(path)
+        self.status[url] = 404
+        self.assertIsNone(self.source.read(path))
+        self.status[url] = 403
+        with self.assertRaises(urllib.error.HTTPError):
+            self.source.read(path)
+        self.status[url] = 200
+        self.answers[url] = b"{}"
+        self.assertEqual(self.source.read(path), b"{}")
+        self.assertEqual(self.source.read(path), b"{}")
+        self.assertEqual(self.requested, [url, url, url])
+
+    def test_downloads_are_not_shared_between_credentials(self) -> None:
+        """A successful authenticated read cannot satisfy an anonymous source's read."""
+        path: str = "registries/aaosa.hocon"
+        url: str = self._raw_url(path)
+        named: GithubDependencySource = GithubDependencySource(REPO, "main", token=TOKEN)
+        self.answers[url] = b"{}"
+        self.assertEqual(named.read(path), b"{}")
+        self.assertEqual(self.header_for(url, "Authorization"), f"Bearer {TOKEN}")
+        self.status[url] = 404
+        self.assertIsNone(self.source.read(path))
+        self.assertIsNone(self.header_for(url, "Authorization"))
+        self.assertEqual(self.requested, [url, url])
+
     def test_reading_a_file_does_not_need_the_listing(self):
         """A workspace that already knows the path should not pay for a listing."""
         url: str = self._raw_url("coded_tools/web_fetch.py")
